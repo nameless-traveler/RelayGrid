@@ -8,7 +8,7 @@ Unlike a conventional task board, Relaygrid is designed around the operational q
 
 ## Status
 
-This repository is being initialized. The first commit contains planning and project standards only; application code will be added incrementally in later milestones.
+The workspace foundation is in place. It provides pnpm/Turborepo package boundaries, shared TypeScript and quality-tool configuration, environment templates, and CI. Product features begin in later milestones.
 
 ## Planned features
 
@@ -30,16 +30,16 @@ This repository is being initialized. The first commit contains planning and pro
 
 ## Planned tech stack
 
-| Layer | Technology |
-| --- | --- |
-| Web | Next.js (App Router), TypeScript, Tailwind CSS, Radix UI, TanStack Query, Zustand |
-| Visualization | React Flow, Visx, Motion for React |
-| API | Fastify, REST, OpenAPI 3.1, Zod |
-| Identity | Better Auth, magic links, WebAuthn passkeys, tenant-scoped RBAC |
-| Data | PostgreSQL, Drizzle ORM, Redis, BullMQ |
-| Storage | S3-compatible object storage with presigned uploads |
-| Quality | Vitest, Playwright, Docker Compose, GitHub Actions |
-| Operations | Vercel, Fly.io/Railway, Neon, Sentry, OpenTelemetry, Pino |
+| Layer         | Technology                                                                        |
+| ------------- | --------------------------------------------------------------------------------- |
+| Web           | Next.js (App Router), TypeScript, Tailwind CSS, Radix UI, TanStack Query, Zustand |
+| Visualization | React Flow, Visx, Motion for React                                                |
+| API           | Fastify, REST, OpenAPI 3.1, Zod                                                   |
+| Identity      | Better Auth, magic links, WebAuthn passkeys, tenant-scoped RBAC                   |
+| Data          | PostgreSQL, Drizzle ORM, Redis, BullMQ                                            |
+| Storage       | S3-compatible object storage with presigned uploads                               |
+| Quality       | Vitest, Playwright, Docker Compose, GitHub Actions                                |
+| Operations    | Vercel, Fly.io/Railway, Neon, Sentry, OpenTelemetry, Pino                         |
 
 ## Planned structure
 
@@ -70,9 +70,31 @@ relaygrid/
 
 ## Installation
 
-Installation instructions will be added once the application scaffold exists.
+### Prerequisites
 
-Expected local prerequisites: Node.js LTS, pnpm, Docker Desktop, and a PostgreSQL/Redis environment supplied by Docker Compose.
+- Node.js 22 or later (the repository's expected major version is in `.node-version`)
+- pnpm 10 or later, enabled through Corepack
+
+Docker Desktop will be needed once the local PostgreSQL, Redis, Mailpit, and MinIO services are introduced in RG-002.
+
+### Bootstrap
+
+```bash
+corepack enable
+pnpm install
+```
+
+Run the workspace checks with:
+
+```bash
+pnpm format:check
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+Copy the relevant application `.env.example` file before adding configuration. The example values are local-development placeholders only; do not commit populated `.env` files.
 
 ## Design commitments
 
