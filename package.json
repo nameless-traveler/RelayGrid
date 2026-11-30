@@ -10,11 +10,10 @@
   },
   "scripts": {
     "build": "turbo run build",
-    "dev": "turbo run dev --parallel",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "turbo run lint",
-    "test": "turbo run test",
+    "test": "node --test",
     "typecheck": "turbo run typecheck"
   },
   "devDependencies": {
