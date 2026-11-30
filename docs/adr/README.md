@@ -1,0 +1,60 @@
+# Architecture Decision Records
+
+Architecture Decision Records (ADRs) capture decisions that are significant, non-obvious, costly to reverse, or likely to be questioned by future contributors.
+
+## When to create an ADR
+
+Create one when choosing or changing:
+
+- a persistent data model or data-isolation rule;
+- a service boundary, API contract, or async-delivery mechanism;
+- an authentication, authorization, storage, deployment, or observability approach;
+- a library or platform that substantially shapes the product;
+- an intentional deviation from `docs/PROJECT_PLAN.md` or `docs/agent-context/README.md`.
+
+Do not use an ADR for routine refactors, small dependency upgrades, or implementation details that tests and code already make clear.
+
+## Naming
+
+Use a four-digit, incrementing number and a short kebab-case title:
+
+```text
+docs/adr/0001-use-transactional-outbox.md
+```
+
+Never renumber published ADRs.
+
+## Template
+
+```markdown
+# ADR 0001: [Decision title]
+
+- **Status:** Proposed | Accepted | Superseded by ADR XXXX | Deprecated
+- **Date:** YYYY-MM-DD
+- **Owners:** [names or GitHub handles]
+
+## Context
+
+What problem, constraints, and forces require a decision?
+
+## Decision
+
+What is being chosen? State the boundary of the choice precisely.
+
+## Consequences
+
+What improves, what becomes more difficult, and what follow-up work is required?
+
+## Alternatives considered
+
+- **Alternative:** Why it was not selected.
+- **Alternative:** Why it was not selected.
+
+## Implementation notes
+
+Optional: links to issues, pull requests, migrations, or rollout/rollback notes.
+```
+
+## Existing baseline decisions
+
+Until individual ADRs supersede them, the architectural direction documented in `docs/PROJECT_PLAN.md` and `docs/agent-context/README.md` is the project baseline. The first implementation-time ADR should capture the transactional-outbox choice if that design is retained.
