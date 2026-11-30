@@ -1,0 +1,209 @@
+# Relaygrid — Implementation Backlog
+
+> Planning artifact. This backlog intentionally describes **vertical slices**, not a list of folders to create. Each slice should be usable, verified, and documented before the next one begins.
+
+## How to use this backlog
+
+- Work in order unless a dependency is explicitly removed.
+- Create one GitHub issue per item before implementation, then link its pull request.
+- Keep each pull request focused on a single slice or a coherent subset.
+- Update `docs/agent-context/README.md` when a decision or sequence changes.
+- “Done” means implemented, tested at the appropriate boundary, documented when it changes user/developer behavior, and checked for accessibility/security implications.
+
+## Milestone 0 — Developer foundation
+
+### RG-001: Initialize the monorepo
+
+**Outcome:** A new contributor can install dependencies and run the workspace checks without application behavior being implied.
+
+**Scope**
+
+- Set up pnpm workspaces, Turborepo, shared TypeScript configuration, ESLint, Prettier, and package scripts.
+- Create the planned application/package boundaries with minimal, valid entry points only where required by tooling.
+- Provide `.env.example` files with variable names and safe placeholder values.
+- Add GitHub Actions to run format/lint, type checks, and tests on pull requests.
+
+**Acceptance criteria**
+
+- A clean clone can run one documented bootstrap command and all quality checks.
+- CI uses the same scripts contributors use locally.
+- No secrets, generated credentials, or environment-specific values are committed.
+- Package boundaries do not import application internals across layers.
+
+### RG-002: Add local infrastructure and configuration validation
+
+**Outcome:** Development dependencies are reproducible and application processes fail safely when configuration is incomplete.
+
+**Scope**
+
+- Docker Compose services: PostgreSQL, Redis, Mailpit, and MinIO.
+- Typed environment parsing for web, API, and worker processes.
+- Structured logging with a request/event correlation field.
+- Health/readiness endpoints for API and worker service checks.
+
+**Acceptance criteria**
+
+- One documented command starts all local dependencies.
+- Missing or malformed required configuration fails at startup with actionable errors.
+- Health checks do not disclose secrets or tenant data.
+- Logs are structured and include correlation IDs where a request/event exists.
+
+## Milestone 1 — Identity and tenant safety
+
+### RG-003: Implement authentication and organization membership
+
+**Outcome:** Users can authenticate and belong to an organization with an explicit role.
+
+**Scope**
+
+- Better Auth configuration with magic-link sign-in; defer passkey UI until the basics are proven.
+- Users, organizations, memberships, sessions, and migration workflow.
+- Roles: `owner`, `operator`, `contributor`, and `viewer`.
+- Request context that resolves the current authenticated member and organization.
+
+**Acceptance criteria**
+
+- An unauthenticated request cannot access app data.
+- A member cannot access another organization’s records by changing a URL, query, body, or identifier.
+- Role checks have integration coverage for at least one allowed and one denied action.
+- Authentication and onboarding paths are keyboard accessible.
+
+### RG-004: Establish database and API conventions
+
+**Outcome:** New features follow one secure, testable pattern.
+
+**Scope**
+
+- Drizzle schema/migration conventions and repository interfaces.
+- Zod request/response schemas plus versioned OpenAPI generation.
+- Standard API error envelope and cursor-pagination convention.
+- Transaction helper and outbox-event persistence pattern.
+
+**Acceptance criteria**
+
+- A representative protected endpoint validates input, enforces tenant scope, and emits documented errors.
+- API contracts are generated/validated in CI.
+- A transaction can persist a domain mutation and its outbox event atomically.
+- Integration tests run against real local PostgreSQL and Redis services.
+
+## Milestone 2 — Core delivery model
+
+### RG-005: Create initiatives and workstreams
+
+**Outcome:** An authorized member can create and browse delivery initiatives.
+
+**Scope**
+
+- Initiatives, workstreams, basic status, dates, ownership, and organization-scoped lists.
+- Audit-friendly activity events for creation and updates.
+- Accessible create/edit/list screens.
+
+**Acceptance criteria**
+
+- Data is scoped to the active organization.
+- Validation prevents invalid dates/statuses and shows clear form errors.
+- Creation yields an observable activity event.
+- Responsive list and form flows work by keyboard and on narrow viewports.
+
+### RG-006: Add checkpoints and dependencies
+
+**Outcome:** Teams can express meaningful delivery commitments and blockers.
+
+**Scope**
+
+- Checkpoints, assignees, statuses, dates, and directed dependency edges.
+- Cycle detection before a dependency is accepted.
+- Explicit completion/reopen commands with domain events.
+- Initial dependency list view before graph visualization.
+
+**Acceptance criteria**
+
+- Self-dependencies, duplicate edges, and cycles are rejected with useful errors.
+- Completing a checkpoint does not automatically hide unresolved dependencies.
+- Only authorized members can mutate delivery data.
+- Dependency logic has domain unit tests and database integration tests.
+
+### RG-007: Add readiness checks and decisions
+
+**Outcome:** A milestone’s readiness is visible and explainable.
+
+**Scope**
+
+- Readiness checks with owners and outcomes.
+- Decision records with state, owner, and due date.
+- Deterministic initial risk/readiness summarization rules.
+- Clear explanations of why something is blocked or at risk.
+
+**Acceptance criteria**
+
+- The UI identifies the source records that contribute to a risk/readiness status.
+- A decision or readiness check update writes an activity event and outbox event.
+- Risk labels never imply an opaque AI prediction.
+- Summary calculations have focused tests for normal and edge cases.
+
+## Milestone 3 — The core user experience
+
+### RG-008: Build the delivery map and timeline
+
+**Outcome:** Users can understand the initiative’s critical relationships at a glance.
+
+**Scope**
+
+- Delivery-map visualization and a timeline view powered by the core model.
+- Filters for workstream, owner, status, and risk.
+- Keyboard-accessible non-canvas alternative (for example, structured dependency list/table).
+- Progressive loading and sensible behavior for large initiatives.
+
+**Acceptance criteria**
+
+- A user can find blockers and navigate to the related source record.
+- The map is not the only way to access or act on information.
+- Filter state is shareable or persistable by a documented approach.
+- Initial performance is measured before feature expansion.
+
+### RG-009: Add personal next actions and notifications
+
+**Outcome:** Contributors know what needs their attention next.
+
+**Scope**
+
+- A prioritised personal queue using deterministic rules.
+- In-app notification inbox and email reminders via the outbox/worker flow.
+- SSE updates for activity and changed risk/readiness state.
+- Notification preferences with safe defaults.
+
+**Acceptance criteria**
+
+- A notification is delivered at most once for the same event/delivery target, even with worker retries.
+- SSE reconnects safely and clients can recover from missed updates.
+- Users can inspect why an item appears in their queue.
+- Email templates have plain-text alternatives and do not expose unauthorized data.
+
+## Milestone 4 — Attachments, quality, and release readiness
+
+### RG-010: Add secure attachments and production safeguards
+
+**Outcome:** Teams can safely attach supporting material and deploy a dependable MVP.
+
+**Scope**
+
+- Presigned direct uploads, metadata records, authorization checks, and file-size/type policy.
+- Error tracking, traces at service boundaries, backups/recovery plan, and deployment documentation.
+- Critical Playwright flows, security review, accessibility pass, and production environment configuration.
+
+**Acceptance criteria**
+
+- Files are never uploaded through long-lived API process memory.
+- Download access is tenant-scoped and time-limited.
+- Critical user journeys pass in CI.
+- Deployment/rollback, migration, and incident-response basics are documented.
+
+## Explicitly deferred from the MVP
+
+- Generic real-time chat and embedded code editing
+- Billing, SSO/SAML, SCIM, and API keys
+- External-system synchronization (begin with references/links)
+- AI-generated risk predictions or briefs
+- Native mobile apps and offline synchronization
+
+Revisit deferred work only after the core delivery loop has real usage feedback.
