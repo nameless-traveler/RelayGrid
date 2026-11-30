@@ -6,15 +6,20 @@
 
 ## Repository status
 
-**Current phase:** planning complete; application implementation has not started.
+**Current phase:** RG-001 (developer foundation) is complete. RG-002 (local infrastructure and configuration validation) is next.
 
-At this point, the repository contains only planning and repository-hygiene artifacts:
+The repository now has a minimal, validated monorepo foundation:
 
 - `README.md` — public overview and roadmap
 - `docs/PROJECT_PLAN.md` — product and architecture plan
-- `LICENSE`, `.gitignore`, and `.editorconfig`
+- `apps/web`, `apps/api`, and `apps/worker` — TypeScript package boundaries only; no product behavior yet
+- `packages/*` — the planned shared package boundaries, each with a minimal TypeScript entry point
+- Root pnpm/Turborepo, TypeScript, ESLint, Prettier, and CI configuration
+- Application-specific `.env.example` files with local-only placeholder values
 
-Do **not** report any application feature as implemented until it has source code, appropriate automated verification, and user-facing documentation.
+The current workspace commands are `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build`. The test runner is configured but no product tests exist yet.
+
+Do **not** report any product feature as implemented until it has source code, appropriate automated verification, and user-facing documentation.
 
 ## Product in one sentence
 
@@ -25,7 +30,7 @@ Relaygrid is a multi-tenant delivery-operations product that helps cross-functio
 Relaygrid is deliberately **not** a conventional project board, chat system, or code workspace. The heart of the product is the delivery map and readiness review:
 
 - Work is modeled as initiatives, workstreams, checkpoints, dependencies, readiness checks, decisions, and risk signals.
-- The main questions are: *what is blocked, what decision is missing, what milestone is at risk, and what should I do next?*
+- The main questions are: _what is blocked, what decision is missing, what milestone is at risk, and what should I do next?_
 - The primary experience prioritizes temporal and dependency context over a generic task list.
 - Real-time chat and embedded code editing are outside the core experience. Use an activity feed, notifications, and later integrations instead.
 
@@ -33,19 +38,19 @@ Read [the project plan](../PROJECT_PLAN.md) for the full vision and roadmap.
 
 ## Architectural decisions to preserve
 
-| Decision | Direction |
-| --- | --- |
-| Repository | pnpm + Turborepo monorepo |
-| Applications | `apps/web` (Next.js), `apps/api` (Fastify), `apps/worker` (BullMQ) |
-| Shared packages | `domain`, `db`, `contracts`, `design-system`, `config`, `observability` |
-| Data | PostgreSQL and Drizzle migrations; Redis for queues/cache |
-| API | Versioned REST with OpenAPI 3.1 and Zod edge validation |
-| Authentication | Better Auth; magic links first, optional WebAuthn passkeys |
-| Authorization | Organization-scoped data with roles: owner, operator, contributor, viewer |
-| Live updates | Server-Sent Events, not WebSocket chat |
-| Async reliability | Transactional outbox → worker → notification/SSE delivery |
-| Files | Direct, presigned S3-compatible object-storage uploads |
-| UI | An original delivery-map/review experience; accessible custom design system built on Radix primitives |
+| Decision          | Direction                                                                                             |
+| ----------------- | ----------------------------------------------------------------------------------------------------- |
+| Repository        | pnpm + Turborepo monorepo                                                                             |
+| Applications      | `apps/web` (Next.js), `apps/api` (Fastify), `apps/worker` (BullMQ)                                    |
+| Shared packages   | `domain`, `db`, `contracts`, `design-system`, `config`, `observability`                               |
+| Data              | PostgreSQL and Drizzle migrations; Redis for queues/cache                                             |
+| API               | Versioned REST with OpenAPI 3.1 and Zod edge validation                                               |
+| Authentication    | Better Auth; magic links first, optional WebAuthn passkeys                                            |
+| Authorization     | Organization-scoped data with roles: owner, operator, contributor, viewer                             |
+| Live updates      | Server-Sent Events, not WebSocket chat                                                                |
+| Async reliability | Transactional outbox → worker → notification/SSE delivery                                             |
+| Files             | Direct, presigned S3-compatible object-storage uploads                                                |
+| UI                | An original delivery-map/review experience; accessible custom design system built on Radix primitives |
 
 ### Boundary rule
 
@@ -65,20 +70,21 @@ Do not pass ORM objects into route handlers or UI components. Keep tenant scopin
 
 ## Recommended implementation order
 
-1. **Foundation**
-   - Initialize the workspace and shared TypeScript/tooling configuration.
+1. **RG-001 — complete**
+   - The workspace, shared TypeScript/tooling configuration, environment templates, and CI checks are established.
+2. **RG-002 — local infrastructure and configuration validation**
    - Add Docker Compose for PostgreSQL, Redis, Mailpit, and MinIO.
-   - Add database migrations, environment validation, structured logging, and CI checks.
-2. **Identity and tenancy**
+   - Add typed environment validation, structured logging, and health/readiness endpoints.
+3. **Identity and tenancy**
    - Implement Better Auth, organizations, memberships, role checks, and tenant-safe request context.
    - Prove tenant isolation with integration tests before building feature screens.
-3. **Core delivery model**
+4. **Core delivery model**
    - Implement initiatives, workstreams, checkpoints, ownership, statuses, and dates.
    - Add dependencies and cycle prevention, then readiness checks and decisions.
-4. **Useful product loop**
+5. **Useful product loop**
    - Build the delivery map, timeline, activity feed, risk calculation, and personal “Next up” queue.
    - Add notification/outbox delivery and attachments.
-5. **Polish and expansion**
+6. **Polish and expansion**
    - Harden accessibility and performance, then add external links/integrations, saved views/templates, and SaaS/enterprise capabilities.
 
 Each stage should leave the application runnable and tested. Do not scaffold all planned services in advance.
