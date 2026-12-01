@@ -1,6 +1,6 @@
 # Relaygrid
 
-> **Under active development — planning phase**
+> **Early development — developer foundation complete, product features next**
 
 Relaygrid is a delivery-operations platform for teams coordinating deadline-driven initiatives. It helps teams map dependencies, readiness gates, decisions, and delivery risk across product launches, client onboarding, campaigns, and cross-functional releases.
 
@@ -8,7 +8,15 @@ Unlike a conventional task board, Relaygrid is designed around the operational q
 
 ## Status
 
-The workspace foundation is in place. It provides pnpm/Turborepo package boundaries, shared TypeScript and quality-tool configuration, environment templates, and CI. Product features begin in later milestones.
+Milestone 0 (developer foundation) is complete and green in CI. No product workflows exist yet; authentication and tenant isolation (RG-003) are next. See [`docs/IMPLEMENTATION_BACKLOG.md`](docs/IMPLEMENTATION_BACKLOG.md) for the ordered plan.
+
+### What works today
+
+- pnpm/Turborepo workspace with `web`, `api`, and `worker` apps and six shared packages (most are placeholders until their backlog slice lands)
+- Typed, fail-fast environment validation for each process
+- Local PostgreSQL, Redis, Mailpit, and RustFS via Docker Compose
+- API and worker health endpoints with structured logs and correlation IDs
+- CI: format, lint, type check, unit tests, coverage thresholds, build, Compose startup, and process-health smoke checks
 
 ## Planned features
 

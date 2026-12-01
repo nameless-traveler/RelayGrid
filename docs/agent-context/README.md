@@ -4,14 +4,17 @@ Keep this handoff short. Record only the product boundaries, implementation stat
 
 ## Current status
 
-- RG-001 is complete: pnpm/Turborepo workspace, shared tooling, package boundaries, local environment templates, lockfile, and CI are in place.
-- RG-002 is implemented: local Docker services, typed configuration, structured logging, and API/worker health endpoints are in place.
-- CI runs the quality workflow on every branch push and pull request; merge only after its required checks succeed.
-- `pnpm services:up` waits for PostgreSQL and Redis health checks for up to 60 seconds before process-health probes run.
-- Run `pnpm services:up` and start the API and worker locally to complete the Docker and port-binding verification.
-- Before RG-003, the test suite, coverage thresholds, and CI runtime smoke checks are committed and validated: frozen installation, formatting, linting, type checks, 13 unit tests, 100% configured coverage, and production builds pass. Docker Compose startup and bound-port checks remain for CI or a Docker-capable local environment.
-- RustFS 1.0.7 replaces the unavailable MinIO image for local S3-compatible storage. The S3 endpoint, credentials, and ports remain unchanged. Its non-Docker quality gate and container startup need verification in CI or after installing the permanent Node/pnpm/Docker toolchain before RG-003.
-- No product workflows are implemented yet.
+- **Active milestone:** Milestone 1 (identity and tenant safety). Next slice: RG-003.
+- **Done:** RG-001 (monorepo, tooling, CI) and RG-002 (local Docker services, typed configuration, structured logging, API/worker health endpoints).
+- **Validated in GitHub Actions:** frozen install, format, lint, type check, unit tests, coverage thresholds, build, Compose startup (PostgreSQL, Redis, Mailpit, RustFS), and API/worker health probes. Merge only after these checks pass.
+- **Local services:** `pnpm services:up` waits up to 60 seconds for PostgreSQL and Redis health checks.
+- **Storage image:** RustFS 1.0.7 replaced the unavailable MinIO image for local S3-compatible storage; endpoint, credentials, and ports are unchanged (see ADR 0002).
+- **Not implemented yet:** any product workflow. `domain`, `db`, `contracts`, `design-system`, and `web` are placeholders.
+
+### Open follow-ups
+
+- `/health/ready` is static on both processes; make it check PostgreSQL and Redis once RG-003/RG-004 wire them in.
+- Confirm the full gate and Compose stack on a permanent local Node 22 / pnpm 10 / Docker toolchain (CI is currently the only verified environment).
 
 ## Required local environment
 
@@ -19,7 +22,7 @@ Keep this handoff short. Record only the product boundaries, implementation stat
 - Corepack with pnpm 10 or later
 - Docker Desktop or Docker Engine with the Compose v2 plugin
 
-The workspace and CI commands assume all three are available. The command-line environment used for recent work did not provide them, so install them permanently before relying on local validation. A temporary Node 22/pnpm 10 toolchain regenerated the lockfile and validated the non-Docker gate; it does not replace a permanent setup.
+The workspace and CI commands assume all three are available. CI is the reference environment; install the same versions locally before relying on local validation.
 
 ## Product
 
