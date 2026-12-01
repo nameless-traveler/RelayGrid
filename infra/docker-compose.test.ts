@@ -23,9 +23,9 @@ describe('local Docker Compose stack', () => {
 
     expect(Object.keys(compose.services).sort()).toEqual([
       'mailpit',
-      'rustfs',
       'postgres',
       'redis',
+      'rustfs',
     ]);
     expect(compose.services.postgres.image).toContain('postgres:');
     expect(compose.services.redis.image).toContain('redis:');
