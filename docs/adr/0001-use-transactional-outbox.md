@@ -1,0 +1,32 @@
+# ADR 0001: Use a transactional outbox for domain events
+
+- **Status:** Accepted
+- **Date:** 2026-12-02
+- **Owners:** @nameless-traveler
+
+## Context
+
+Relaygrid mutations (completing a checkpoint, recording a decision, changing readiness) must produce notifications, live SSE updates, and activity events. If the API wrote to PostgreSQL and then published to Redis/BullMQ as a separate step, a crash or network failure between the two could lose the event or publish one for a change that never committed.
+
+## Decision
+
+Every business mutation writes its outbox event in the **same database transaction** as the change itself. Workers read pending outbox rows and deliver notifications and SSE updates, marking rows as delivered. PostgreSQL is the source of truth; Redis/BullMQ is a delivery mechanism, not a store of record.
+
+The request flow is: `route → schema/auth → use case → repository/transaction → domain event → outbox`.
+
+## Consequences
+
+- Events are not lost between request completion and delivery.
+- Delivery is at-least-once, so consumers must be idempotent. RG-009 requires a notification to be delivered at most once per event and target, even with worker retries.
+- Adds an `outbox_events` table, a polling/claiming worker, and a retention/cleanup policy to design in RG-004.
+- Slightly higher write latency and more moving parts than publishing directly.
+
+## Alternatives considered
+
+- **Publish to Redis/BullMQ directly after commit:** simpler, but can drop or duplicate events on failure.
+- **Publish before commit:** can announce changes that later roll back.
+- **Database `LISTEN/NOTIFY` only:** lightweight, but notifications are lost if no listener is connected and offer no retry state.
+
+## Implementation notes
+
+First implemented in RG-004 (transaction helper and outbox persistence pattern). Update this ADR if the delivery mechanism changes.

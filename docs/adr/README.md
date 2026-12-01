@@ -57,4 +57,11 @@ Optional: links to issues, pull requests, migrations, or rollout/rollback notes.
 
 ## Existing baseline decisions
 
-Until individual ADRs supersede them, the architectural direction documented in `docs/PROJECT_PLAN.md` and `docs/agent-context/README.md` is the project baseline. The first implementation-time ADR should capture the transactional-outbox choice if that design is retained.
+Until individual ADRs supersede them, the architectural direction documented in `docs/PROJECT_PLAN.md` and `docs/agent-context/README.md` is the project baseline.
+
+## Index
+
+| ADR                                                 | Status   | Decision                               |
+| --------------------------------------------------- | -------- | -------------------------------------- |
+| [0001](0001-use-transactional-outbox.md)            | Accepted | Transactional outbox for domain events |
+| [0002](0002-use-rustfs-for-local-object-storage.md) | Accepted | RustFS for local S3-compatible storage |
