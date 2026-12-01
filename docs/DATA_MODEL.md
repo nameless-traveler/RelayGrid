@@ -1,0 +1,73 @@
+# Relaygrid — Data Model (draft)
+
+> Draft for RG-003 to RG-007. Table names come from `PROJECT_PLAN.md`; columns, enums, and constraints below are proposals to confirm during implementation. Record any change of direction in an ADR.
+
+## Conventions
+
+- Primary keys are UUIDs.
+- Every tenant-owned table has `organization_id` (non-null, foreign key to `organizations`), `created_at`, and `updated_at`.
+- Every list query is organization-scoped, with indexes shaped as `(organization_id, ...)`.
+- Business mutations write an `outbox_events` row in the same transaction (ADR 0001).
+- `activity_events` is append-only: no updates or deletes from application code.
+- Risk and readiness summaries are derived from authoritative records, not stored as truth.
+
+## Relationships
+
+```mermaid
+erDiagram
+  organizations ||--o{ memberships : has
+  users ||--o{ memberships : joins
+  organizations ||--o{ initiatives : owns
+  initiatives ||--o{ workstreams : contains
+  workstreams ||--o{ checkpoints : contains
+  checkpoints ||--o{ checkpoint_assignees : assigned
+  memberships ||--o{ checkpoint_assignees : receives
+  checkpoints ||--o{ dependency_edges : "blocks (from)"
+  checkpoints ||--o{ dependency_edges : "blocked by (to)"
+  checkpoints ||--o{ readiness_checks : gated_by
+  initiatives ||--o{ decision_records : tracks
+  initiatives ||--o{ risk_signals : surfaces
+  organizations ||--o{ activity_events : records
+  organizations ||--o{ outbox_events : emits
+  memberships ||--o{ notification_deliveries : receives
+  checkpoints ||--o{ attachments : has
+```
+
+## Tables
+
+### Identity (RG-003)
+
+| Table           | Key columns (proposed)                     | Notes                                                                              |
+| --------------- | ------------------------------------------ | ---------------------------------------------------------------------------------- |
+| `users`         | `id`, `email` (unique), `name`             | Global, not tenant-owned. Session tables are owned by Better Auth.                 |
+| `organizations` | `id`, `name`, `slug` (unique)              |                                                                                    |
+| `memberships`   | `id`, `organization_id`, `user_id`, `role` | Unique `(organization_id, user_id)`. `role`: owner, operator, contributor, viewer. |
+
+### Delivery model (RG-005 to RG-007)
+
+| Table                  | Key columns (proposed)                                                                  | Notes                                                                               |
+| ---------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `initiatives`          | `organization_id`, `name`, `status`, `start_date`, `due_date`, `owner_membership_id`    | Check: `start_date <= due_date`.                                                    |
+| `workstreams`          | `organization_id`, `initiative_id`, `name`, `owner_membership_id`                       |                                                                                     |
+| `checkpoints`          | `organization_id`, `workstream_id`, `title`, `status`, `due_date`, `completed_at`       | Completed and reopened through explicit commands that emit domain events.           |
+| `checkpoint_assignees` | `organization_id`, `checkpoint_id`, `membership_id`                                     | Unique `(checkpoint_id, membership_id)`.                                            |
+| `dependency_edges`     | `organization_id`, `from_checkpoint_id`, `to_checkpoint_id`                             | Unique pair; check `from <> to`; cycle detection in the domain layer before insert. |
+| `readiness_checks`     | `organization_id`, `checkpoint_id`, `title`, `owner_membership_id`, `outcome`           |                                                                                     |
+| `decision_records`     | `organization_id`, `initiative_id`, `title`, `state`, `owner_membership_id`, `due_date` |                                                                                     |
+| `risk_signals`         | `organization_id`, `subject_type`, `subject_id`, `kind`, `reason`                       | Deterministic rules only; must link to the source records that caused the signal.   |
+
+### Cross-cutting (RG-004, RG-009, RG-010)
+
+| Table                     | Key columns (proposed)                                                                            | Notes                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `activity_events`         | `organization_id`, `actor_membership_id`, `subject_type`, `subject_id`, `type`, `payload` (JSONB) | Append-only.                                                                       |
+| `outbox_events`           | `organization_id`, `type`, `payload` (JSONB), `created_at`, `delivered_at`                        | Written in the same transaction as the mutation.                                   |
+| `notification_deliveries` | `organization_id`, `membership_id`, `outbox_event_id`, `channel`, `delivered_at`                  | Unique `(outbox_event_id, membership_id, channel)` enforces at-most-once delivery. |
+| `attachments`             | `organization_id`, `checkpoint_id`, `object_key`, `size_bytes`, `content_type`                    | Metadata only; files go straight to object storage via presigned URLs.             |
+
+## Open questions
+
+- Should a dependency edge allow cross-initiative links, or only within one initiative?
+- Are `status` and `outcome` plain text with check constraints or Postgres enums?
+- Soft delete versus hard delete for checkpoints (affects activity history and dependency edges).
+- Whether `risk_signals` are materialized rows or computed at read time. The plan says reproducible from authoritative records, which favors computing or rebuilding them.

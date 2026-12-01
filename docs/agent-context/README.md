@@ -40,6 +40,8 @@ The core records are initiatives, workstreams, checkpoints, dependency edges, re
 - Business mutations persist their outbox event in the same transaction. Workers deliver notifications and SSE updates.
 - Domain rules stay framework-independent: `route → schema/auth → use case → repository/transaction → domain event → outbox`.
 
+Draft design notes for RG-003 onward: [`docs/DATA_MODEL.md`](../DATA_MODEL.md) and [`docs/TENANT_ISOLATION.md`](../TENANT_ISOLATION.md).
+
 ## Invariants
 
 - Dependency edges are directed, unique, non-self-referential, and acyclic.
