@@ -15,7 +15,7 @@
     "lint": "turbo run lint",
     "services:down": "docker compose --file infra/docker-compose.yml down",
     "services:logs": "docker compose --file infra/docker-compose.yml logs --follow",
-    "services:up": "docker compose --file infra/docker-compose.yml up --detach",
+    "services:up": "docker compose --file infra/docker-compose.yml up --detach --wait --wait-timeout 60",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
