@@ -36,7 +36,7 @@
 
 **Scope**
 
-- Docker Compose services: PostgreSQL, Redis, Mailpit, and MinIO.
+- Docker Compose services: PostgreSQL, Redis, Mailpit, and RustFS (S3-compatible object storage).
 - Typed environment parsing for web, API, and worker processes.
 - Structured logging with a request/event correlation field.
 - Health/readiness endpoints for API and worker service checks.

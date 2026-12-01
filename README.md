@@ -94,13 +94,13 @@ pnpm install
 
 ### Local services
 
-Start PostgreSQL, Redis, Mailpit, and MinIO with Docker Desktop running:
+Start PostgreSQL, Redis, Mailpit, and RustFS with Docker Desktop running:
 
 ```bash
 pnpm services:up
 ```
 
-The local endpoints are PostgreSQL on `5432`, Redis on `6379`, Mailpit SMTP on `1025` and web UI on `8025`, and MinIO's API and console on `9000` and `9001`. Stop the services with `pnpm services:down`; inspect their logs with `pnpm services:logs`.
+The local endpoints are PostgreSQL on `5432`, Redis on `6379`, Mailpit SMTP on `1025` and web UI on `8025`, and RustFS's S3 API and console on `9000` and `9001`. Stop the services with `pnpm services:down`; inspect their logs with `pnpm services:logs`.
 
 ### Process configuration and health checks
 

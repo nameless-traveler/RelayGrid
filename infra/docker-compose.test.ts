@@ -23,7 +23,7 @@ describe('local Docker Compose stack', () => {
 
     expect(Object.keys(compose.services).sort()).toEqual([
       'mailpit',
-      'minio',
+      'rustfs',
       'postgres',
       'redis',
     ]);
@@ -31,7 +31,7 @@ describe('local Docker Compose stack', () => {
     expect(compose.services.redis.image).toContain('redis:');
     expect(compose.services.mailpit.ports).toContain('1025:1025');
     expect(compose.services.mailpit.ports).toContain('8025:8025');
-    expect(compose.services.minio.ports).toContain('9000:9000');
-    expect(compose.services.minio.ports).toContain('9001:9001');
+    expect(compose.services.rustfs.ports).toContain('9000:9000');
+    expect(compose.services.rustfs.ports).toContain('9001:9001');
   });
 });

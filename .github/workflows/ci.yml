@@ -64,7 +64,7 @@ jobs:
           docker compose --file infra/docker-compose.yml exec --no-TTY postgres pg_isready --username=relaygrid --dbname=relaygrid
           docker compose --file infra/docker-compose.yml exec --no-TTY redis redis-cli ping
           curl --fail --retry 20 --retry-connrefused http://127.0.0.1:8025/
-          curl --fail --retry 20 --retry-connrefused http://127.0.0.1:9000/minio/health/live
+          curl --fail --retry 20 --retry-connrefused http://127.0.0.1:9000/health/ready
 
       - name: Start API and worker
         run: |

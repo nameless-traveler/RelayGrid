@@ -45,7 +45,7 @@ Relaygrid is an independent product inspired only by the broad project-managemen
 | Database          | PostgreSQL + Drizzle ORM                                    | Transactions, constraints, joins, recursive queries, JSONB, and typed SQL migrations.     |
 | Async             | Redis + BullMQ                                              | Durable retries for notification, export, and integration jobs.                           |
 | Uploads           | S3-compatible object storage                                | Direct presigned uploads keep large files out of API instances.                           |
-| Local environment | Docker Compose                                              | Reproducible PostgreSQL, Redis, Mailpit, and MinIO services.                              |
+| Local environment | Docker Compose                                              | Reproducible PostgreSQL, Redis, Mailpit, and RustFS services.                             |
 | Deployment        | Vercel, Fly.io/Railway, Neon                                | Independently scalable web, API, worker, and database services.                           |
 | CI/CD             | GitHub Actions + Changesets                                 | Quality gates, migration verification, and preview deployments.                           |
 | Observability     | Pino, Sentry, OpenTelemetry, Grafana Cloud                  | Correlated logs, errors, traces, and service-level signals.                               |
