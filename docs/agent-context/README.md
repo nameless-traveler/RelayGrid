@@ -7,6 +7,7 @@ Keep this handoff short. Record only the product boundaries, implementation stat
 - RG-001 is complete: pnpm/Turborepo workspace, shared tooling, package boundaries, local environment templates, lockfile, and CI are in place.
 - RG-002 is implemented: local Docker services, typed configuration, structured logging, and API/worker health endpoints are in place.
 - CI runs the quality workflow on every branch push and pull request; merge only after its required checks succeed.
+- `pnpm services:up` waits for PostgreSQL and Redis health checks for up to 60 seconds before process-health probes run.
 - Run `pnpm services:up` and start the API and worker locally to complete the Docker and port-binding verification.
 - Before RG-003, the test suite, coverage thresholds, and CI runtime smoke checks are committed and validated: frozen installation, formatting, linting, type checks, 13 unit tests, 100% configured coverage, and production builds pass. Docker Compose startup and bound-port checks remain for CI or a Docker-capable local environment.
 - RustFS 1.0.7 replaces the unavailable MinIO image for local S3-compatible storage. The S3 endpoint, credentials, and ports remain unchanged. Its non-Docker quality gate and container startup need verification in CI or after installing the permanent Node/pnpm/Docker toolchain before RG-003.
