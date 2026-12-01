@@ -5,7 +5,9 @@ Keep this handoff short. Record only the product boundaries, implementation stat
 ## Current status
 
 - RG-001 is complete: pnpm/Turborepo workspace, shared tooling, package boundaries, local environment templates, lockfile, and CI are in place.
-- RG-002 is the active milestone: reproducible local services, typed configuration, structured logging, and process health/readiness checks.
+- RG-002 is implemented: local Docker services, typed configuration, structured logging, and API/worker health endpoints are in place.
+- Run `pnpm services:up` and start the API and worker locally to complete the Docker and port-binding verification.
+- RG-003 (authentication and organization membership) is next.
 - No product workflows are implemented yet.
 
 ## Product
@@ -33,10 +35,9 @@ The core records are initiatives, workstreams, checkpoints, dependency edges, re
 
 ## Development sequence
 
-1. **RG-002:** local services, typed configuration, logging, and health checks.
-2. **RG-003/004:** authentication, tenant isolation, database conventions, API contracts, and transactional outbox.
-3. **RG-005–007:** initiatives, checkpoints, dependencies, readiness, decisions, and deterministic risk signals.
-4. **RG-008–010:** delivery map, personal queue, notifications, attachments, and release safeguards.
+1. **RG-003/004:** authentication, tenant isolation, database conventions, API contracts, and transactional outbox.
+2. **RG-005–007:** initiatives, checkpoints, dependencies, readiness, decisions, and deterministic risk signals.
+3. **RG-008–010:** delivery map, personal queue, notifications, attachments, and release safeguards.
 
 ## Baseline commands
 
