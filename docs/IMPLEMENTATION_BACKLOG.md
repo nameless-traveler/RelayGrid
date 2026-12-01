@@ -8,11 +8,14 @@
 - Create one GitHub issue per item before implementation, then link its pull request.
 - Keep each pull request focused on a single slice or a coherent subset.
 - Update `docs/agent-context/README.md` when a decision or sequence changes.
+- Update the **Status** line under an item when it starts or finishes (`Not started`, `In progress`, `Done`), and link its GitHub issue there.
 - “Done” means implemented, tested at the appropriate boundary, documented when it changes user/developer behavior, and checked for accessibility/security implications.
 
 ## Milestone 0 — Developer foundation
 
 ### RG-001: Initialize the monorepo
+
+**Status:** Done (verified in CI)
 
 **Outcome:** A new contributor can install dependencies and run the workspace checks without application behavior being implied.
 
@@ -31,6 +34,8 @@
 - Package boundaries do not import application internals across layers.
 
 ### RG-002: Add local infrastructure and configuration validation
+
+**Status:** Done (verified in CI)
 
 **Outcome:** Development dependencies are reproducible and application processes fail safely when configuration is incomplete.
 
@@ -52,6 +57,8 @@
 
 ### RG-003: Implement authentication and organization membership
 
+**Status:** Not started
+
 **Outcome:** Users can authenticate and belong to an organization with an explicit role.
 
 **Scope**
@@ -69,6 +76,8 @@
 - Authentication and onboarding paths are keyboard accessible.
 
 ### RG-004: Establish database and API conventions
+
+**Status:** Not started
 
 **Outcome:** New features follow one secure, testable pattern.
 
@@ -90,6 +99,8 @@
 
 ### RG-005: Create initiatives and workstreams
 
+**Status:** Not started
+
 **Outcome:** An authorized member can create and browse delivery initiatives.
 
 **Scope**
@@ -106,6 +117,8 @@
 - Responsive list and form flows work by keyboard and on narrow viewports.
 
 ### RG-006: Add checkpoints and dependencies
+
+**Status:** Not started
 
 **Outcome:** Teams can express meaningful delivery commitments and blockers.
 
@@ -124,6 +137,8 @@
 - Dependency logic has domain unit tests and database integration tests.
 
 ### RG-007: Add readiness checks and decisions
+
+**Status:** Not started
 
 **Outcome:** A milestone’s readiness is visible and explainable.
 
@@ -145,6 +160,8 @@
 
 ### RG-008: Build the delivery map and timeline
 
+**Status:** Not started
+
 **Outcome:** Users can understand the initiative’s critical relationships at a glance.
 
 **Scope**
@@ -162,6 +179,8 @@
 - Initial performance is measured before feature expansion.
 
 ### RG-009: Add personal next actions and notifications
+
+**Status:** Not started
 
 **Outcome:** Contributors know what needs their attention next.
 
@@ -182,6 +201,8 @@
 ## Milestone 4 — Attachments, quality, and release readiness
 
 ### RG-010: Add secure attachments and production safeguards
+
+**Status:** Not started
 
 **Outcome:** Teams can safely attach supporting material and deploy a dependable MVP.
 
