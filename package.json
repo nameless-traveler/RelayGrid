@@ -13,6 +13,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "turbo run lint",
+    "services:down": "docker compose --file infra/docker-compose.yml down",
+    "services:logs": "docker compose --file infra/docker-compose.yml logs --follow",
+    "services:up": "docker compose --file infra/docker-compose.yml up --detach",
     "test": "node --test",
     "typecheck": "turbo run typecheck"
   },
