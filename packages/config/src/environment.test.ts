@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import {
-  EnvironmentValidationError,
-  parseEnvironment,
-} from './environment.js';
+import { EnvironmentValidationError, parseEnvironment } from './environment.js';
 
 const schema = z.object({
   API_TOKEN: z.string().min(12),
@@ -40,5 +37,9 @@ describe('parseEnvironment', () => {
       expect((error as Error).message).toContain('PORT');
       expect((error as Error).message).not.toContain(secretValue);
     }
+  });
+
+  it('uses a safe generic name for root-level schema errors', () => {
+    expect(() => parseEnvironment(z.string(), {})).toThrow('- environment:');
   });
 });

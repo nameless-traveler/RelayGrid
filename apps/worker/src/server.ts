@@ -24,7 +24,6 @@ export function createWorkerHealthServer({
     genReqId: (request) => getCorrelationId(request.headers['x-request-id']),
     loggerInstance: logger,
     logController: new LogController({ requestIdLogLabel: 'correlationId' }),
-    requestIdHeader: 'x-request-id',
   });
 
   server.get('/health/live', () => ({ service: 'worker', status: 'ok' }));

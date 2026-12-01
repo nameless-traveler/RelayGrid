@@ -7,7 +7,7 @@ Keep this handoff short. Record only the product boundaries, implementation stat
 - RG-001 is complete: pnpm/Turborepo workspace, shared tooling, package boundaries, local environment templates, lockfile, and CI are in place.
 - RG-002 is implemented: local Docker services, typed configuration, structured logging, and API/worker health endpoints are in place.
 - Run `pnpm services:up` and start the API and worker locally to complete the Docker and port-binding verification.
-- Before RG-003, the test suite, coverage thresholds, and CI runtime smoke checks are committed. They still require the permanent local toolchain to regenerate the lockfile and run successfully; do not start identity work until that gate passes locally and in CI.
+- Before RG-003, the test suite, coverage thresholds, and CI runtime smoke checks are committed and validated: frozen installation, formatting, linting, type checks, 13 unit tests, 100% configured coverage, and production builds pass. Docker Compose startup and bound-port checks remain for CI or a Docker-capable local environment.
 - No product workflows are implemented yet.
 
 ## Required local environment
@@ -16,7 +16,7 @@ Keep this handoff short. Record only the product boundaries, implementation stat
 - Corepack with pnpm 10 or later
 - Docker Desktop or Docker Engine with the Compose v2 plugin
 
-The workspace and CI commands assume all three are available. The command-line environment used for recent work did not provide them, so install them permanently before relying on local validation. After installation, run `pnpm install` to refresh the lockfile, then run the complete quality gate before pushing.
+The workspace and CI commands assume all three are available. The command-line environment used for recent work did not provide them, so install them permanently before relying on local validation. A temporary Node 22/pnpm 10 toolchain regenerated the lockfile and validated the non-Docker gate; it does not replace a permanent setup.
 
 ## Product
 
