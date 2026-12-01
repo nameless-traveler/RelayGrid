@@ -1,6 +1,6 @@
 # Relaygrid — Project Plan
 
-> Planning-only artifact. No application code is included in this first phase.
+> Product and architecture plan. It describes the intended design; the delivery sequence and current status live in `IMPLEMENTATION_BACKLOG.md` and `agent-context/README.md`. Where the code and this plan disagree, record the decision in an ADR.
 
 ## Product identity
 
@@ -16,16 +16,15 @@ Instead of a list of independent tickets, Relaygrid makes commitments, dependenc
 
 The central interface is a delivery map: a timeline and dependency graph anchored to milestones, workstreams, owners, and readiness checks. It is designed for coordinating real deadlines, not merely recording tasks.
 
-## Originality guardrails
+## Design principles
 
-Relaygrid is an independent product inspired only by the broad project-management problem space. It must not copy source code, assets, screens, names, folder layouts, or interaction patterns from another repository.
+Relaygrid is an independent product. These choices keep it distinct from a conventional task board:
 
-- Use a pnpm workspace monorepo, not a separate frontend/backend split.
-- Model initiatives, checkpoints, dependencies, decision records, and signals in PostgreSQL—not generic document-oriented projects and tasks.
-- Build a delivery-map and readiness-review experience—not a dashboard/workspace/messages page set.
-- Use versioned REST resources with OpenAPI contracts and an event outbox.
-- Use product-owned, passkey-capable authentication and tenant-scoped authorization.
-- Do not make embedded code editing or real-time chat the defining experience; use activity feeds and integrations for context instead.
+- Model initiatives, checkpoints, dependencies, decision records, and signals in PostgreSQL, not generic projects and tasks.
+- Center the experience on the delivery map and readiness review, not a dashboard/inbox page set.
+- Expose versioned REST resources with OpenAPI contracts, and publish changes through an event outbox.
+- Own authentication (passwordless, passkey-capable) and enforce tenant-scoped authorization.
+- Do not make embedded code editing or real-time chat the defining experience; use activity feeds and integrations for context.
 
 ## Technical stack
 
@@ -150,6 +149,5 @@ Remove unbuilt features from a résumé until they are implemented and can be di
 
 - **Name:** `relaygrid`
 - **Description:** `A delivery-operations platform for mapping dependencies, readiness gates, and risks across cross-functional initiatives.`
-- **Initial commit:** `chore: initialize Relaygrid project plan`
 - **Topics:** `typescript`, `nextjs`, `fastify`, `postgresql`, `saas`, `workflow-automation`, `delivery-operations`, `monorepo`, `openapi`, `project-planning`
 - **License:** MIT
