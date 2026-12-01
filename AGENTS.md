@@ -13,6 +13,7 @@ Keep the product model focused on delivery dependencies, readiness, decisions, a
 - When a required local tool is unavailable, state the missing tool, why it matters, and the exact verification command. Do not treat recurring temporary downloads as a substitute for a permanent local toolchain.
 - Do not weaken CI, skip lockfile validation, or hide an unavailable validation step. Record the follow-up in `docs/agent-context/README.md` instead.
 - Update the working context when the milestone, architecture, validation state, or delivery sequence changes.
+- Keep docs from going stale: when a backlog item starts or finishes, update its **Status** line, the README "What works today" list, and the "Current status" in `docs/agent-context/README.md` in the same pull request. Link to a fact instead of copying it, and do not hard-code counts such as test totals.
 - Keep long-running chats durable: preserve concrete decisions and unfinished validation in the working context before compaction or a handoff.
 
 ## Quality gate

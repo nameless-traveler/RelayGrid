@@ -49,25 +49,9 @@ Milestone 0 (developer foundation) is complete and green in CI. No product workf
 | Quality       | Vitest, Playwright, Docker Compose, GitHub Actions                                |
 | Operations    | Vercel, Fly.io/Railway, Neon, Sentry, OpenTelemetry, Pino                         |
 
-## Planned structure
+## Project structure
 
-```text
-relaygrid/
-├── apps/
-│   ├── web/               # Next.js user experience
-│   ├── api/               # Fastify REST/SSE service
-│   └── worker/            # Background job processors
-├── packages/
-│   ├── contracts/         # Zod DTOs and OpenAPI contracts
-│   ├── db/                # Drizzle schema and repositories
-│   ├── design-system/     # Shared UI primitives and tokens
-│   ├── domain/            # Framework-independent business rules
-│   ├── config/            # Shared tooling configuration
-│   └── observability/     # Logging and tracing utilities
-├── infra/                 # Local Docker and deployment configuration
-├── docs/                  # ADRs and API artifacts
-└── .github/workflows/     # CI workflows
-```
+The repository is a pnpm/Turborepo monorepo: `apps/` (`web`, `api`, `worker`), `packages/` (`contracts`, `db`, `design-system`, `domain`, `config`, `observability`), `infra/`, and `docs/`. The full architecture, data model, and rationale are in [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) and [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md).
 
 ## Roadmap
 
