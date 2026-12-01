@@ -3,9 +3,16 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "dependencies": {
+    "@relaygrid/config": "workspace:*",
+    "@relaygrid/observability": "workspace:*",
+    "fastify": "^5.2.1",
+    "zod": "^3.24.2"
+  },
   "scripts": {
     "build": "tsc --project tsconfig.json",
     "lint": "eslint src",
+    "start": "node --env-file=.env dist/main.js",
     "typecheck": "tsc --noEmit --project tsconfig.json"
   }
 }

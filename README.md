@@ -94,6 +94,27 @@ pnpm services:up
 
 The local endpoints are PostgreSQL on `5432`, Redis on `6379`, Mailpit SMTP on `1025` and web UI on `8025`, and MinIO's API and console on `9000` and `9001`. Stop the services with `pnpm services:down`; inspect their logs with `pnpm services:logs`.
 
+### Process configuration and health checks
+
+Copy each process's example configuration before starting it:
+
+```bash
+cp apps/api/.env.example apps/api/.env
+cp apps/worker/.env.example apps/worker/.env
+```
+
+Build and start the API and worker in separate terminals:
+
+```bash
+pnpm --filter @relaygrid/api build
+pnpm --filter @relaygrid/api start
+
+pnpm --filter @relaygrid/worker build
+pnpm --filter @relaygrid/worker start
+```
+
+The API exposes `GET /health/live` and `GET /health/ready` on port `4000`; the worker exposes the same endpoints on port `4001`. Both validate their required configuration before listening and log request or event correlation IDs as `correlationId`.
+
 Run the workspace checks with:
 
 ```bash

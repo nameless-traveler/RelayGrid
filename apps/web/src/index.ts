@@ -1,1 +1,1 @@
-export const applicationName = 'web';
+export { loadWebConfiguration, type WebConfiguration } from './environment.js';

@@ -3,6 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "dependencies": {
+    "@relaygrid/config": "workspace:*",
+    "zod": "^3.24.2"
+  },
   "scripts": {
     "build": "tsc --project tsconfig.json",
     "lint": "eslint src",
