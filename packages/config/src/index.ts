@@ -1,1 +1,5 @@
-export const packageName = '@relaygrid/config';
+export {
+  EnvironmentValidationError,
+  parseEnvironment,
+  type EnvironmentValues,
+} from './environment.js';

@@ -7,6 +7,9 @@
     ".": "./dist/index.js"
   },
   "types": "./dist/index.d.ts",
+  "dependencies": {
+    "pino": "^9.6.0"
+  },
   "scripts": {
     "build": "tsc --project tsconfig.json",
     "lint": "eslint src",
