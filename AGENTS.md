@@ -1,0 +1,20 @@
+# Relaygrid Development Instructions
+
+## Read first
+
+Before changing this repository, read `docs/agent-context/README.md` and `docs/IMPLEMENTATION_BACKLOG.md`. They record the active milestone, completed work, architecture constraints, validation state, and delivery sequence.
+
+Keep the product model focused on delivery dependencies, readiness, decisions, and risk. Preserve the tenant, domain-boundary, dependency-graph, activity-event, and transactional-outbox invariants in the working context.
+
+## Working rules
+
+- Work in backlog order unless a documented dependency changes.
+- Make focused local commits at meaningful milestones. Do not push; the repository owner controls all remote operations.
+- When a required local tool is unavailable, state the missing tool, why it matters, and the exact verification command. Do not treat recurring temporary downloads as a substitute for a permanent local toolchain.
+- Do not weaken CI, skip lockfile validation, or hide an unavailable validation step. Record the follow-up in `docs/agent-context/README.md` instead.
+- Update the working context when the milestone, architecture, validation state, or delivery sequence changes.
+- Keep long-running chats durable: preserve concrete decisions and unfinished validation in the working context before compaction or a handoff.
+
+## Quality gate
+
+For TypeScript changes, run `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:coverage`, and `pnpm build`. Keep the CI workflow aligned with those commands plus Docker Compose and process-health checks.

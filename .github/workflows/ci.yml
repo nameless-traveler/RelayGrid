@@ -44,8 +44,44 @@ jobs:
       - name: Type check
         run: pnpm typecheck
 
-      - name: Test
+      - name: Run unit tests
         run: pnpm test
+
+      - name: Enforce coverage thresholds
+        run: pnpm test:coverage
 
       - name: Build
         run: pnpm build
+
+      - name: Validate Docker Compose configuration
+        run: docker compose --file infra/docker-compose.yml config --quiet
+
+      - name: Start local service stack
+        run: pnpm services:up
+
+      - name: Verify local services
+        run: |
+          docker compose --file infra/docker-compose.yml exec --no-TTY postgres pg_isready --username=relaygrid --dbname=relaygrid
+          docker compose --file infra/docker-compose.yml exec --no-TTY redis redis-cli ping
+          curl --fail --retry 20 --retry-connrefused http://127.0.0.1:8025/
+          curl --fail --retry 20 --retry-connrefused http://127.0.0.1:9000/minio/health/live
+
+      - name: Start API and worker
+        run: |
+          cp apps/api/.env.example apps/api/.env
+          cp apps/worker/.env.example apps/worker/.env
+          pnpm --filter @relaygrid/api start > "$RUNNER_TEMP/relaygrid-api.log" 2>&1 &
+          pnpm --filter @relaygrid/worker start > "$RUNNER_TEMP/relaygrid-worker.log" 2>&1 &
+
+      - name: Verify API and worker health endpoints
+        run: |
+          curl --fail --retry 20 --retry-connrefused --header 'x-request-id: ci-api-health' http://127.0.0.1:4000/health/live
+          curl --fail --retry 20 --retry-connrefused --header 'x-request-id: ci-worker-health' http://127.0.0.1:4001/health/ready
+
+      - name: Collect service diagnostics
+        if: always()
+        run: docker compose --file infra/docker-compose.yml logs --no-color
+
+      - name: Stop local service stack
+        if: always()
+        run: docker compose --file infra/docker-compose.yml down --volumes --remove-orphans

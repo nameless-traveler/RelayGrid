@@ -7,8 +7,16 @@ Keep this handoff short. Record only the product boundaries, implementation stat
 - RG-001 is complete: pnpm/Turborepo workspace, shared tooling, package boundaries, local environment templates, lockfile, and CI are in place.
 - RG-002 is implemented: local Docker services, typed configuration, structured logging, and API/worker health endpoints are in place.
 - Run `pnpm services:up` and start the API and worker locally to complete the Docker and port-binding verification.
-- RG-003 (authentication and organization membership) is next.
+- Before RG-003, the test suite, coverage thresholds, and CI runtime smoke checks are committed. They still require the permanent local toolchain to regenerate the lockfile and run successfully; do not start identity work until that gate passes locally and in CI.
 - No product workflows are implemented yet.
+
+## Required local environment
+
+- Node.js 22 or later
+- Corepack with pnpm 10 or later
+- Docker Desktop or Docker Engine with the Compose v2 plugin
+
+The workspace and CI commands assume all three are available. The command-line environment used for recent work did not provide them, so install them permanently before relying on local validation. After installation, run `pnpm install` to refresh the lockfile, then run the complete quality gate before pushing.
 
 ## Product
 
@@ -35,10 +43,11 @@ The core records are initiatives, workstreams, checkpoints, dependency edges, re
 
 ## Development sequence
 
-1. **RG-003/004:** authentication, tenant isolation, database conventions, API contracts, and transactional outbox.
-2. **RG-005–007:** initiatives, checkpoints, dependencies, readiness, decisions, and deterministic risk signals.
-3. **RG-008–010:** delivery map, personal queue, notifications, attachments, and release safeguards.
+1. **Quality gate:** unit tests, coverage thresholds, Docker Compose validation, and API/worker health smoke checks in CI.
+2. **RG-003/004:** authentication, tenant isolation, database conventions, API contracts, and transactional outbox.
+3. **RG-005–007:** initiatives, checkpoints, dependencies, readiness, decisions, and deterministic risk signals.
+4. **RG-008–010:** delivery map, personal queue, notifications, attachments, and release safeguards.
 
 ## Baseline commands
 
-`pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` run the current workspace checks. Update this handoff only when the active milestone, architecture, or delivery sequence changes.
+Run `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:coverage`, and `pnpm build` before treating a TypeScript change as complete. CI must run the same checks plus Docker Compose and process-health smoke checks. Root `AGENTS.md` directs new coding agents here and to the implementation backlog; update this handoff only when the active milestone, architecture, quality gate, or delivery sequence changes.

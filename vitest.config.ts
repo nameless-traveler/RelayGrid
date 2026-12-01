@@ -1,0 +1,41 @@
+import { fileURLToPath } from 'node:url';
+
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      '@relaygrid/config': fileURLToPath(
+        new URL('./packages/config/src/index.ts', import.meta.url),
+      ),
+      '@relaygrid/observability': fileURLToPath(
+        new URL('./packages/observability/src/index.ts', import.meta.url),
+      ),
+    },
+  },
+  test: {
+    coverage: {
+      exclude: ['**/*.test.ts', '**/index.ts', '**/main.ts'],
+      include: [
+        'apps/api/src/**/*.ts',
+        'apps/web/src/**/*.ts',
+        'apps/worker/src/**/*.ts',
+        'packages/config/src/**/*.ts',
+        'packages/observability/src/**/*.ts',
+      ],
+      provider: 'v8',
+      reporter: ['text', 'json-summary', 'lcov'],
+      thresholds: {
+        branches: 85,
+        functions: 95,
+        lines: 95,
+        statements: 95,
+      },
+    },
+    include: [
+      'apps/**/src/**/*.test.ts',
+      'infra/**/*.test.ts',
+      'packages/**/src/**/*.test.ts',
+    ],
+  },
+});

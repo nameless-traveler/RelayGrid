@@ -73,14 +73,22 @@ relaygrid/
 ### Prerequisites
 
 - Node.js 22 or later (the repository's expected major version is in `.node-version`)
-- pnpm 10 or later, enabled through Corepack
+- Corepack with pnpm 10 or later
+- Docker Desktop or Docker Engine with the Compose v2 plugin
 
-Docker Desktop will be needed once the local PostgreSQL, Redis, Mailpit, and MinIO services are introduced in RG-002.
+Verify the local toolchain before installing dependencies:
+
+```bash
+node --version
+pnpm --version
+docker compose version
+```
 
 ### Bootstrap
 
 ```bash
 corepack enable
+corepack prepare pnpm@10.0.0 --activate
 pnpm install
 ```
 
@@ -122,6 +130,7 @@ pnpm format:check
 pnpm lint
 pnpm typecheck
 pnpm test
+pnpm test:coverage
 pnpm build
 ```
 

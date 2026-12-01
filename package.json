@@ -16,16 +16,21 @@
     "services:down": "docker compose --file infra/docker-compose.yml down",
     "services:logs": "docker compose --file infra/docker-compose.yml logs --follow",
     "services:up": "docker compose --file infra/docker-compose.yml up --detach",
-    "test": "node --test",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest",
     "typecheck": "turbo run typecheck"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "^3.2.4",
     "@types/node": "^22.10.2",
     "@eslint/js": "^9.18.0",
     "eslint": "^9.18.0",
     "prettier": "^3.4.2",
     "turbo": "^2.3.3",
     "typescript": "^5.7.3",
-    "typescript-eslint": "^8.19.1"
+    "typescript-eslint": "^8.19.1",
+    "vitest": "^3.2.4",
+    "yaml": "^2.7.0"
   }
 }
