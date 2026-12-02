@@ -1,6 +1,6 @@
 # ADR 0004: Use PostgreSQL row-level security as defense in depth
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-03
 - **Owners:** @nameless-traveler
 

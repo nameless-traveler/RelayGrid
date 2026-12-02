@@ -7,7 +7,7 @@ Keep this handoff short. Record only the product boundaries, implementation stat
 - **Goal:** build Relaygrid, a multi-tenant delivery-operations platform (see [Product](#product)). The owner is building it incrementally, one small backlog step at a time, and wants a working, CI-green `main` after every step.
 - **State:** the developer foundation (Milestone 0) is finished and all dependencies were refreshed on 2026-12-02. No product workflow exists yet.
 - **Next task:** RG-003 (authentication and organization membership), step 1: database foundation. The step-by-step plan is in [`docs/IMPLEMENTATION_BACKLOG.md`](../IMPLEMENTATION_BACKLOG.md#rg-003-implement-authentication-and-organization-membership).
-- **Before step 1,** settle the open design questions listed in [`docs/DATA_MODEL.md`](../DATA_MODEL.md) and [`docs/TENANT_ISOLATION.md`](../TENANT_ISOLATION.md) (row-level security, active-organization selection, soft versus hard delete) and record the answers as ADRs.
+- **Settled for RG-003:** row-level security ([ADR 0004](../adr/0004-use-postgresql-row-level-security-as-defense-in-depth.md)), active organization from the URL path ([ADR 0005](../adr/0005-select-active-organization-from-url-path.md)), and hard delete with deactivated memberships ([ADR 0006](../adr/0006-hard-delete-delivery-records.md)). Remaining open questions live in [`docs/DATA_MODEL.md`](../DATA_MODEL.md).
 - **How work ships:** see [How changes ship](#how-changes-ship).
 
 ## Current status
