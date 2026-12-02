@@ -6,6 +6,12 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # Keep the types on the Node major the project runs (see .node-version).
+      # Remove this rule when upgrading the Node runtime.
+      - dependency-name: '@types/node'
+        update-types:
+          - version-update:semver-major
     groups:
       minor-and-patch:
         update-types:
@@ -21,3 +27,8 @@ updates:
     directory: /infra
     schedule:
       interval: weekly
+    ignore:
+      # Move Postgres majors deliberately, matching the production database.
+      - dependency-name: postgres
+        update-types:
+          - version-update:semver-major
