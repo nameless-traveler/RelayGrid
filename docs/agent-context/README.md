@@ -2,19 +2,42 @@
 
 Keep this handoff short. Record only the product boundaries, implementation state, and decisions that affect current development. The project plan and backlog hold the full rationale and future scope.
 
+## Start here (new agent)
+
+- **Goal:** build Relaygrid, a multi-tenant delivery-operations platform (see [Product](#product)). The owner is building it incrementally, one small backlog step at a time, and wants a working, CI-green `main` after every step.
+- **State:** the developer foundation (Milestone 0) is finished and all dependencies were refreshed on 2026-12-02. No product workflow exists yet.
+- **Next task:** RG-003 (authentication and organization membership), step 1: database foundation. The step-by-step plan is in [`docs/IMPLEMENTATION_BACKLOG.md`](../IMPLEMENTATION_BACKLOG.md#rg-003-implement-authentication-and-organization-membership).
+- **Before step 1,** settle the open design questions listed in [`docs/DATA_MODEL.md`](../DATA_MODEL.md) and [`docs/TENANT_ISOLATION.md`](../TENANT_ISOLATION.md) (row-level security, active-organization selection, soft versus hard delete) and record the answers as ADRs.
+- **How work ships:** see [How changes ship](#how-changes-ship).
+
 ## Current status
 
 - **Active milestone:** Milestone 1 (identity and tenant safety). Next slice: RG-003.
 - **Done:** RG-001 (monorepo, tooling, CI) and RG-002 (local Docker services, typed configuration, structured logging, API/worker health endpoints).
 - **Validated in GitHub Actions:** frozen install, format, lint, type check, unit tests, coverage thresholds, build, Compose startup (PostgreSQL, Redis, Mailpit, RustFS), and API/worker health probes. Merge only after these checks pass.
-- **Local services:** `pnpm services:up` waits up to 60 seconds for PostgreSQL and Redis health checks.
-- **Storage image:** RustFS 1.0.7 replaced the unavailable MinIO image for local S3-compatible storage; endpoint, credentials, and ports are unchanged (see ADR 0002).
+- **Dependencies:** current as of the December 2026 Dependabot sweep (for example TypeScript 6, ESLint 10, Zod 4, Pino 10); exact versions live in `package.json` and `pnpm-lock.yaml`. `@types/node` stays on the Node 22 major to match the runtime.
+- **Local services:** `pnpm services:up` waits up to 60 seconds for PostgreSQL and Redis health checks. PostgreSQL is 18 (see ADR 0003) and Redis is 8.
+- **Storage image:** RustFS 1.0.7 provides local S3-compatible storage; endpoint, credentials, and ports are unchanged (see ADR 0002).
 - **Not implemented yet:** any product workflow. `domain`, `db`, `contracts`, `design-system`, and `web` are placeholders.
 
 ### Open follow-ups
 
-- `/health/ready` is static on both processes; make it check PostgreSQL and Redis once RG-003/RG-004 wire them in.
-- Confirm the full gate and Compose stack on a permanent local Node 22 / pnpm 10 / Docker toolchain (CI is currently the only verified environment).
+- `/health/ready` is static on both processes; make it check PostgreSQL and Redis once RG-003 step 1 wires the database in.
+- Confirm the full gate and Compose stack on a permanent local Node 22 / pnpm 10 / Docker toolchain; CI is currently the only verified environment.
+- Optional: replace `pnpm/action-setup` with its successor `pnpm/setup` when convenient.
+
+## How changes ship
+
+- **Branches and PRs:** one branch and one pull request per backlog step, named like `rg-003/db-foundation`. Open a draft PR on the first push so CI runs early. The owner squash-merges after CI is green.
+- **Docs in the same PR:** update the backlog **Status** line, the README "What works today" list, and "Current status" above whenever a step starts or finishes.
+- **Agents without push access** deliver work as `git format-patch` files that the owner applies with `git am`, then pushes. Do not push or merge unless the owner asks.
+- **Authorship:** the owner is the primary author of every commit. Claude is only a secondary author through a `Co-Authored-By:` trailer.
+- **Dependabot** opens weekly update PRs (npm, GitHub Actions, Compose images). It ignores `@types/node` major bumps and PostgreSQL major bumps on purpose. Merge its PRs one at a time after green CI. `@dependabot rebase` is unreliable; use GitHub's **Update branch** button instead.
+
+## Environment notes
+
+- Agent sandboxes may not run a Docker daemon. CI is the reference for Compose and health checks; say so rather than skipping them silently.
+- PostgreSQL 18 images keep data under `/var/lib/postgresql/18/docker`, so Compose mounts the parent directory with the volume `postgres-18-data`. After pulling changes that touch the database image, run `pnpm services:down` before `pnpm services:up`.
 
 ## Required local environment
 
@@ -58,4 +81,4 @@ Draft design notes for RG-003 onward: [`docs/DATA_MODEL.md`](../DATA_MODEL.md) a
 
 ## Baseline commands
 
-Run `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:coverage`, and `pnpm build` before treating a TypeScript change as complete. CI must run the same checks plus Docker Compose and process-health smoke checks. Root `AGENTS.md` directs new coding agents here and to the implementation backlog; update this handoff only when the active milestone, architecture, quality gate, or delivery sequence changes.
+Run `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:coverage`, and `pnpm build` before treating a TypeScript change as complete. CI must run the same checks plus Docker Compose and process-health smoke checks. Root `AGENTS.md` directs new coding agents here and to the implementation backlog; update this handoff whenever the active milestone, architecture, quality gate, delivery sequence, or workflow changes.

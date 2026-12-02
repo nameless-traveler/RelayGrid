@@ -65,3 +65,4 @@ Until individual ADRs supersede them, the architectural direction documented in 
 | --------------------------------------------------- | -------- | -------------------------------------- |
 | [0001](0001-use-transactional-outbox.md)            | Accepted | Transactional outbox for domain events |
 | [0002](0002-use-rustfs-for-local-object-storage.md) | Accepted | RustFS for local S3-compatible storage |
+| [0003](0003-use-postgresql-18-locally.md)           | Accepted | PostgreSQL 18 for local development    |

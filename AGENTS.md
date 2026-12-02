@@ -10,6 +10,9 @@ Keep the product model focused on delivery dependencies, readiness, decisions, a
 
 - Work in backlog order unless a documented dependency changes.
 - Make focused local commits at meaningful milestones. Do not push; the repository owner controls all remote operations.
+- Commit authorship: the repository owner is the primary author of every commit. Add Claude only as a secondary author with a `Co-Authored-By:` trailer, and never reset the author to the agent.
+- If you cannot push, deliver work as `git format-patch` files; the owner applies them with `git am`. Use one branch and one pull request per backlog step (see `docs/agent-context/README.md`, "How changes ship").
+- Prefer small, reviewable steps. Finish and verify one step before starting the next.
 - When a required local tool is unavailable, state the missing tool, why it matters, and the exact verification command. Do not treat recurring temporary downloads as a substitute for a permanent local toolchain.
 - Do not weaken CI, skip lockfile validation, or hide an unavailable validation step. Record the follow-up in `docs/agent-context/README.md` instead.
 - Update the working context when the milestone, architecture, validation state, or delivery sequence changes.
