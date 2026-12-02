@@ -2,7 +2,9 @@ name: relaygrid
 
 services:
   postgres:
-    image: postgres:17-alpine
+    # Postgres 18 matches Neon's default version (docs/PROJECT_PLAN.md). The 18+
+    # image keeps data under /var/lib/postgresql/18/docker, so mount the parent.
+    image: postgres:18-alpine
     environment:
       POSTGRES_DB: relaygrid
       POSTGRES_PASSWORD: relaygrid
@@ -10,7 +12,7 @@ services:
     ports:
       - '5432:5432'
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres-18-data:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready --username=relaygrid --dbname=relaygrid']
       interval: 5s
@@ -53,5 +55,5 @@ services:
 
 volumes:
   rustfs-data:
-  postgres-data:
+  postgres-18-data:
   redis-data:
