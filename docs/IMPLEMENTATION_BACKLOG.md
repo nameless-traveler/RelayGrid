@@ -68,6 +68,15 @@
 - Roles: `owner`, `operator`, `contributor`, and `viewer`.
 - Request context that resolves the current authenticated member and organization.
 
+**Suggested pull requests** (one branch each, merged in order; design notes in [`DATA_MODEL.md`](DATA_MODEL.md) and [`TENANT_ISOLATION.md`](TENANT_ISOLATION.md))
+
+1. `rg-003/db-foundation`: Drizzle setup in `packages/db`, first migration (users, organizations, memberships), migration scripts, PostgreSQL service in CI for integration tests, and a real `/health/ready` database check.
+2. `rg-003/auth-magic-link`: Better Auth with magic-link sign-in, delivered through Mailpit locally, plus sessions and a protected-route hook.
+3. `rg-003/orgs-and-roles`: organization creation, memberships with the four roles, and the request context that resolves the current member and organization.
+4. `rg-003/tenant-isolation-tests`: a shared cross-tenant test harness and role-check integration tests that cover every acceptance criterion below.
+
+Settle and record (as ADRs) the open questions in `TENANT_ISOLATION.md` before step 1: row-level security, and how the active organization is chosen.
+
 **Acceptance criteria**
 
 - An unauthenticated request cannot access app data.
