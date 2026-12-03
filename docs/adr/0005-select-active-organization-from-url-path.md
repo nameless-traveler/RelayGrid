@@ -1,6 +1,6 @@
 # ADR 0005: Select the active organization from the URL path
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-03
 - **Owners:** @nameless-traveler
 

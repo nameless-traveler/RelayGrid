@@ -66,6 +66,6 @@ Until individual ADRs supersede them, the architectural direction documented in 
 | [0001](0001-use-transactional-outbox.md)                              | Accepted | Transactional outbox for domain events               |
 | [0002](0002-use-rustfs-for-local-object-storage.md)                   | Accepted | RustFS for local S3-compatible storage               |
 | [0003](0003-use-postgresql-18-locally.md)                             | Accepted | PostgreSQL 18 for local development                  |
-| [0004](0004-use-postgresql-row-level-security-as-defense-in-depth.md) | Proposed | PostgreSQL row-level security as defense in depth    |
-| [0005](0005-select-active-organization-from-url-path.md)              | Proposed | Select the active organization from the URL path     |
-| [0006](0006-hard-delete-delivery-records.md)                          | Proposed | Hard-delete delivery records; deactivate memberships |
+| [0004](0004-use-postgresql-row-level-security-as-defense-in-depth.md) | Accepted | PostgreSQL row-level security as defense in depth    |
+| [0005](0005-select-active-organization-from-url-path.md)              | Accepted | Select the active organization from the URL path     |
+| [0006](0006-hard-delete-delivery-records.md)                          | Accepted | Hard-delete delivery records; deactivate memberships |

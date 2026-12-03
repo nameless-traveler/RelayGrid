@@ -37,4 +37,10 @@ export function withCorrelationId(
   return logger.child({ correlationId });
 }
 
+export {
+  defaultReadinessTimeoutMs,
+  evaluateReadiness,
+  type ReadinessCheck,
+  type ReadinessLogger,
+} from './readiness.js';
 export type { Logger } from 'pino';

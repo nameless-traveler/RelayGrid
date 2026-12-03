@@ -8,15 +8,16 @@ Unlike a conventional task board, Relaygrid is designed around the operational q
 
 ## Status
 
-Milestone 0 (developer foundation) is complete and green in CI. No product workflows exist yet; authentication and tenant isolation (RG-003) are next. See [`docs/IMPLEMENTATION_BACKLOG.md`](docs/IMPLEMENTATION_BACKLOG.md) for the ordered plan.
+Milestone 0 (developer foundation) is complete and green in CI. No product workflows exist yet; authentication and tenant isolation (RG-003) are in progress, starting with the database foundation. See [`docs/IMPLEMENTATION_BACKLOG.md`](docs/IMPLEMENTATION_BACKLOG.md) for the ordered plan.
 
 ### What works today
 
 - pnpm/Turborepo workspace with `web`, `api`, and `worker` apps and six shared packages (most are placeholders until their backlog slice lands)
 - Typed, fail-fast environment validation for each process
 - Local PostgreSQL, Redis, Mailpit, and RustFS via Docker Compose
-- API and worker health endpoints with structured logs and correlation IDs
-- CI: format, lint, type check, unit tests, coverage thresholds, build, Compose startup, and process-health smoke checks
+- API and worker health endpoints with structured logs and correlation IDs; `/health/ready` checks PostgreSQL and answers `503` while it is unreachable
+- Drizzle schema and migrations for users, organizations, and memberships, with `pnpm db:migrate` and database integration tests
+- CI: format, lint, type check, unit tests, coverage thresholds, build, Compose startup, migrations, integration tests, and process-health smoke checks
 
 ## Planned features
 
@@ -94,6 +95,16 @@ pnpm services:up
 
 The command waits for PostgreSQL and Redis health checks before returning. The local endpoints are PostgreSQL on `5432`, Redis on `6379`, Mailpit SMTP on `1025` and web UI on `8025`, and RustFS's S3 API and console on `9000` and `9001`. Stop the services with `pnpm services:down`; inspect their logs with `pnpm services:logs`.
 
+### Database migrations
+
+With the services running, apply the migrations to the local database:
+
+```bash
+pnpm db:migrate
+```
+
+The command builds `@relaygrid/db` and runs the generated SQL in `packages/db/drizzle` as the owner role, using `DATABASE_URL` from the environment or from an optional `packages/db/.env` (copy `packages/db/.env.example`). It is safe to repeat. After changing `packages/db/src/schema.ts`, run `pnpm db:generate` and commit the new migration files. Run the database integration tests with `pnpm test:integration`; they create and drop a throwaway database on the same server.
+
 ### Process configuration and health checks
 
 Copy each process's example configuration before starting it:
@@ -113,7 +124,7 @@ pnpm --filter @relaygrid/worker build
 pnpm --filter @relaygrid/worker start
 ```
 
-The API exposes `GET /health/live` and `GET /health/ready` on port `4000`; the worker exposes the same endpoints on port `4001`. Both validate their required configuration before listening and log request or event correlation IDs as `correlationId`.
+The API exposes `GET /health/live` and `GET /health/ready` on port `4000`; the worker exposes the same endpoints on port `4001`. `ready` returns `503` with no details while PostgreSQL is unreachable, and `live` is unaffected. Both validate their required configuration before listening and log request or event correlation IDs as `correlationId`.
 
 Run the workspace checks with:
 

@@ -1,6 +1,6 @@
 # ADR 0004: Use PostgreSQL row-level security as defense in depth
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-03
 - **Owners:** @nameless-traveler
 
@@ -36,5 +36,5 @@ Enable RLS on every tenant-owned table, as a safety net behind repository scopin
 
 ## Implementation notes
 
-- RG-003 step 1 creates the owner and runtime roles and the migration workflow. The first tenant policy (`memberships`) lands with RG-003 step 3, when the request context exists.
+- RG-003 step 1 delivers the migration workflow, run as the owner role. The runtime role (no `BYPASSRLS`, not the table owner) and the first tenant policy (`memberships`) land together in RG-003 step 3, when the request context exists, so the role is created alongside code that uses it.
 - RG-003 step 4 adds a harness case that runs a query without context and expects zero rows.
