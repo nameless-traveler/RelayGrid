@@ -1,6 +1,11 @@
 import { checkDatabase, createDatabase } from '@relaygrid/db';
 import { createLogger } from '@relaygrid/observability';
 
+import {
+  createBetterAuthPort,
+  magicLinkLifetimeSeconds,
+} from './auth/better-auth.js';
+import { createMagicLinkMailer } from './auth/mailer.js';
 import { loadApiConfiguration } from './environment.js';
 import { createApiServer } from './server.js';
 
@@ -14,7 +19,20 @@ async function main(): Promise<void> {
   const database = createDatabase(configuration.DATABASE_URL, {
     onPoolError: (error) => logger.error(error, 'Idle PostgreSQL client error'),
   });
+  const auth = createBetterAuthPort({
+    baseURL: configuration.AUTH_BASE_URL,
+    database: database.db,
+    secret: configuration.AUTH_SECRET,
+    sendMagicLink: createMagicLinkMailer({
+      from: configuration.MAIL_FROM,
+      host: configuration.SMTP_HOST,
+      linkLifetimeMinutes: magicLinkLifetimeSeconds / 60,
+      port: configuration.SMTP_PORT,
+    }),
+    webBaseURL: configuration.WEB_BASE_URL,
+  });
   const server = createApiServer({
+    auth,
     logger,
     readinessChecks: [
       { name: 'postgres', check: () => checkDatabase(database) },

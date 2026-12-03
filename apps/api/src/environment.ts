@@ -16,6 +16,7 @@ const apiConfigurationSchema = z.object({
   DATABASE_URL: z.string().url(),
   HOST: z.string().min(1).default('0.0.0.0'),
   LOG_LEVEL: logLevelSchema.default('info'),
+  MAIL_FROM: z.string().min(1),
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
     .default('development'),
@@ -26,6 +27,9 @@ const apiConfigurationSchema = z.object({
   S3_ENDPOINT: z.string().url(),
   S3_REGION: z.string().min(1),
   S3_SECRET_ACCESS_KEY: z.string().min(1),
+  SMTP_HOST: z.string().min(1),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65_535),
+  WEB_BASE_URL: z.string().url(),
 });
 
 export type ApiConfiguration = z.infer<typeof apiConfigurationSchema>;

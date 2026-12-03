@@ -1,0 +1,255 @@
+import { randomBytes } from 'node:crypto';
+
+import {
+  createDatabase,
+  runMigrations,
+  type DatabaseConnection,
+} from '@relaygrid/db';
+import { createLogger } from '@relaygrid/observability';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { createApiServer } from '../server.js';
+
+import { createBetterAuthPort } from './better-auth.js';
+import type { MagicLinkMessage } from './port.js';
+
+const baseUrl =
+  process.env['DATABASE_URL'] ??
+  'postgresql://relaygrid:relaygrid@localhost:5432/relaygrid';
+const testDatabaseName = `relaygrid_auth_it_${randomBytes(6).toString('hex')}`;
+const apiUrl = 'http://localhost:4000';
+const webUrl = 'http://localhost:3000';
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function urlForDatabase(name: string): string {
+  const url = new URL(baseUrl);
+  url.pathname = `/${name}`;
+
+  return url.toString();
+}
+
+/** Turns Set-Cookie headers into the Cookie header a browser would send. */
+function cookieHeader(setCookie: string | string[] | undefined): string {
+  const cookies = Array.isArray(setCookie)
+    ? setCookie
+    : setCookie
+      ? [setCookie]
+      : [];
+
+  return cookies.map((cookie) => cookie.split(';')[0]).join('; ');
+}
+
+function hasSessionCookie(setCookie: string | string[] | undefined): boolean {
+  return cookieHeader(setCookie).includes('session_token=');
+}
+
+describe('magic-link sign-in', () => {
+  const admin = createDatabase(baseUrl);
+  const sent: MagicLinkMessage[] = [];
+  let connection: DatabaseConnection;
+  let server: ReturnType<typeof createApiServer>;
+
+  beforeAll(async () => {
+    await admin.pool.query(`create database ${testDatabaseName}`);
+    connection = createDatabase(urlForDatabase(testDatabaseName));
+    await runMigrations(connection.db);
+
+    server = createApiServer({
+      logger: createLogger({ level: 'silent', service: 'api' }),
+      auth: createBetterAuthPort({
+        baseURL: apiUrl,
+        database: connection.db,
+        secret: 'integration-test-secret-with-at-least-32-chars',
+        sendMagicLink: (message) => {
+          sent.push(message);
+
+          return Promise.resolve();
+        },
+        webBaseURL: webUrl,
+      }),
+    });
+    await server.ready();
+  });
+
+  afterAll(async () => {
+    await server?.close();
+    await connection?.close();
+    await admin.pool.query(
+      `drop database if exists ${testDatabaseName} with (force)`,
+    );
+    await admin.close();
+  });
+
+  async function requestLink(email: string, callbackURL = `${webUrl}/`) {
+    const before = sent.length;
+    const response = await server.inject({
+      method: 'POST',
+      url: '/api/auth/sign-in/magic-link',
+      headers: { 'content-type': 'application/json', origin: webUrl },
+      payload: JSON.stringify({ email, callbackURL }),
+    });
+
+    // Only a message sent by this request counts; never reuse an older one.
+    return {
+      response,
+      message: sent.length > before ? sent.at(-1) : undefined,
+    };
+  }
+
+  function followLink(link: string) {
+    const url = new URL(link);
+
+    return server.inject({
+      method: 'GET',
+      url: `${url.pathname}${url.search}`,
+    });
+  }
+
+  async function signIn(email: string) {
+    const { message } = await requestLink(email);
+    const verified = await followLink(message!.url);
+
+    return { message: message!, verified };
+  }
+
+  it('emails a one-time link that points at the API', async () => {
+    const before = sent.length;
+
+    const { response, message } = await requestLink('first@example.com');
+
+    expect(response.statusCode).toBe(200);
+    expect(sent).toHaveLength(before + 1);
+    expect(message?.email).toBe('first@example.com');
+    expect(message?.url).toContain(
+      `${apiUrl}/api/auth/magic-link/verify?token=`,
+    );
+  });
+
+  it('signs the user in, redirects to the web app, and sets a session cookie', async () => {
+    const { verified } = await signIn('ada@example.com');
+
+    expect(verified.statusCode).toBe(302);
+    expect(verified.headers.location).toBe(`${webUrl}/`);
+    expect(hasSessionCookie(verified.headers['set-cookie'])).toBe(true);
+
+    const me = await server.inject({
+      method: 'GET',
+      url: '/v1/me',
+      headers: { cookie: cookieHeader(verified.headers['set-cookie']) },
+    });
+
+    expect(me.statusCode).toBe(200);
+    expect(me.json().user).toMatchObject({ email: 'ada@example.com' });
+    expect(me.json().user.id).toMatch(uuidPattern);
+  });
+
+  it('creates the user with a verified email on first sign-in only', async () => {
+    await signIn('repeat@example.com');
+    await signIn('repeat@example.com');
+
+    const users = await connection.pool.query(
+      'select id, email_verified from users where email = $1',
+      ['repeat@example.com'],
+    );
+    const sessions = await connection.pool.query(
+      'select count(*)::int as count from sessions where user_id = $1',
+      [users.rows[0].id],
+    );
+
+    expect(users.rows).toHaveLength(1);
+    expect(users.rows[0].email_verified).toBe(true);
+    expect(sessions.rows[0].count).toBe(2);
+  });
+
+  it('keeps protected routes closed without a valid session', async () => {
+    const none = await server.inject({ method: 'GET', url: '/v1/me' });
+    const forged = await server.inject({
+      method: 'GET',
+      url: '/v1/me',
+      headers: { cookie: 'better-auth.session_token=forged.value' },
+    });
+
+    expect(none.statusCode).toBe(401);
+    expect(forged.statusCode).toBe(401);
+  });
+
+  it('accepts each link only once', async () => {
+    const { message, verified } = await signIn('once@example.com');
+    expect(verified.statusCode).toBe(302);
+
+    const again = await followLink(message.url);
+
+    expect(hasSessionCookie(again.headers['set-cookie'])).toBe(false);
+  });
+
+  it('refuses an expired link', async () => {
+    const { message } = await requestLink('expired@example.com');
+    await connection.pool.query(
+      "update verifications set expires_at = now() - interval '1 minute'",
+    );
+
+    const verified = await followLink(message!.url);
+
+    expect(hasSessionCookie(verified.headers['set-cookie'])).toBe(false);
+  });
+
+  it('stores only a hash of the token', async () => {
+    const { message } = await requestLink('hashed@example.com');
+    const token = new URL(message!.url).searchParams.get('token')!;
+
+    const rows = await connection.pool.query(
+      'select identifier, value from verifications',
+    );
+    const stored = JSON.stringify(rows.rows);
+
+    expect(token.length).toBeGreaterThan(10);
+    expect(stored).not.toContain(token);
+  });
+
+  it('refuses an untrusted callback URL without sending a link', async () => {
+    // Guards against an open redirect after sign-in: an attacker must not be
+    // able to request a link for someone else that lands on their own site.
+    const { message, response } = await requestLink(
+      'evil@example.com',
+      'https://evil.example/',
+    );
+
+    expect(response.statusCode).toBe(403);
+    expect(response.headers['set-cookie']).toBeUndefined();
+    expect(message).toBeUndefined();
+  });
+
+  it('rejects a malformed address without sending anything', async () => {
+    const before = sent.length;
+
+    const invalid = await requestLink('not-an-email');
+
+    expect(invalid.response.statusCode).toBe(400);
+    expect(sent).toHaveLength(before);
+  });
+
+  it('ends the session on sign-out', async () => {
+    const { verified } = await signIn('leaving@example.com');
+    const cookie = cookieHeader(verified.headers['set-cookie']);
+
+    const signOut = await server.inject({
+      method: 'POST',
+      url: '/api/auth/sign-out',
+      headers: {
+        'content-type': 'application/json',
+        cookie,
+        origin: webUrl,
+      },
+      payload: '{}',
+    });
+    const me = await server.inject({
+      method: 'GET',
+      url: '/v1/me',
+      headers: { cookie },
+    });
+
+    expect(signOut.statusCode).toBe(200);
+    expect(me.statusCode).toBe(401);
+  });
+});
