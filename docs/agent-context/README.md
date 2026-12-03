@@ -5,24 +5,28 @@ Keep this handoff short. Record only the product boundaries, implementation stat
 ## Start here (new agent)
 
 - **Goal:** build Relaygrid, a multi-tenant delivery-operations platform (see [Product](#product)). The owner is building it incrementally, one small backlog step at a time, and wants a working, CI-green `main` after every step.
-- **State:** the developer foundation (Milestone 0) is finished and all dependencies were refreshed on 2026-12-02. No product workflow exists yet.
-- **Next task:** RG-003 (authentication and organization membership), step 1: database foundation. The step-by-step plan is in [`docs/IMPLEMENTATION_BACKLOG.md`](../IMPLEMENTATION_BACKLOG.md#rg-003-implement-authentication-and-organization-membership).
+- **State:** the developer foundation (Milestone 0) is finished and all dependencies were refreshed on 2026-12-02. RG-003 step 1 (database foundation) is done. No product workflow exists yet.
+- **Next task:** RG-003 (authentication and organization membership), step 2: `rg-003/auth-magic-link`. The step-by-step plan is in [`docs/IMPLEMENTATION_BACKLOG.md`](../IMPLEMENTATION_BACKLOG.md#rg-003-implement-authentication-and-organization-membership).
 - **Settled for RG-003:** row-level security ([ADR 0004](../adr/0004-use-postgresql-row-level-security-as-defense-in-depth.md)), active organization from the URL path ([ADR 0005](../adr/0005-select-active-organization-from-url-path.md)), and hard delete with deactivated memberships ([ADR 0006](../adr/0006-hard-delete-delivery-records.md)). Remaining open questions live in [`docs/DATA_MODEL.md`](../DATA_MODEL.md).
 - **How work ships:** see [How changes ship](#how-changes-ship).
 
 ## Current status
 
-- **Active milestone:** Milestone 1 (identity and tenant safety). Next slice: RG-003.
-- **Done:** RG-001 (monorepo, tooling, CI) and RG-002 (local Docker services, typed configuration, structured logging, API/worker health endpoints).
+- **Active milestone:** Milestone 1 (identity and tenant safety). In progress: RG-003, with step 1 done and step 2 next.
+- **Done:** RG-001 (monorepo, tooling, CI), RG-002 (local Docker services, typed configuration, structured logging, API/worker health endpoints), and RG-003 step 1 (Drizzle schema and migration for users, organizations, and memberships; `pnpm db:migrate`; PostgreSQL-backed `/health/ready`).
 - **Validated in GitHub Actions:** frozen install, format, lint, type check, unit tests, coverage thresholds, build, Compose startup (PostgreSQL, Redis, Mailpit, RustFS), and API/worker health probes. Merge only after these checks pass.
 - **Dependencies:** current as of the December 2026 Dependabot sweep (for example TypeScript 6, ESLint 10, Zod 4, Pino 10); exact versions live in `package.json` and `pnpm-lock.yaml`. `@types/node` stays on the Node 22 major to match the runtime.
 - **Local services:** `pnpm services:up` waits up to 60 seconds for PostgreSQL and Redis health checks. PostgreSQL is 18 (see ADR 0003) and Redis is 8.
 - **Storage image:** RustFS 1.0.7 provides local S3-compatible storage; endpoint, credentials, and ports are unchanged (see ADR 0002).
-- **Not implemented yet:** any product workflow. `domain`, `db`, `contracts`, `design-system`, and `web` are placeholders.
+- **Database:** the CI workflow applies migrations and runs `pnpm test:integration` against the Compose PostgreSQL before starting the API and worker, and probes the API's `/health/ready`. Integration tests are not part of `pnpm test` or the coverage thresholds; they need `pnpm services:up`.
+- **Not implemented yet:** any product workflow. `domain`, `contracts`, `design-system`, and `web` are placeholders; `db` holds only the identity tables.
 
 ### Open follow-ups
 
-- `/health/ready` is static on both processes; make it check PostgreSQL and Redis once RG-003 step 1 wires the database in.
+- `/health/ready` checks PostgreSQL on both processes. Add a Redis check when a Redis client arrives with the BullMQ work (RG-004).
+- Runtime database role and the first row-level security policy land in RG-003 step 3 ([ADR 0004](../adr/0004-use-postgresql-row-level-security-as-defense-in-depth.md)). Until then the API and worker connect with the owner credentials.
+- Step 1 was verified locally against PostgreSQL 16 because the agent sandbox has no Docker daemon; the first CI run on PostgreSQL 18 is the reference.
+- `packages/db` is outside the unit-test coverage thresholds. Its behavior is covered by `pnpm test:integration`; revisit if it gains pure logic worth measuring.
 - Confirm the full gate and Compose stack on a permanent local Node 22 / pnpm 10 / Docker toolchain; CI is currently the only verified environment.
 - Optional: replace `pnpm/action-setup` with its successor `pnpm/setup` when convenient.
 

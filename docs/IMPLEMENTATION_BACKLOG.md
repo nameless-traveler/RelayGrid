@@ -57,7 +57,7 @@
 
 ### RG-003: Implement authentication and organization membership
 
-**Status:** Not started
+**Status:** In progress. Step 1 (`rg-003/db-foundation`) is done; steps 2–4 are not started.
 
 **Outcome:** Users can authenticate and belong to an organization with an explicit role.
 
@@ -75,7 +75,7 @@
 3. `rg-003/orgs-and-roles`: organization creation, memberships with the four roles, and the request context that resolves the current member and organization.
 4. `rg-003/tenant-isolation-tests`: a shared cross-tenant test harness and role-check integration tests that cover every acceptance criterion below.
 
-Settle and record (as ADRs) the open questions in `TENANT_ISOLATION.md` before step 1: row-level security, and how the active organization is chosen.
+The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-use-postgresql-row-level-security-as-defense-in-depth.md) (row-level security), [ADR 0005](adr/0005-select-active-organization-from-url-path.md) (active organization), and [ADR 0006](adr/0006-hard-delete-delivery-records.md) (deletion).
 
 **Acceptance criteria**
 
