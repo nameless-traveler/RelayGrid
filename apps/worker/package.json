@@ -5,6 +5,7 @@
   "type": "module",
   "dependencies": {
     "@relaygrid/config": "workspace:*",
+    "@relaygrid/db": "workspace:*",
     "@relaygrid/observability": "workspace:*",
     "fastify": "^5.2.1",
     "zod": "^4.6.7"

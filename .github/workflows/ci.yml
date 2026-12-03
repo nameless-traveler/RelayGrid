@@ -86,6 +86,7 @@ jobs:
       - name: Verify API and worker health endpoints
         run: |
           curl --fail --retry 20 --retry-connrefused --header 'x-request-id: ci-api-health' http://127.0.0.1:4000/health/live
+          curl --fail --retry 20 --retry-connrefused --header 'x-request-id: ci-api-ready' http://127.0.0.1:4000/health/ready
           curl --fail --retry 20 --retry-connrefused --header 'x-request-id: ci-worker-health' http://127.0.0.1:4001/health/ready
 
       - name: Collect service diagnostics

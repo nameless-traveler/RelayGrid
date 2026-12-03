@@ -5,6 +5,10 @@ import * as schema from './schema.js';
 
 export type Database = NodePgDatabase<typeof schema>;
 
+function defaultPoolErrorHandler(error: Error): void {
+  console.error('Idle PostgreSQL client error:', error.message);
+}
+
 export interface DatabaseConnection {
   readonly db: Database;
   readonly pool: Pool;
@@ -12,8 +16,24 @@ export interface DatabaseConnection {
   close(): Promise<void>;
 }
 
-export function createDatabase(connectionString: string): DatabaseConnection {
+export interface CreateDatabaseOptions {
+  /**
+   * Called when an idle pooled connection fails, for example when PostgreSQL
+   * restarts. `pg` emits that as an `error` event, and Node would terminate
+   * the process if nothing listened. The pool discards the broken connection
+   * and opens a new one on the next query.
+   */
+  onPoolError?: (error: Error) => void;
+}
+
+export function createDatabase(
+  connectionString: string,
+  { onPoolError = defaultPoolErrorHandler }: CreateDatabaseOptions = {},
+): DatabaseConnection {
   const pool = new Pool({ connectionString });
+
+  pool.on('error', onPoolError);
+
   const db = drizzle(pool, { schema });
 
   return {

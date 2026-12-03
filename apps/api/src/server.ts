@@ -1,12 +1,18 @@
 import { randomUUID } from 'node:crypto';
 
-import type { Logger } from '@relaygrid/observability';
+import {
+  evaluateReadiness,
+  type Logger,
+  type ReadinessCheck,
+} from '@relaygrid/observability';
 import Fastify, { LogController } from 'fastify';
 
 const safeCorrelationId = /^[a-zA-Z0-9._:-]{1,128}$/;
 
 export interface ApiServerOptions {
   logger: Logger;
+  /** Dependencies that must be reachable before the API reports ready. */
+  readinessChecks?: readonly ReadinessCheck[];
 }
 
 function getCorrelationId(header: string | string[] | undefined): string {
@@ -17,7 +23,10 @@ function getCorrelationId(header: string | string[] | undefined): string {
   return randomUUID();
 }
 
-export function createApiServer({ logger }: ApiServerOptions) {
+export function createApiServer({
+  logger,
+  readinessChecks = [],
+}: ApiServerOptions) {
   const server = Fastify({
     genReqId: (request) => getCorrelationId(request.headers['x-request-id']),
     loggerInstance: logger,
@@ -25,7 +34,15 @@ export function createApiServer({ logger }: ApiServerOptions) {
   });
 
   server.get('/health/live', () => ({ service: 'api', status: 'ok' }));
-  server.get('/health/ready', () => ({ service: 'api', status: 'ready' }));
+  server.get('/health/ready', async (request, reply) => {
+    const ready = await evaluateReadiness(readinessChecks, request.log);
+
+    if (!ready) {
+      return reply.code(503).send({ service: 'api', status: 'unavailable' });
+    }
+
+    return { service: 'api', status: 'ready' };
+  });
 
   return server;
 }

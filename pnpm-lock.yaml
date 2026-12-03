@@ -44,6 +44,9 @@ importers:
       '@relaygrid/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@relaygrid/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@relaygrid/observability':
         specifier: workspace:*
         version: link:../../packages/observability
@@ -68,6 +71,9 @@ importers:
       '@relaygrid/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@relaygrid/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@relaygrid/observability':
         specifier: workspace:*
         version: link:../../packages/observability
