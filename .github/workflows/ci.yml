@@ -70,6 +70,7 @@ jobs:
         run: pnpm db:migrate
         env:
           DATABASE_URL: postgresql://relaygrid:relaygrid@127.0.0.1:5432/relaygrid
+          RUNTIME_ROLE_PASSWORD: relaygrid_app
 
       - name: Run integration tests
         run: pnpm test:integration

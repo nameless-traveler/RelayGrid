@@ -1,5 +1,5 @@
 import { createDatabase } from './client.js';
-import { runMigrations } from './migrations.js';
+import { runMigrations, setRuntimeRolePassword } from './migrations.js';
 
 async function main(): Promise<void> {
   const connectionString = process.env['DATABASE_URL'];
@@ -15,6 +15,17 @@ async function main(): Promise<void> {
   try {
     await runMigrations(connection.db);
     console.info('Migrations applied.');
+
+    const runtimePassword = process.env['RUNTIME_ROLE_PASSWORD'];
+
+    if (runtimePassword) {
+      await setRuntimeRolePassword(connection.pool, runtimePassword);
+      console.info('Runtime role password set.');
+    } else {
+      console.info(
+        'RUNTIME_ROLE_PASSWORD is not set; the runtime role keeps its current password.',
+      );
+    }
   } finally {
     await connection.close();
   }
