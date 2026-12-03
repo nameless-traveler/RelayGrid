@@ -50,6 +50,10 @@ async function sqlState(operation: Promise<unknown>): Promise<string> {
 const UNIQUE_VIOLATION = '23505';
 const FOREIGN_KEY_VIOLATION = '23503';
 const CHECK_VIOLATION = '23514';
+// An ON DELETE RESTRICT refusal is reported as restrict_violation (23001) by
+// PostgreSQL 18 and as foreign_key_violation (23503) by PostgreSQL 16. Either
+// way the foreign key refused the delete, which is what these tests check.
+const DELETE_REFUSED = [FOREIGN_KEY_VIOLATION, '23001'];
 
 describe('identity schema', () => {
   const admin = new Pool({ connectionString: baseUrl });
@@ -209,15 +213,23 @@ describe('identity schema', () => {
       role: 'contributor',
     });
 
-    await expect(
-      sqlState(connection.db.delete(users).where(eq(users.id, user.id))),
-    ).resolves.toBe(FOREIGN_KEY_VIOLATION);
-    await expect(
-      sqlState(
+    expect(DELETE_REFUSED).toContain(
+      await sqlState(connection.db.delete(users).where(eq(users.id, user.id))),
+    );
+    expect(DELETE_REFUSED).toContain(
+      await sqlState(
         connection.db
           .delete(organizations)
           .where(eq(organizations.id, organization.id)),
       ),
-    ).resolves.toBe(FOREIGN_KEY_VIOLATION);
+    );
+
+    // Refused deletes must leave the rows in place.
+    const remaining = await connection.db
+      .select()
+      .from(memberships)
+      .where(eq(memberships.userId, user.id));
+
+    expect(remaining).toHaveLength(1);
   });
 });

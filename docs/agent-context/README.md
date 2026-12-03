@@ -25,7 +25,7 @@ Keep this handoff short. Record only the product boundaries, implementation stat
 
 - `/health/ready` checks PostgreSQL on both processes. Add a Redis check when a Redis client arrives with the BullMQ work (RG-004).
 - Runtime database role and the first row-level security policy land in RG-003 step 3 ([ADR 0004](../adr/0004-use-postgresql-row-level-security-as-defense-in-depth.md)). Until then the API and worker connect with the owner credentials.
-- Step 1 was verified locally against PostgreSQL 16 because the agent sandbox has no Docker daemon; the first CI run on PostgreSQL 18 is the reference.
+- The agent sandbox has no Docker daemon, so local database checks ran on PostgreSQL 16 while CI runs 18, which is the reference. Assert behavior rather than version-specific SQLSTATEs: for example, a refused `ON DELETE RESTRICT` is `23001` on 18 and `23503` on 16.
 - `packages/db` is outside the unit-test coverage thresholds. Its behavior is covered by `pnpm test:integration`; revisit if it gains pure logic worth measuring.
 - Confirm the full gate and Compose stack on a permanent local Node 22 / pnpm 10 / Docker toolchain; CI is currently the only verified environment.
 - Optional: replace `pnpm/action-setup` with its successor `pnpm/setup` when convenient.
