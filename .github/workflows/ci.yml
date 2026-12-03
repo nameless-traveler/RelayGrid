@@ -66,6 +66,16 @@ jobs:
           curl --fail --retry 20 --retry-connrefused http://127.0.0.1:8025/
           curl --fail --retry 20 --retry-connrefused http://127.0.0.1:9000/health/ready
 
+      - name: Apply database migrations
+        run: pnpm db:migrate
+        env:
+          DATABASE_URL: postgresql://relaygrid:relaygrid@127.0.0.1:5432/relaygrid
+
+      - name: Run integration tests
+        run: pnpm test:integration
+        env:
+          DATABASE_URL: postgresql://relaygrid:relaygrid@127.0.0.1:5432/relaygrid
+
       - name: Start API and worker
         run: |
           cp apps/api/.env.example apps/api/.env
