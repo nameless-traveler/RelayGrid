@@ -5,15 +5,15 @@ Keep this handoff short. Record only the product boundaries, implementation stat
 ## Start here (new agent)
 
 - **Goal:** build Relaygrid, a multi-tenant delivery-operations platform (see [Product](#product)). The owner is building it incrementally, one small backlog step at a time, and wants a working, CI-green `main` after every step.
-- **State:** the developer foundation (Milestone 0) is finished and all dependencies were refreshed on 2026-12-02. RG-003 step 1 (database foundation) is done. No product workflow exists yet.
-- **Next task:** RG-003 (authentication and organization membership), step 2: `rg-003/auth-magic-link`. The step-by-step plan is in [`docs/IMPLEMENTATION_BACKLOG.md`](../IMPLEMENTATION_BACKLOG.md#rg-003-implement-authentication-and-organization-membership).
+- **State:** the developer foundation (Milestone 0) is finished and all dependencies were refreshed on 2026-12-02. RG-003 steps 1 (database foundation) and 2 (magic-link sign-in) are done. No product workflow exists yet.
+- **Next task:** RG-003 (authentication and organization membership), step 3: `rg-003/orgs-and-roles`. The step-by-step plan is in [`docs/IMPLEMENTATION_BACKLOG.md`](../IMPLEMENTATION_BACKLOG.md#rg-003-implement-authentication-and-organization-membership).
 - **Settled for RG-003:** row-level security ([ADR 0004](../adr/0004-use-postgresql-row-level-security-as-defense-in-depth.md)), active organization from the URL path ([ADR 0005](../adr/0005-select-active-organization-from-url-path.md)), and hard delete with deactivated memberships ([ADR 0006](../adr/0006-hard-delete-delivery-records.md)). Remaining open questions live in [`docs/DATA_MODEL.md`](../DATA_MODEL.md).
 - **How work ships:** see [How changes ship](#how-changes-ship).
 
 ## Current status
 
-- **Active milestone:** Milestone 1 (identity and tenant safety). In progress: RG-003, with step 1 done and step 2 next.
-- **Done:** RG-001 (monorepo, tooling, CI), RG-002 (local Docker services, typed configuration, structured logging, API/worker health endpoints), and RG-003 step 1 (Drizzle schema and migration for users, organizations, and memberships; `pnpm db:migrate`; PostgreSQL-backed `/health/ready`).
+- **Active milestone:** Milestone 1 (identity and tenant safety). In progress: RG-003, with steps 1 and 2 done and step 3 next.
+- **Done:** RG-001 (monorepo, tooling, CI), RG-002 (local Docker services, typed configuration, structured logging, API/worker health endpoints), RG-003 step 1 (Drizzle schema and migration for users, organizations, and memberships; `pnpm db:migrate`; PostgreSQL-backed `/health/ready`), and RG-003 step 2 (Better Auth magic-link sign-in on the API, sessions, and the `requireSession` guard on `GET /v1/me`).
 - **Validated in GitHub Actions:** frozen install, format, lint, type check, unit tests, coverage thresholds, build, Compose startup (PostgreSQL, Redis, Mailpit, RustFS), and API/worker health probes. Merge only after these checks pass.
 - **Dependencies:** current as of the December 2026 Dependabot sweep (for example TypeScript 6, ESLint 10, Zod 4, Pino 10); exact versions live in `package.json` and `pnpm-lock.yaml`. `@types/node` stays on the Node 22 major to match the runtime.
 - **Local services:** `pnpm services:up` waits up to 60 seconds for PostgreSQL and Redis health checks. PostgreSQL is 18 (see ADR 0003) and Redis is 8.
@@ -24,6 +24,10 @@ Keep this handoff short. Record only the product boundaries, implementation stat
 ### Open follow-ups
 
 - `/health/ready` checks PostgreSQL on both processes. Add a Redis check when a Redis client arrives with the BullMQ work (RG-004).
+- Authentication lives in `apps/api/src/auth/`. Routes depend on the `AuthPort` interface, and `better-auth.ts` is the only file that imports Better Auth. `AUTH_BASE_URL` is the API's public URL (where `/api/auth/*` is served and links point); `WEB_BASE_URL` is the web origin allowed to call it and the redirect target.
+- Better Auth skips its callback-URL and origin checks when it detects a test environment. `better-auth.ts` pins `disableOriginCheck: false` so the integration tests exercise the production protection; do not remove it.
+- `better-auth.ts` is excluded from the unit-test coverage thresholds and is covered by `apps/api/src/auth/auth.integration.test.ts`. The CI smoke step also sends a real magic link and checks that Mailpit received it.
+- Still open for the web sign-in work: CORS for the web origin calling the API (none is configured), the production session-cookie domain if the API and web run on different subdomains, an SMTP provider with credentials and TLS (only the local Mailpit settings exist), and the keyboard-accessible sign-in and onboarding pages required by RG-003. The `401` body of the session guard is provisional until RG-004 defines the standard error envelope.
 - Runtime database role and the first row-level security policy land in RG-003 step 3 ([ADR 0004](../adr/0004-use-postgresql-row-level-security-as-defense-in-depth.md)). Until then the API and worker connect with the owner credentials.
 - The agent sandbox has no Docker daemon, so local database checks ran on PostgreSQL 16 while CI runs 18, which is the reference. Assert behavior rather than version-specific SQLSTATEs: for example, a refused `ON DELETE RESTRICT` is `23001` on 18 and `23503` on 16.
 - `packages/db` is outside the unit-test coverage thresholds. Its behavior is covered by `pnpm test:integration`; revisit if it gains pure logic worth measuring.

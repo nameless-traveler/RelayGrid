@@ -4,10 +4,13 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@better-auth/drizzle-adapter": "^1.7.29",
     "@relaygrid/config": "workspace:*",
     "@relaygrid/db": "workspace:*",
     "@relaygrid/observability": "workspace:*",
+    "better-auth": "^1.7.29",
     "fastify": "^5.2.1",
+    "nodemailer": "^10.6.3",
     "zod": "^4.6.7"
   },
   "scripts": {

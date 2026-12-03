@@ -3,15 +3,19 @@ import { describe, expect, it } from 'vitest';
 import { loadApiConfiguration } from './environment.js';
 
 const requiredEnvironment = {
-  AUTH_BASE_URL: 'http://localhost:3000',
+  AUTH_BASE_URL: 'http://localhost:4000',
   AUTH_SECRET: 'safe-development-secret-with-at-least-32-characters',
   DATABASE_URL: 'postgresql://relaygrid:relaygrid@localhost:5432/relaygrid',
+  MAIL_FROM: 'Relaygrid <no-reply@relaygrid.local>',
   REDIS_URL: 'redis://localhost:6379',
   S3_ACCESS_KEY_ID: 'relaygrid',
   S3_BUCKET: 'relaygrid-uploads',
   S3_ENDPOINT: 'http://localhost:9000',
   S3_REGION: 'us-east-1',
   S3_SECRET_ACCESS_KEY: 'relaygrid-local-password',
+  SMTP_HOST: 'localhost',
+  SMTP_PORT: '1025',
+  WEB_BASE_URL: 'http://localhost:3000',
 };
 
 describe('loadApiConfiguration', () => {
@@ -21,8 +25,21 @@ describe('loadApiConfiguration', () => {
       LOG_LEVEL: 'info',
       NODE_ENV: 'development',
       PORT: 4000,
+      SMTP_PORT: 1025,
     });
   });
+
+  it.each(['MAIL_FROM', 'SMTP_HOST', 'SMTP_PORT', 'WEB_BASE_URL'])(
+    'requires %s',
+    (name) => {
+      const environment: Record<string, string | undefined> = {
+        ...requiredEnvironment,
+      };
+      delete environment[name];
+
+      expect(() => loadApiConfiguration(environment)).toThrow(name);
+    },
+  );
 
   it('rejects missing or malformed required settings without leaking secrets', () => {
     const secretValue = 'short-secret';

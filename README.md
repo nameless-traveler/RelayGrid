@@ -8,7 +8,7 @@ Unlike a conventional task board, Relaygrid is designed around the operational q
 
 ## Status
 
-Milestone 0 (developer foundation) is complete and green in CI. No product workflows exist yet; authentication and tenant isolation (RG-003) are in progress, starting with the database foundation. See [`docs/IMPLEMENTATION_BACKLOG.md`](docs/IMPLEMENTATION_BACKLOG.md) for the ordered plan.
+Milestone 0 (developer foundation) is complete and green in CI. No product workflows exist yet; authentication and tenant isolation (RG-003) are in progress; the database foundation and magic-link sign-in on the API are done. See [`docs/IMPLEMENTATION_BACKLOG.md`](docs/IMPLEMENTATION_BACKLOG.md) for the ordered plan.
 
 ### What works today
 
@@ -17,6 +17,7 @@ Milestone 0 (developer foundation) is complete and green in CI. No product workf
 - Local PostgreSQL, Redis, Mailpit, and RustFS via Docker Compose
 - API and worker health endpoints with structured logs and correlation IDs; `/health/ready` checks PostgreSQL and answers `503` while it is unreachable
 - Drizzle schema and migrations for users, organizations, and memberships, with `pnpm db:migrate` and database integration tests
+- Magic-link sign-in on the API (Better Auth): five-minute single-use links emailed through Mailpit locally, sessions, and a session guard on `GET /v1/me` (no web sign-in page yet)
 - CI: format, lint, type check, unit tests, coverage thresholds, build, Compose startup, migrations, integration tests, and process-health smoke checks
 
 ## Planned features
@@ -104,6 +105,18 @@ pnpm db:migrate
 ```
 
 The command builds `@relaygrid/db` and runs the generated SQL in `packages/db/drizzle` as the owner role, using `DATABASE_URL` from the environment or from an optional `packages/db/.env` (copy `packages/db/.env.example`). It is safe to repeat. After changing `packages/db/src/schema.ts`, run `pnpm db:generate` and commit the new migration files. Run the database integration tests with `pnpm test:integration`; they create and drop a throwaway database on the same server.
+
+### Signing in locally
+
+There is no web sign-in page yet, so try the API directly. With the services running, `pnpm db:migrate` applied, and the API started (copy `apps/api/.env.example` to `apps/api/.env` first):
+
+```bash
+curl -X POST http://localhost:4000/api/auth/sign-in/magic-link \
+  -H 'content-type: application/json' -H 'origin: http://localhost:3000' \
+  -d '{"email":"you@example.com","callbackURL":"http://localhost:3000/"}'
+```
+
+Open Mailpit at `http://localhost:8025` and follow the link in the message. It signs you in and redirects to the web app, which is not built yet, so just open `http://localhost:4000/v1/me` in the same browser: it shows your user while signed in, and answers `401` otherwise.
 
 ### Process configuration and health checks
 

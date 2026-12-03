@@ -57,7 +57,7 @@
 
 ### RG-003: Implement authentication and organization membership
 
-**Status:** In progress. Step 1 (`rg-003/db-foundation`) is done; steps 2–4 are not started.
+**Status:** In progress. Steps 1 (`rg-003/db-foundation`) and 2 (`rg-003/auth-magic-link`) are done; steps 3–4 are not started.
 
 **Outcome:** Users can authenticate and belong to an organization with an explicit role.
 

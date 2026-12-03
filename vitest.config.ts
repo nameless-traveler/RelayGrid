@@ -15,7 +15,15 @@ export default defineConfig({
   },
   test: {
     coverage: {
-      exclude: ['**/*.test.ts', '**/index.ts', '**/main.ts'],
+      exclude: [
+        '**/*.test.ts',
+        '**/index.ts',
+        '**/main.ts',
+        // Thin wiring of Better Auth onto the database; it has no logic that
+        // runs without PostgreSQL, so apps/api/src/auth/auth.integration.test.ts
+        // covers it (pnpm test:integration, which CI runs).
+        'apps/api/src/auth/better-auth.ts',
+      ],
       include: [
         'apps/api/src/**/*.ts',
         'apps/web/src/**/*.ts',
