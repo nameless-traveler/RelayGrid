@@ -86,7 +86,7 @@ The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-u
 
 ### RG-004: Establish database and API conventions
 
-**Status:** In progress. Step 1a (`rg-004/error-envelope`: standard error body, request validation, [ADR 0007](adr/0007-standard-api-error-body-and-cursor-pagination.md)) is done; pagination helpers, the transaction and outbox helper, and OpenAPI generation are not started.
+**Status:** In progress. Step 1 (`rg-004/error-envelope`: standard error body, request validation, cursor pagination, [ADR 0007](adr/0007-standard-api-error-body-and-cursor-pagination.md)) is done; the transaction and outbox helper (step 2) and OpenAPI generation (step 3) are not started.
 
 **Outcome:** New features follow one secure, testable pattern.
 

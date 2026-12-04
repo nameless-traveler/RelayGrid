@@ -5,6 +5,7 @@ import {
   createTenantWorld,
   pathsInRouteTable,
   type TenantRequest,
+  type TestResponse,
   type TenantWorld,
 } from '../testing/tenant-harness.js';
 
@@ -249,8 +250,8 @@ describe('tenant isolation (real database, real routes)', () => {
       expect(response.statusCode).toBe(200);
       expect(
         (
-          response.json() as { members: { email: string; role: string }[] }
-        ).members.map((member) => [member.email, member.role]),
+          response.json() as { items: { email: string; role: string }[] }
+        ).items.map((member) => [member.email, member.role]),
       ).toEqual([
         ['ada@example.com', 'owner'],
         ['con@example.com', 'contributor'],
@@ -258,6 +259,63 @@ describe('tenant isolation (real database, real routes)', () => {
         ['oli@example.com', 'operator'],
         ['vic@example.com', 'viewer'],
       ]);
+    });
+
+    it('pages through the members, in order, without repeats or gaps', async () => {
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      let pages = 0;
+
+      do {
+        const response: TestResponse = await world.request('ada', {
+          url: `/v1/orgs/acme/members?limit=2${cursor ? `&cursor=${cursor}` : ''}`,
+        });
+        const page = response.json() as {
+          items: { email: string }[];
+          nextCursor: string | null;
+        };
+
+        seen.push(...page.items.map((member) => member.email));
+        cursor = page.nextCursor;
+        pages += 1;
+      } while (cursor);
+
+      expect(pages).toBe(3);
+      expect(seen).toEqual([
+        'ada@example.com',
+        'con@example.com',
+        'dual@example.com',
+        'oli@example.com',
+        'vic@example.com',
+      ]);
+    });
+
+    it('cannot be steered into another organization with a cursor', async () => {
+      // A cursor only says where to resume. Bob's cursor from Bolt, used on
+      // Acme, still lists Acme's members after that position and never Bolt's.
+      const bolt = await world.request('bob', {
+        url: '/v1/orgs/bolt/members?limit=1',
+      });
+      const boltPage = bolt.json() as { nextCursor: string | null };
+      const response = await world.request('ada', {
+        url: `/v1/orgs/acme/members?cursor=${boltPage.nextCursor ?? 'x'}`,
+      });
+
+      for (const marker of [world.bolt.id, world.user('bob').email]) {
+        expect(response.body).not.toContain(marker);
+      }
+    });
+
+    it('rejects a malformed cursor and an out-of-range limit', async () => {
+      const badCursor = await world.request('ada', {
+        url: '/v1/orgs/acme/members?cursor=not-a-cursor',
+      });
+      const badLimit = await world.request('ada', {
+        url: '/v1/orgs/acme/members?limit=1000',
+      });
+
+      expect(badCursor.statusCode).toBe(400);
+      expect(badLimit.statusCode).toBe(400);
     });
   });
 });

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, or } from 'drizzle-orm';
 
 import type { Database } from '../client.js';
 import { withContext } from '../context.js';
@@ -26,6 +26,13 @@ export interface OrganizationMember {
   readonly name: string;
   readonly email: string;
   readonly role: MembershipRole;
+}
+
+/** Where to start and how many rows to read in a member listing. */
+export interface MemberPage {
+  readonly limit: number;
+  /** The `[name, email]` of the last member already seen. */
+  readonly after?: readonly [name: string, email: string] | null;
 }
 
 export interface CreateOrganizationInput {
@@ -55,12 +62,15 @@ export interface OrganizationRepository {
     slug: string,
   ): Promise<OrganizationSummary | null>;
   /**
-   * Lists the active members of an organization, by name. The caller must
+   * Lists the active members of an organization ordered by name, then email,
+   * which is a total order because emails are unique. Returns at most `limit`
+   * rows after the key `[name, email]` when `after` is given. The caller must
    * already have verified that `userId` is a member (see `findForMember`).
    */
   listMembers(
     userId: string,
     organizationId: string,
+    page: MemberPage,
   ): Promise<readonly OrganizationMember[]>;
 }
 
@@ -159,7 +169,7 @@ export function createOrganizationRepository(
       return found ?? null;
     },
 
-    listMembers(userId, organizationId) {
+    listMembers(userId, organizationId, { limit, after }) {
       return withContext(db, { userId, organizationId }, (tx) =>
         tx
           .select({
@@ -174,9 +184,16 @@ export function createOrganizationRepository(
             and(
               eq(memberships.organizationId, organizationId),
               isNull(memberships.removedAt),
+              after
+                ? or(
+                    gt(users.name, after[0]),
+                    and(eq(users.name, after[0]), gt(users.email, after[1])),
+                  )
+                : undefined,
             ),
           )
-          .orderBy(asc(users.name), asc(users.email)),
+          .orderBy(asc(users.name), asc(users.email))
+          .limit(limit),
       );
     },
   };

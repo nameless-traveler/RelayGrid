@@ -36,3 +36,15 @@ Not covered: the health endpoints (`/health/*`) keep their probe bodies, and `/a
 - Define a zod schema next to the route and call `parseRequest(schema, request.body)` (or `request.query`). It returns the typed value or throws `validation_failed` with one `{ path, code }` entry per invalid field.
 - Field codes come from the validation library (`too_small`, `too_big`, `invalid_type`, `invalid_format`), `invalid` for custom refinements, and `not_allowed` for a client-sent organization id. The web app turns codes into visible text.
 - Never read `organization_id` from the client. Tenant-owned writes take the organization from `getTenant(request)`.
+
+## Lists and pagination
+
+Lists use keyset (cursor) pagination: `?limit=` (default 25, maximum 100) and `?cursor=` (opaque), answered as `{ "items": [...], "nextCursor": "…" | null }`. `GET /v1/orgs/:orgSlug/members` is the working example.
+
+1. In the route: `const { limit, after } = parsePage(request.query, ['string', 'string'])`. The second argument is the shape of the sort key. A bad `limit` or `cursor` throws `validation_failed`.
+2. In the repository: order by a **total** order (the sort columns plus a unique column such as `id` or `email`), start strictly after `after` when it is set, and read `limit + 1` rows. Compare the whole key, not one column: `(name > x) OR (name = x AND email > y)`.
+3. Back in the route: `return buildPage(rows, limit, (row) => [row.name, row.email])`. It drops the extra row and builds `nextCursor` from the last row shown.
+
+A cursor only says where to resume. It is not signed and never carries an organization id; the organization still comes from the URL and the membership check. There is no total count by default.
+
+Test a new list with a tie in the sort column that straddles a page boundary, and with an email or id order that contradicts the name order, as `organizations.integration.test.ts` does.

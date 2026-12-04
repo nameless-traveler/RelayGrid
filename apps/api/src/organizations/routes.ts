@@ -1,5 +1,6 @@
 import { getAuthSession, type createSessionGuard } from '../auth/plugin.js';
 import { conflict } from '../http/errors.js';
+import { buildPage, parsePage } from '../http/pagination.js';
 import { parseRequest } from '../http/validation.js';
 import type { ApiFastifyInstance } from '../types.js';
 
@@ -76,13 +77,17 @@ export function registerOrganizationRoutes(
         { preHandler: requireRole('owner', 'operator') },
         async (request) => {
           const { organization, member } = getTenant(request);
+          const { limit, after } = parsePage(request.query, [
+            'string',
+            'string',
+          ]);
+          const rows = await organizations.listMembers(
+            member.userId,
+            organization.id,
+            { limit: limit + 1, after },
+          );
 
-          return {
-            members: await organizations.listMembers(
-              member.userId,
-              organization.id,
-            ),
-          };
+          return buildPage(rows, limit, (row) => [row.name, row.email]);
         },
       );
 
