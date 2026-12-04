@@ -23,6 +23,10 @@ const baseUrl =
 const testDatabaseName = `relaygrid_rls_${randomBytes(6).toString('hex')}`;
 // Quotes, a semicolon, and a comment marker: must be stored as plain text.
 const runtimePassword = `it's "quoted"; -- not sql`;
+// The role is cluster-wide: put the configured password back when done, or an
+// API started afterwards could no longer sign in.
+const configuredPassword =
+  process.env['RUNTIME_ROLE_PASSWORD'] ?? 'relaygrid_app';
 
 const INSUFFICIENT_PRIVILEGE = '42501';
 
@@ -80,6 +84,7 @@ describe('row-level security for the runtime role', () => {
 
   afterAll(async () => {
     await runtime?.close();
+    await setRuntimeRolePassword(owner.pool, configuredPassword);
     await owner?.close();
     await admin.query(
       `drop database if exists ${testDatabaseName} with (force)`,

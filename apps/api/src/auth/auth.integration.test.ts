@@ -19,7 +19,10 @@ const baseUrl =
   process.env['DATABASE_URL'] ??
   'postgresql://relaygrid:relaygrid@localhost:5432/relaygrid';
 const testDatabaseName = `relaygrid_auth_it_${randomBytes(6).toString('hex')}`;
-const runtimeRolePassword = 'auth-integration-test-password';
+// The runtime role is cluster-wide, so tests must set the password the stack
+// is configured with. Any other value locks out an API started afterwards.
+const runtimeRolePassword =
+  process.env['RUNTIME_ROLE_PASSWORD'] ?? 'relaygrid_app';
 const apiUrl = 'http://localhost:4000';
 const webUrl = 'http://localhost:3000';
 const uuidPattern =
