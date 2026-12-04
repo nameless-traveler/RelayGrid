@@ -18,5 +18,12 @@ export {
   type DatabaseContext,
   type Transaction,
 } from './context.js';
+export {
+  createOrganizationRepository,
+  type CreateOrganizationInput,
+  type CreateOrganizationResult,
+  type OrganizationRepository,
+  type OrganizationSummary,
+} from './repositories/organizations.js';
 export * from './schema.js';
 export * as schema from './schema.js';

@@ -1,13 +1,7 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
-
-import type { Logger } from '@relaygrid/observability';
 import { fromNodeHeaders } from 'better-auth/node';
-import type {
-  FastifyInstance,
-  FastifyReply,
-  FastifyRequest,
-  RawServerDefault,
-} from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+
+import type { ApiFastifyInstance } from '../types.js';
 
 import type { AuthenticatedSession, AuthPort } from './port.js';
 
@@ -90,18 +84,13 @@ export function getAuthSession(request: FastifyRequest): AuthenticatedSession {
 }
 
 /**
- * Mounts the sign-in endpoints and the first protected route. The guard is
- * the pattern every later route uses: `{ preHandler: requireSession }`.
+ * Mounts the sign-in endpoints and the first protected route, and returns the
+ * session guard. Every protected route uses it: `{ preHandler: requireSession }`.
  */
 export function registerAuth(
-  server: FastifyInstance<
-    RawServerDefault,
-    IncomingMessage,
-    ServerResponse,
-    Logger
-  >,
+  server: ApiFastifyInstance,
   auth: AuthPort,
-): void {
+): ReturnType<typeof createSessionGuard> {
   const requireSession = createSessionGuard(auth);
 
   server.decorateRequest('authSession', null);
@@ -128,4 +117,6 @@ export function registerAuth(
   server.get('/v1/me', { preHandler: requireSession }, (request) => ({
     user: getAuthSession(request).user,
   }));
+
+  return requireSession;
 }
