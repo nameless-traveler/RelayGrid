@@ -219,11 +219,102 @@ describe('organization repository (as the runtime role)', () => {
       await addMember(organizationId, gone, 'viewer');
       await removeMember(organizationId, gone);
 
-      const listed = await repository.listMembers(ada, organizationId);
+      const listed = await repository.listMembers(ada, organizationId, {
+        limit: 10,
+      });
 
       expect(listed.map((member) => [member.email, member.role])).toEqual([
         ['members-ada@example.com', 'owner'],
         ['members-bea@example.com', 'contributor'],
+      ]);
+    });
+
+    it('reads a page at a time in name, email order, starting after a key', async () => {
+      const ada = await createUser('page-a@example.com');
+      const bea = await createUser('page-b@example.com');
+      const cat = await createUser('page-c@example.com');
+      const created = await repository.create(ada, {
+        name: 'Paged',
+        slug: 'paged-members',
+      });
+      const organizationId = created.ok ? created.organization.id : '';
+      await addMember(organizationId, cat, 'viewer');
+      await addMember(organizationId, bea, 'operator');
+
+      const emails = (rows: readonly { email: string }[]) =>
+        rows.map((row) => row.email);
+
+      const first = await repository.listMembers(ada, organizationId, {
+        limit: 2,
+      });
+      const second = await repository.listMembers(ada, organizationId, {
+        limit: 2,
+        after: [first[1]!.name, first[1]!.email],
+      });
+
+      expect(emails(first)).toEqual([
+        'page-a@example.com',
+        'page-b@example.com',
+      ]);
+      expect(emails(second)).toEqual(['page-c@example.com']);
+    });
+
+    it('pages across ties in the name without skipping or repeating anyone', async () => {
+      // Names tie ("Sam" twice) and the email order contradicts the name
+      // order ("a-tom" sorts before "sam-1"), so only the full key works.
+      async function named(email: string, name: string): Promise<string> {
+        const [user] = await runtime.db
+          .insert(users)
+          .values({ email, name })
+          .returning();
+
+        return user!.id;
+      }
+
+      const ownerId = await named('tie-owner@example.com', 'Aaron');
+      const created = await repository.create(ownerId, {
+        name: 'Ties',
+        slug: 'tie-members',
+      });
+      const organizationId = created.ok ? created.organization.id : '';
+      await addMember(
+        organizationId,
+        await named('sam-2@example.com', 'Sam'),
+        'viewer',
+      );
+      await addMember(
+        organizationId,
+        await named('sam-1@example.com', 'Sam'),
+        'viewer',
+      );
+      await addMember(
+        organizationId,
+        await named('a-tom@example.com', 'Tom'),
+        'viewer',
+      );
+
+      const walked: string[] = [];
+      let after: [string, string] | null = null;
+
+      for (let guard = 0; guard < 10; guard += 1) {
+        const rows = await repository.listMembers(ownerId, organizationId, {
+          limit: 1,
+          after,
+        });
+
+        if (rows.length === 0) {
+          break;
+        }
+
+        walked.push(rows[0]!.email);
+        after = [rows[0]!.name, rows[0]!.email];
+      }
+
+      expect(walked).toEqual([
+        'tie-owner@example.com',
+        'sam-1@example.com',
+        'sam-2@example.com',
+        'a-tom@example.com',
       ]);
     });
   });

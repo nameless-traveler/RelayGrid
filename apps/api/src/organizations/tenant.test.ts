@@ -3,6 +3,7 @@ import Fastify from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { AuthenticatedSession, AuthPort } from '../auth/port.js';
+import { registerErrorHandling } from '../http/error-handler.js';
 import { createApiServer } from '../server.js';
 
 import {
@@ -96,7 +97,11 @@ describe('organization-scoped routes', () => {
 
       expect(response.statusCode).toBe(404);
       expect(response.json()).toEqual({
-        error: { code: 'not_found', message: 'Organization not found.' },
+        error: {
+          code: 'not_found',
+          message: 'Organization not found.',
+          correlationId: expect.any(String),
+        },
       });
       expect(organizations.findForMember).toHaveBeenCalledWith(
         'user-1',
@@ -132,7 +137,10 @@ describe('organization-scoped routes', () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({
-      error: { code: 'validation_failed', fields: ['organization_id'] },
+      error: {
+        code: 'validation_failed',
+        fields: [{ path: 'organization_id', code: 'not_allowed' }],
+      },
     });
   });
 
@@ -161,13 +169,91 @@ describe('organization-scoped routes', () => {
         });
 
         expect(response.statusCode).toBe(200);
-        expect(response.json()).toEqual({ members });
+        expect(response.json()).toEqual({ items: members, nextCursor: null });
         expect(organizations.listMembers).toHaveBeenCalledWith(
           'user-1',
           summaryWithRole(role).id,
+          // One more than the default page size, to learn if there is a next page.
+          { limit: 26, after: null },
         );
       },
     );
+
+    describe('paging', () => {
+      const three: OrganizationMember[] = [
+        { userId: 'u1', name: 'Ada', email: 'ada@example.com', role: 'owner' },
+        { userId: 'u2', name: 'Bea', email: 'bea@example.com', role: 'viewer' },
+        { userId: 'u3', name: 'Cy', email: 'cy@example.com', role: 'viewer' },
+      ];
+
+      function createPagingServer() {
+        const organizations = createFakeOrganizations(summaryWithRole('owner'));
+        organizations.listMembers.mockResolvedValue(three);
+
+        return { organizations, server: createServer(organizations) };
+      }
+
+      it('returns a page and a cursor that points at its last member', async () => {
+        const { organizations, server } = createPagingServer();
+
+        const first = await server.inject({
+          method: 'GET',
+          url: '/v1/orgs/acme-logistics/members?limit=2',
+        });
+        const { items, nextCursor } = first.json();
+
+        expect(items).toEqual(three.slice(0, 2));
+        expect(nextCursor).toEqual(expect.any(String));
+
+        await server.inject({
+          method: 'GET',
+          url: `/v1/orgs/acme-logistics/members?limit=2&cursor=${nextCursor}`,
+        });
+
+        expect(organizations.listMembers).toHaveBeenLastCalledWith(
+          'user-1',
+          summaryWithRole('owner').id,
+          { limit: 3, after: ['Bea', 'bea@example.com'] },
+        );
+      });
+
+      it.each([
+        ['a limit of zero', '?limit=0', 'limit', 'too_small'],
+        ['a limit over the maximum', '?limit=101', 'limit', 'too_big'],
+        [
+          'a limit that is not a number',
+          '?limit=many',
+          'limit',
+          'invalid_type',
+        ],
+        [
+          'a cursor that is not base64 JSON',
+          '?cursor=!!!',
+          'cursor',
+          'invalid_cursor',
+        ],
+        [
+          'a cursor of the wrong shape',
+          `?cursor=${Buffer.from(JSON.stringify([1, 2])).toString('base64url')}`,
+          'cursor',
+          'invalid_cursor',
+        ],
+      ])(
+        'rejects %s without reading members',
+        async (_label, query, path, code) => {
+          const { organizations, server } = createPagingServer();
+
+          const response = await server.inject({
+            method: 'GET',
+            url: `/v1/orgs/acme-logistics/members${query}`,
+          });
+
+          expect(response.statusCode).toBe(400);
+          expect(response.json().error.fields).toEqual([{ path, code }]);
+          expect(organizations.listMembers).not.toHaveBeenCalled();
+        },
+      );
+    });
 
     it.each<MembershipRole>(['contributor', 'viewer'])(
       'refuses a %s without reading any members',
@@ -185,6 +271,7 @@ describe('organization-scoped routes', () => {
           error: {
             code: 'forbidden',
             message: 'Your role does not allow this action.',
+            correlationId: expect.any(String),
           },
         });
         expect(organizations.listMembers).not.toHaveBeenCalled();
@@ -195,12 +282,15 @@ describe('organization-scoped routes', () => {
 
 describe('tenant guards on their own', () => {
   function createGuardServer(role: MembershipRole) {
-    const server = Fastify();
+    const server = Fastify({
+      loggerInstance: createLogger({ level: 'silent', service: 'api' }),
+    });
     const tenant: TenantContext = {
       organization: { id: 'org-1', name: 'Acme', slug: 'acme' },
       member: { userId: 'user-1', role },
     };
 
+    registerErrorHandling(server);
     server.decorateRequest('tenant', null);
     server.addHook('onRequest', (request, _reply, done) => {
       request.tenant = tenant;
@@ -244,7 +334,10 @@ describe('tenant guards on their own', () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({
-      error: { code: 'validation_failed', fields: [field] },
+      error: {
+        code: 'validation_failed',
+        fields: [{ path: field, code: 'not_allowed' }],
+      },
     });
     await server.close();
   });

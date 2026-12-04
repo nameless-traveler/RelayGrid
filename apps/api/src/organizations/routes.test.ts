@@ -151,20 +151,56 @@ describe('organization routes', () => {
     });
 
     it.each([
-      ['an uppercase slug', { name: 'Acme', slug: 'Acme' }, ['slug']],
-      ['a slug with spaces', { name: 'Acme', slug: 'a b' }, ['slug']],
-      ['a leading hyphen', { name: 'Acme', slug: '-acme' }, ['slug']],
-      ['a double hyphen', { name: 'Acme', slug: 'a--b' }, ['slug']],
-      ['a 64-character slug', { name: 'Acme', slug: 'a'.repeat(64) }, ['slug']],
-      ['a reserved slug', { name: 'Acme', slug: 'new' }, ['slug']],
-      ['a blank name', { name: '   ', slug: 'acme' }, ['name']],
-      ['a missing name', { slug: 'acme' }, ['name']],
+      [
+        'an uppercase slug',
+        { name: 'Acme', slug: 'Acme' },
+        [{ path: 'slug', code: 'invalid_format' }],
+      ],
+      [
+        'a slug with spaces',
+        { name: 'Acme', slug: 'a b' },
+        [{ path: 'slug', code: 'invalid_format' }],
+      ],
+      [
+        'a leading hyphen',
+        { name: 'Acme', slug: '-acme' },
+        [{ path: 'slug', code: 'invalid_format' }],
+      ],
+      [
+        'a double hyphen',
+        { name: 'Acme', slug: 'a--b' },
+        [{ path: 'slug', code: 'invalid_format' }],
+      ],
+      [
+        'a 64-character slug',
+        { name: 'Acme', slug: 'a'.repeat(64) },
+        [{ path: 'slug', code: 'too_big' }],
+      ],
+      [
+        'a reserved slug',
+        { name: 'Acme', slug: 'new' },
+        [{ path: 'slug', code: 'invalid' }],
+      ],
+      [
+        'a blank name',
+        { name: '   ', slug: 'acme' },
+        [{ path: 'name', code: 'too_small' }],
+      ],
+      [
+        'a missing name',
+        { slug: 'acme' },
+        [{ path: 'name', code: 'invalid_type' }],
+      ],
       [
         'a 101-character name',
         { name: 'a'.repeat(101), slug: 'acme' },
-        ['name'],
+        [{ path: 'name', code: 'too_big' }],
       ],
-      ['a wrong type', { name: 42, slug: 'acme' }, ['name']],
+      [
+        'a wrong type',
+        { name: 42, slug: 'acme' },
+        [{ path: 'name', code: 'invalid_type' }],
+      ],
     ])(
       'rejects %s without calling the service',
       async (_label, body, fields) => {
@@ -177,7 +213,8 @@ describe('organization routes', () => {
         expect(response.json()).toEqual({
           error: {
             code: 'validation_failed',
-            message: 'The organization details are not valid.',
+            message: 'The request is not valid.',
+            correlationId: expect.any(String),
             fields,
           },
         });
@@ -197,7 +234,11 @@ describe('organization routes', () => {
 
       expect(response.statusCode).toBe(409);
       expect(response.json()).toEqual({
-        error: { code: 'slug_taken', message: 'That slug is already in use.' },
+        error: {
+          code: 'slug_taken',
+          message: 'That slug is already in use.',
+          correlationId: expect.any(String),
+        },
       });
     });
   });

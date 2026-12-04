@@ -1,6 +1,7 @@
 import { fromNodeHeaders } from 'better-auth/node';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
+import { unauthenticated } from '../http/errors.js';
 import type { ApiFastifyInstance } from '../types.js';
 
 import type { AuthenticatedSession, AuthPort } from './port.js';
@@ -53,21 +54,11 @@ async function forwardToAuth(
 
 /** Rejects requests without a valid session and exposes it as `authSession`. */
 export function createSessionGuard(auth: AuthPort) {
-  return async function requireSession(
-    request: FastifyRequest,
-    reply: FastifyReply,
-  ): Promise<void> {
+  return async function requireSession(request: FastifyRequest): Promise<void> {
     const session = await auth.getSession(fromNodeHeaders(request.headers));
 
     if (!session) {
-      await reply.code(401).send({
-        error: {
-          code: 'unauthenticated',
-          message: 'Authentication is required.',
-        },
-      });
-
-      return;
+      throw unauthenticated();
     }
 
     request.authSession = session;

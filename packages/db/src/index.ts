@@ -22,6 +22,7 @@ export {
   createOrganizationRepository,
   type CreateOrganizationInput,
   type CreateOrganizationResult,
+  type MemberPage,
   type OrganizationMember,
   type OrganizationRepository,
   type OrganizationSummary,
