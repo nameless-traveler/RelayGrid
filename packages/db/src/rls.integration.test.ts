@@ -8,35 +8,13 @@ import type { Database, DatabaseConnection } from './client.js';
 import { withContext } from './context.js';
 import { runtimeRoleName } from './migrations.js';
 import { memberships, organizations, users } from './schema.js';
-import { createTestDatabase, type TestDatabase } from './testing.js';
+import { createTestDatabase, sqlState, type TestDatabase } from './testing.js';
 
 // Quotes, a semicolon, and a comment marker: must be stored as plain text.
 // The helper restores the configured password when the database is dropped.
 const runtimePassword = `it's "quoted"; -- not sql`;
 
 const INSUFFICIENT_PRIVILEGE = '42501';
-
-async function sqlState(operation: Promise<unknown>): Promise<string> {
-  try {
-    await operation;
-  } catch (error) {
-    let current: unknown = error;
-
-    while (current && typeof current === 'object') {
-      const { code, cause } = current as { code?: unknown; cause?: unknown };
-
-      if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code)) {
-        return code;
-      }
-
-      current = cause;
-    }
-
-    throw error;
-  }
-
-  throw new Error('Expected the statement to fail, but it succeeded.');
-}
 
 describe('row-level security for the runtime role', () => {
   let database: TestDatabase;

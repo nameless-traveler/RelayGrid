@@ -29,6 +29,20 @@
       "when": 1796330553280,
       "tag": "0003_row_level_security",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796387965214,
+      "tag": "0004_outbox_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796387975579,
+      "tag": "0005_outbox_events_policies",
+      "breakpoints": true
     }
   ]
 }

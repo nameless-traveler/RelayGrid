@@ -108,3 +108,29 @@ export async function createTestDatabase({
     throw error;
   }
 }
+
+/**
+ * The SQLSTATE of the error a statement fails with. Drizzle wraps driver
+ * errors, so this looks through `cause`. Throws if the statement succeeds.
+ */
+export async function sqlState(operation: Promise<unknown>): Promise<string> {
+  try {
+    await operation;
+  } catch (error) {
+    let current: unknown = error;
+
+    while (current && typeof current === 'object') {
+      const { code, cause } = current as { code?: unknown; cause?: unknown };
+
+      if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code)) {
+        return code;
+      }
+
+      current = cause;
+    }
+
+    throw error;
+  }
+
+  throw new Error('Expected the statement to fail, but it succeeded.');
+}

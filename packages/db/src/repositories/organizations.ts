@@ -4,6 +4,7 @@ import { and, asc, eq, gt, isNull, or } from 'drizzle-orm';
 
 import type { Database } from '../client.js';
 import { withContext } from '../context.js';
+import { withOutbox } from '../outbox.js';
 import {
   memberships,
   organizations,
@@ -114,12 +115,20 @@ export function createOrganizationRepository(
       const id = randomUUID();
 
       try {
-        await withContext(db, { userId, organizationId: id }, async (tx) => {
-          await tx.insert(organizations).values({ id, name, slug });
-          await tx
-            .insert(memberships)
-            .values({ organizationId: id, userId, role: 'owner' });
-        });
+        await withOutbox(
+          db,
+          { userId, organizationId: id },
+          async (tx, events) => {
+            await tx.insert(organizations).values({ id, name, slug });
+            await tx
+              .insert(memberships)
+              .values({ organizationId: id, userId, role: 'owner' });
+            events.record({
+              type: 'organization.created',
+              payload: { name, slug },
+            });
+          },
+        );
       } catch (error) {
         if (isUniqueViolation(error)) {
           return { ok: false, reason: 'slug_taken' };

@@ -19,6 +19,12 @@ export {
   type Transaction,
 } from './context.js';
 export {
+  withOutbox,
+  type DomainEvent,
+  type EventContext,
+  type EventRecorder,
+} from './outbox.js';
+export {
   createOrganizationRepository,
   type CreateOrganizationInput,
   type CreateOrganizationResult,

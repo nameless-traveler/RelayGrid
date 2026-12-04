@@ -59,12 +59,12 @@ erDiagram
 
 ### Cross-cutting (RG-004, RG-009, RG-010)
 
-| Table                     | Key columns (proposed)                                                                            | Notes                                                                              |
-| ------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `activity_events`         | `organization_id`, `actor_membership_id`, `subject_type`, `subject_id`, `type`, `payload` (JSONB) | Append-only.                                                                       |
-| `outbox_events`           | `organization_id`, `type`, `payload` (JSONB), `created_at`, `delivered_at`                        | Written in the same transaction as the mutation.                                   |
-| `notification_deliveries` | `organization_id`, `membership_id`, `outbox_event_id`, `channel`, `delivered_at`                  | Unique `(outbox_event_id, membership_id, channel)` enforces at-most-once delivery. |
-| `attachments`             | `organization_id`, `checkpoint_id`, `object_key`, `size_bytes`, `content_type`                    | Metadata only; files go straight to object storage via presigned URLs.             |
+| Table                     | Key columns (proposed)                                                                                     | Notes                                                                                                                                            |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `activity_events`         | `organization_id`, `actor_membership_id`, `subject_type`, `subject_id`, `type`, `payload` (JSONB)          | Append-only.                                                                                                                                     |
+| `outbox_events`           | `id` (bigint), `organization_id`, `actor_user_id`, `type`, `payload` (JSONB), `created_at`, `delivered_at` | Written in the same transaction as the mutation; append-only for the API role ([ADR 0008](adr/0008-outbox-table-relay-access-and-retention.md)). |
+| `notification_deliveries` | `organization_id`, `membership_id`, `outbox_event_id`, `channel`, `delivered_at`                           | Unique `(outbox_event_id, membership_id, channel)` enforces at-most-once delivery.                                                               |
+| `attachments`             | `organization_id`, `checkpoint_id`, `object_key`, `size_bytes`, `content_type`                             | Metadata only; files go straight to object storage via presigned URLs.                                                                           |
 
 ## Open questions
 

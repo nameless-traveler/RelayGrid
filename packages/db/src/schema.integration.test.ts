@@ -4,30 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkDatabase, type DatabaseConnection } from './client.js';
 import { runMigrations } from './migrations.js';
 import { memberships, organizations, users } from './schema.js';
-import { createTestDatabase, type TestDatabase } from './testing.js';
-
-/** Drizzle wraps driver errors, so look through `cause` for the SQLSTATE. */
-async function sqlState(operation: Promise<unknown>): Promise<string> {
-  try {
-    await operation;
-  } catch (error) {
-    let current: unknown = error;
-
-    while (current && typeof current === 'object') {
-      const { code, cause } = current as { code?: unknown; cause?: unknown };
-
-      if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code)) {
-        return code;
-      }
-
-      current = cause;
-    }
-
-    throw error;
-  }
-
-  throw new Error('Expected the statement to fail, but it succeeded.');
-}
+import { createTestDatabase, sqlState, type TestDatabase } from './testing.js';
 
 const UNIQUE_VIOLATION = '23505';
 const FOREIGN_KEY_VIOLATION = '23503';
