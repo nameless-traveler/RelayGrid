@@ -1,0 +1,250 @@
+import { membershipRoles, type MembershipRole } from '@relaygrid/db';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import {
+  createTenantWorld,
+  pathsInRouteTable,
+  type TenantRequest,
+  type TenantWorld,
+} from '../testing/tenant-harness.js';
+
+/**
+ * Every route under /v1/orgs/:orgSlug must be listed here with the roles that
+ * may call it. A route that is missing makes the first test below fail, so a
+ * new tenant route cannot ship without the cross-tenant and role checks that
+ * follow running against it.
+ */
+interface TenantRouteSpec {
+  readonly method: NonNullable<TenantRequest['method']>;
+  readonly url: string;
+  readonly allowedRoles: readonly MembershipRole[];
+  /** A valid body for writes; the harness adds nothing else to it. */
+  readonly payload?: Record<string, unknown>;
+}
+
+const tenantRouteSpecs: readonly TenantRouteSpec[] = [
+  { method: 'GET', url: '/v1/orgs/:orgSlug', allowedRoles: membershipRoles },
+  {
+    method: 'GET',
+    url: '/v1/orgs/:orgSlug/members',
+    allowedRoles: ['owner', 'operator'],
+  },
+];
+
+describe('tenant isolation (real database, real routes)', () => {
+  let world: TenantWorld;
+
+  beforeAll(async () => {
+    world = await createTenantWorld();
+  });
+
+  afterAll(async () => {
+    await world?.close();
+  });
+
+  function call(
+    as: string | null,
+    spec: TenantRouteSpec,
+    slug: string,
+    extra: { query?: string; payload?: Record<string, unknown> } = {},
+  ) {
+    return world.request(as, {
+      method: spec.method,
+      url: `${spec.url.replace(':orgSlug', slug)}${extra.query ?? ''}`,
+      ...(spec.method === 'GET'
+        ? {}
+        : { payload: extra.payload ?? spec.payload ?? {} }),
+    });
+  }
+
+  /** Allowed means a success; otherwise the role must be refused with 403. */
+  function expectRoleOutcome(
+    response: { statusCode: number },
+    allowed: boolean,
+  ): void {
+    if (allowed) {
+      expect(response.statusCode).toBeLessThan(300);
+    } else {
+      expect(response.statusCode).toBe(403);
+    }
+  }
+
+  /** What each organization's data looks like, to spot it where it must not be. */
+  function markersOf(organization: 'acme' | 'bolt'): string[] {
+    return organization === 'acme'
+      ? [
+          world.acme.id,
+          ...['ada', 'oli', 'con', 'vic'].map((name) => world.user(name).email),
+        ]
+      : [world.bolt.id, world.user('bob').email];
+  }
+
+  describe('route coverage', () => {
+    it('lists every tenant route with its allowed roles, and nothing stale', () => {
+      const registered = [
+        ...new Set(
+          world.tenantRoutes
+            .filter((route) => route.method !== 'HEAD')
+            .map((route) => `${route.method} ${route.url}`),
+        ),
+      ].sort();
+      const declared = tenantRouteSpecs
+        .map((spec) => `${spec.method} ${spec.url}`)
+        .sort();
+
+      expect(registered).toEqual(declared);
+    });
+
+    it('registers tenant routes only inside the guarded scope', () => {
+      const guarded = [...new Set(world.tenantRoutes.map((r) => r.url))].sort();
+
+      expect([...world.tenantPathsInRouteTable].sort()).toEqual(guarded);
+    });
+
+    it('reads full paths out of the route table', () => {
+      expect(
+        pathsInRouteTable(
+          [
+            '├── /v1/orgs (GET, HEAD, POST)',
+            '│   └── /:orgSlug (GET, HEAD)',
+            '│       └── /members (GET, HEAD)',
+            '└── * (GET, POST, HEAD)',
+          ].join('\n'),
+        ),
+      ).toEqual([
+        '/v1/orgs',
+        '/v1/orgs/:orgSlug',
+        '/v1/orgs/:orgSlug/members',
+        '*',
+      ]);
+    });
+
+    it('only declares known roles', () => {
+      for (const spec of tenantRouteSpecs) {
+        for (const role of spec.allowedRoles) {
+          expect(membershipRoles).toContain(role);
+        }
+      }
+    });
+  });
+
+  describe.each(tenantRouteSpecs)('$method $url', (spec) => {
+    it('requires a session', async () => {
+      const response = await call(null, spec, 'acme');
+
+      expect(response.statusCode).toBe(401);
+    });
+
+    it.each([
+      ['a user with no organization', 'loner'],
+      ["another organization's owner", 'bob'],
+    ])('answers 404 to %s, exactly as for a missing slug', async (_, who) => {
+      const foreign = await call(who, spec, 'acme');
+      const missing = await call(who, spec, 'no-such-organization');
+
+      expect(foreign.statusCode).toBe(404);
+      expect(missing.statusCode).toBe(404);
+      expect(foreign.body).toBe(missing.body);
+    });
+
+    it.each([...membershipRoles])('applies the %s role', async (role) => {
+      const response = await call(world.roleUsers[role], spec, 'acme');
+
+      expectRoleOutcome(response, spec.allowedRoles.includes(role));
+    });
+
+    it('answers 404 once a member was removed', async () => {
+      const response = await call('gone', spec, 'acme');
+
+      expect(response.statusCode).toBe(404);
+    });
+
+    it("rejects another organization's id in the query string", async () => {
+      const allowed = spec.allowedRoles[0]!;
+      const response = await call(world.roleUsers[allowed], spec, 'acme', {
+        query: `?organization_id=${world.bolt.id}`,
+      });
+
+      expect(response.statusCode).toBe(400);
+    });
+
+    it.skipIf(spec.method === 'GET')(
+      "rejects another organization's id in the body",
+      async () => {
+        const allowed = spec.allowedRoles[0]!;
+        const response = await call(world.roleUsers[allowed], spec, 'acme', {
+          payload: { ...spec.payload, organization_id: world.bolt.id },
+        });
+
+        expect(response.statusCode).toBe(400);
+      },
+    );
+
+    it('keeps a role per organization for a user in two of them', async () => {
+      // dual is an owner in Acme and only a viewer in Bolt.
+      expectRoleOutcome(
+        await call('dual', spec, 'acme'),
+        spec.allowedRoles.includes('owner'),
+      );
+      expectRoleOutcome(
+        await call('dual', spec, 'bolt'),
+        spec.allowedRoles.includes('viewer'),
+      );
+    });
+
+    it("never returns one organization's data in another's response", async () => {
+      for (const role of membershipRoles) {
+        const response = await call(world.roleUsers[role], spec, 'acme');
+
+        for (const marker of markersOf('bolt')) {
+          expect(response.body).not.toContain(marker);
+        }
+      }
+
+      for (const who of ['bob', 'dual']) {
+        const response = await call(who, spec, 'bolt');
+
+        for (const marker of markersOf('acme')) {
+          expect(response.body).not.toContain(marker);
+        }
+      }
+    });
+  });
+
+  describe('responses', () => {
+    it('shows a member their organization and role', async () => {
+      const response = await world.request('vic', {
+        url: '/v1/orgs/acme',
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({
+        organization: {
+          id: world.acme.id,
+          name: 'Acme',
+          slug: 'acme',
+          role: 'viewer',
+        },
+      });
+    });
+
+    it('lists the active members of this organization only, by name', async () => {
+      const response = await world.request('ada', {
+        url: '/v1/orgs/acme/members',
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(
+        (
+          response.json() as { members: { email: string; role: string }[] }
+        ).members.map((member) => [member.email, member.role]),
+      ).toEqual([
+        ['ada@example.com', 'owner'],
+        ['con@example.com', 'contributor'],
+        ['dual@example.com', 'owner'],
+        ['oli@example.com', 'operator'],
+        ['vic@example.com', 'viewer'],
+      ]);
+    });
+  });
+});

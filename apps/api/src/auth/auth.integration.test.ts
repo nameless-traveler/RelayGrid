@@ -1,12 +1,5 @@
-import { randomBytes } from 'node:crypto';
-
-import {
-  createDatabase,
-  runMigrations,
-  runtimeRoleName,
-  setRuntimeRolePassword,
-  type DatabaseConnection,
-} from '@relaygrid/db';
+import type { DatabaseConnection } from '@relaygrid/db';
+import { createTestDatabase, type TestDatabase } from '@relaygrid/db/testing';
 import { createLogger } from '@relaygrid/observability';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -15,25 +8,10 @@ import { createApiServer } from '../server.js';
 import { createBetterAuthPort } from './better-auth.js';
 import type { MagicLinkMessage } from './port.js';
 
-const baseUrl =
-  process.env['DATABASE_URL'] ??
-  'postgresql://relaygrid:relaygrid@localhost:5432/relaygrid';
-const testDatabaseName = `relaygrid_auth_it_${randomBytes(6).toString('hex')}`;
-// The runtime role is cluster-wide, so tests must set the password the stack
-// is configured with. Any other value locks out an API started afterwards.
-const runtimeRolePassword =
-  process.env['RUNTIME_ROLE_PASSWORD'] ?? 'relaygrid_app';
 const apiUrl = 'http://localhost:4000';
 const webUrl = 'http://localhost:3000';
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-function urlForDatabase(name: string): string {
-  const url = new URL(baseUrl);
-  url.pathname = `/${name}`;
-
-  return url.toString();
-}
 
 /** Turns Set-Cookie headers into the Cookie header a browser would send. */
 function cookieHeader(setCookie: string | string[] | undefined): string {
@@ -51,23 +29,15 @@ function hasSessionCookie(setCookie: string | string[] | undefined): boolean {
 }
 
 describe('magic-link sign-in', () => {
-  const admin = createDatabase(baseUrl);
   const sent: MagicLinkMessage[] = [];
-  let owner: DatabaseConnection;
+  let database: TestDatabase;
+  // The API runs as the restricted runtime role, so the tests do too.
   let connection: DatabaseConnection;
   let server: ReturnType<typeof createApiServer>;
 
   beforeAll(async () => {
-    await admin.pool.query(`create database ${testDatabaseName}`);
-    owner = createDatabase(urlForDatabase(testDatabaseName));
-    await runMigrations(owner.db);
-    await setRuntimeRolePassword(owner.pool, runtimeRolePassword);
-
-    // The API runs as the restricted runtime role, so the tests do too.
-    const runtimeUrl = new URL(urlForDatabase(testDatabaseName));
-    runtimeUrl.username = runtimeRoleName;
-    runtimeUrl.password = runtimeRolePassword;
-    connection = createDatabase(runtimeUrl.toString());
+    database = await createTestDatabase({ prefix: 'relaygrid_auth_it' });
+    connection = database.runtime;
 
     server = createApiServer({
       logger: createLogger({ level: 'silent', service: 'api' }),
@@ -88,12 +58,7 @@ describe('magic-link sign-in', () => {
 
   afterAll(async () => {
     await server?.close();
-    await connection?.close();
-    await owner?.close();
-    await admin.pool.query(
-      `drop database if exists ${testDatabaseName} with (force)`,
-    );
-    await admin.close();
+    await database?.drop();
   });
 
   async function requestLink(email: string, callbackURL = `${webUrl}/`) {

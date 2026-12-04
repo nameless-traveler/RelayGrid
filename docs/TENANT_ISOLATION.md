@@ -36,4 +36,4 @@
 - Row-level security as defense in depth: [ADR 0004](adr/0004-use-postgresql-row-level-security-as-defense-in-depth.md).
 - Active organization chosen from the URL path and authorized by membership: [ADR 0005](adr/0005-select-active-organization-from-url-path.md).
 - Deletion semantics (memberships are deactivated, not deleted): [ADR 0006](adr/0006-hard-delete-delivery-records.md).
-- A shared cross-tenant test harness covers every protected route by default; it is built in RG-003 step 4 (see the backlog).
+- A shared cross-tenant test harness covers every route under `/v1/orgs/:orgSlug` by default: `apps/api/src/testing/tenant-harness.ts` and `tenant-isolation.integration.test.ts`. A route that is not declared in `tenantRouteSpecs` fails the test run, and so does a tenant route registered outside the guarded plugin.
