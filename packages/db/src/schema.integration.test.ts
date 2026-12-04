@@ -1,28 +1,10 @@
-import { randomBytes } from 'node:crypto';
-
 import { eq, sql } from 'drizzle-orm';
-import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import {
-  checkDatabase,
-  createDatabase,
-  type DatabaseConnection,
-} from './client.js';
+import { checkDatabase, type DatabaseConnection } from './client.js';
 import { runMigrations } from './migrations.js';
 import { memberships, organizations, users } from './schema.js';
-
-const baseUrl =
-  process.env['DATABASE_URL'] ??
-  'postgresql://relaygrid:relaygrid@localhost:5432/relaygrid';
-const testDatabaseName = `relaygrid_it_${randomBytes(6).toString('hex')}`;
-
-function urlForDatabase(name: string): string {
-  const url = new URL(baseUrl);
-  url.pathname = `/${name}`;
-
-  return url.toString();
-}
+import { createTestDatabase, type TestDatabase } from './testing.js';
 
 /** Drizzle wraps driver errors, so look through `cause` for the SQLSTATE. */
 async function sqlState(operation: Promise<unknown>): Promise<string> {
@@ -56,21 +38,18 @@ const CHECK_VIOLATION = '23514';
 const DELETE_REFUSED = [FOREIGN_KEY_VIOLATION, '23001'];
 
 describe('identity schema', () => {
-  const admin = new Pool({ connectionString: baseUrl });
+  let database: TestDatabase;
+  // The owner connection: these tests check the schema itself, not row-level
+  // security (see rls.integration.test.ts for the restricted role).
   let connection: DatabaseConnection;
 
   beforeAll(async () => {
-    await admin.query(`create database ${testDatabaseName}`);
-    connection = createDatabase(urlForDatabase(testDatabaseName));
-    await runMigrations(connection.db);
+    database = await createTestDatabase({ prefix: 'relaygrid_it' });
+    connection = database.owner;
   });
 
   afterAll(async () => {
-    await connection?.close();
-    await admin.query(
-      `drop database if exists ${testDatabaseName} with (force)`,
-    );
-    await admin.end();
+    await database?.drop();
   });
 
   async function createUser(email: string) {

@@ -1,64 +1,30 @@
-import { randomBytes } from 'node:crypto';
-
 import { eq } from 'drizzle-orm';
-import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { createDatabase, type DatabaseConnection } from '../client.js';
+import type { DatabaseConnection } from '../client.js';
 import { withContext } from '../context.js';
-import {
-  runMigrations,
-  runtimeRoleName,
-  setRuntimeRolePassword,
-} from '../migrations.js';
 import { memberships, users, type MembershipRole } from '../schema.js';
+import { createTestDatabase, type TestDatabase } from '../testing.js';
 
 import {
   createOrganizationRepository,
   type OrganizationRepository,
 } from './organizations.js';
 
-const baseUrl =
-  process.env['DATABASE_URL'] ??
-  'postgresql://relaygrid:relaygrid@localhost:5432/relaygrid';
-const testDatabaseName = `relaygrid_org_it_${randomBytes(6).toString('hex')}`;
-// The runtime role is cluster-wide, so tests must set the password the stack
-// is configured with. Any other value locks out an API started afterwards.
-const runtimePassword = process.env['RUNTIME_ROLE_PASSWORD'] ?? 'relaygrid_app';
-
-function urlForDatabase(name: string): string {
-  const url = new URL(baseUrl);
-  url.pathname = `/${name}`;
-
-  return url.toString();
-}
-
 describe('organization repository (as the runtime role)', () => {
-  const admin = new Pool({ connectionString: baseUrl });
+  let database: TestDatabase;
   let owner: DatabaseConnection;
   let runtime: DatabaseConnection;
   let repository: OrganizationRepository;
 
   beforeAll(async () => {
-    await admin.query(`create database ${testDatabaseName}`);
-    owner = createDatabase(urlForDatabase(testDatabaseName));
-    await runMigrations(owner.db);
-    await setRuntimeRolePassword(owner.pool, runtimePassword);
-
-    const runtimeUrl = new URL(urlForDatabase(testDatabaseName));
-    runtimeUrl.username = runtimeRoleName;
-    runtimeUrl.password = runtimePassword;
-    runtime = createDatabase(runtimeUrl.toString());
+    database = await createTestDatabase({ prefix: 'relaygrid_org_it' });
+    ({ owner, runtime } = database);
     repository = createOrganizationRepository(runtime.db);
   });
 
   afterAll(async () => {
-    await runtime?.close();
-    await owner?.close();
-    await admin.query(
-      `drop database if exists ${testDatabaseName} with (force)`,
-    );
-    await admin.end();
+    await database?.drop();
   });
 
   async function createUser(email: string): Promise<string> {

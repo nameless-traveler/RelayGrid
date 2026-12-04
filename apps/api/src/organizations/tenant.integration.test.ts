@@ -1,46 +1,25 @@
-import { randomBytes } from 'node:crypto';
-
 import {
-  createDatabase,
   createOrganizationRepository,
   memberships,
-  runMigrations,
-  runtimeRoleName,
-  setRuntimeRolePassword,
   users,
   withContext,
   type DatabaseConnection,
   type MembershipRole,
 } from '@relaygrid/db';
+import { createTestDatabase, type TestDatabase } from '@relaygrid/db/testing';
 import { createLogger } from '@relaygrid/observability';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { AuthenticatedSession, AuthPort } from '../auth/port.js';
 import { createApiServer } from '../server.js';
 
-const baseUrl =
-  process.env['DATABASE_URL'] ??
-  'postgresql://relaygrid:relaygrid@localhost:5432/relaygrid';
-const testDatabaseName = `relaygrid_tenant_it_${randomBytes(6).toString('hex')}`;
-// The runtime role is cluster-wide, so tests must set the password the stack
-// is configured with. Any other value locks out an API started afterwards.
-const runtimeRolePassword =
-  process.env['RUNTIME_ROLE_PASSWORD'] ?? 'relaygrid_app';
-
-function urlForDatabase(name: string): string {
-  const url = new URL(baseUrl);
-  url.pathname = `/${name}`;
-
-  return url.toString();
-}
-
 /**
  * Real database, real repository, real routes and row-level security. Only
  * sign-in is faked: the `x-test-user` header names who is signed in.
  */
 describe('organization-scoped routes against PostgreSQL', () => {
-  const admin = createDatabase(baseUrl);
   const sessions = new Map<string, AuthenticatedSession>();
+  let database: TestDatabase;
   let owner: DatabaseConnection;
   let connection: DatabaseConnection;
   let server: ReturnType<typeof createApiServer>;
@@ -87,15 +66,8 @@ describe('organization-scoped routes against PostgreSQL', () => {
   }
 
   beforeAll(async () => {
-    await admin.pool.query(`create database ${testDatabaseName}`);
-    owner = createDatabase(urlForDatabase(testDatabaseName));
-    await runMigrations(owner.db);
-    await setRuntimeRolePassword(owner.pool, runtimeRolePassword);
-
-    const runtimeUrl = new URL(urlForDatabase(testDatabaseName));
-    runtimeUrl.username = runtimeRoleName;
-    runtimeUrl.password = runtimeRolePassword;
-    connection = createDatabase(runtimeUrl.toString());
+    database = await createTestDatabase({ prefix: 'relaygrid_tenant_it' });
+    ({ owner, runtime: connection } = database);
 
     const organizations = createOrganizationRepository(connection.db);
 
@@ -129,12 +101,7 @@ describe('organization-scoped routes against PostgreSQL', () => {
 
   afterAll(async () => {
     await server?.close();
-    await connection?.close();
-    await owner?.close();
-    await admin.pool.query(
-      `drop database if exists ${testDatabaseName} with (force)`,
-    );
-    await admin.close();
+    await database?.drop();
   });
 
   it('answers 401 without a session', async () => {

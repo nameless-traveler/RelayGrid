@@ -1,49 +1,20 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import { eq } from 'drizzle-orm';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import {
-  createDatabase,
-  type Database,
-  type DatabaseConnection,
-} from './client.js';
+import type { Database, DatabaseConnection } from './client.js';
 import { withContext } from './context.js';
-import {
-  runMigrations,
-  runtimeRoleName,
-  setRuntimeRolePassword,
-} from './migrations.js';
+import { runtimeRoleName } from './migrations.js';
 import { memberships, organizations, users } from './schema.js';
+import { createTestDatabase, type TestDatabase } from './testing.js';
 
-const baseUrl =
-  process.env['DATABASE_URL'] ??
-  'postgresql://relaygrid:relaygrid@localhost:5432/relaygrid';
-const testDatabaseName = `relaygrid_rls_${randomBytes(6).toString('hex')}`;
 // Quotes, a semicolon, and a comment marker: must be stored as plain text.
+// The helper restores the configured password when the database is dropped.
 const runtimePassword = `it's "quoted"; -- not sql`;
-// The role is cluster-wide: put the configured password back when done, or an
-// API started afterwards could no longer sign in.
-const configuredPassword =
-  process.env['RUNTIME_ROLE_PASSWORD'] ?? 'relaygrid_app';
 
 const INSUFFICIENT_PRIVILEGE = '42501';
-
-function urlForDatabase(name: string): string {
-  const url = new URL(baseUrl);
-  url.pathname = `/${name}`;
-
-  return url.toString();
-}
-
-function runtimeUrl(): string {
-  const url = new URL(urlForDatabase(testDatabaseName));
-  url.username = runtimeRoleName;
-  url.password = runtimePassword;
-
-  return url.toString();
-}
 
 async function sqlState(operation: Promise<unknown>): Promise<string> {
   try {
@@ -68,28 +39,22 @@ async function sqlState(operation: Promise<unknown>): Promise<string> {
 }
 
 describe('row-level security for the runtime role', () => {
-  const admin = new Pool({ connectionString: baseUrl });
+  let database: TestDatabase;
   let owner: DatabaseConnection;
   let runtime: DatabaseConnection;
   let db: Database;
 
   beforeAll(async () => {
-    await admin.query(`create database ${testDatabaseName}`);
-    owner = createDatabase(urlForDatabase(testDatabaseName));
-    await runMigrations(owner.db);
-    await setRuntimeRolePassword(owner.pool, runtimePassword);
-    runtime = createDatabase(runtimeUrl());
+    database = await createTestDatabase({
+      prefix: 'relaygrid_rls',
+      runtimePassword,
+    });
+    ({ owner, runtime } = database);
     db = runtime.db;
   });
 
   afterAll(async () => {
-    await runtime?.close();
-    await setRuntimeRolePassword(owner.pool, configuredPassword);
-    await owner?.close();
-    await admin.query(
-      `drop database if exists ${testDatabaseName} with (force)`,
-    );
-    await admin.end();
+    await database?.drop();
   });
 
   async function createUser(email: string): Promise<string> {
@@ -332,7 +297,7 @@ describe('row-level security for the runtime role', () => {
 
   it('stores a password containing quotes and SQL punctuation verbatim', async () => {
     // beforeAll already logged in with it; a fresh login proves it round-trips.
-    const fresh = new Pool({ connectionString: runtimeUrl() });
+    const fresh = new Pool({ connectionString: database.urlFor('runtime') });
 
     try {
       const result = await fresh.query('select current_user as name');
