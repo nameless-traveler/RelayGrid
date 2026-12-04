@@ -1,4 +1,6 @@
 import { getAuthSession, type createSessionGuard } from '../auth/plugin.js';
+import { conflict } from '../http/errors.js';
+import { parseRequest } from '../http/validation.js';
 import type { ApiFastifyInstance } from '../types.js';
 
 import {
@@ -39,33 +41,14 @@ export function registerOrganizationRoutes(
     '/v1/orgs',
     { preHandler: requireSession },
     async (request, reply) => {
-      const body = createOrganizationBody.safeParse(request.body);
-
-      if (!body.success) {
-        return reply.code(400).send({
-          error: {
-            code: 'validation_failed',
-            message: 'The organization details are not valid.',
-            // Field names only; the rejected values are never echoed back.
-            fields: [
-              ...new Set(body.error.issues.map((i) => i.path.join('.'))),
-            ],
-          },
-        });
-      }
-
+      const body = parseRequest(createOrganizationBody, request.body);
       const result = await organizations.create(
         getAuthSession(request).user.id,
-        body.data,
+        body,
       );
 
       if (!result.ok) {
-        return reply.code(409).send({
-          error: {
-            code: 'slug_taken',
-            message: 'That slug is already in use.',
-          },
-        });
+        throw conflict('slug_taken', 'That slug is already in use.');
       }
 
       return reply.code(201).send({ organization: result.organization });

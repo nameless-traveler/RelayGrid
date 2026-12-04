@@ -57,6 +57,16 @@ describe('tenant isolation (real database, real routes)', () => {
     });
   }
 
+  function withoutCorrelationId(response: { json(): unknown }): unknown {
+    const { error } = response.json() as { error: Record<string, unknown> };
+
+    return {
+      error: Object.fromEntries(
+        Object.entries(error).filter(([key]) => key !== 'correlationId'),
+      ),
+    };
+  }
+
   /** Allowed means a success; otherwise the role must be refused with 403. */
   function expectRoleOutcome(
     response: { statusCode: number },
@@ -144,7 +154,10 @@ describe('tenant isolation (real database, real routes)', () => {
 
       expect(foreign.statusCode).toBe(404);
       expect(missing.statusCode).toBe(404);
-      expect(foreign.body).toBe(missing.body);
+      // Same answer apart from the per-request correlation id.
+      expect(withoutCorrelationId(foreign)).toEqual(
+        withoutCorrelationId(missing),
+      );
     });
 
     it.each([...membershipRoles])('applies the %s role', async (role) => {

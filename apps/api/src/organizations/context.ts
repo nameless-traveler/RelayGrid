@@ -1,6 +1,7 @@
-import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyRequest } from 'fastify';
 
 import { getAuthSession } from '../auth/plugin.js';
+import { forbidden, notFound, validationFailed } from '../http/errors.js';
 
 import type { MembershipRole, OrganizationService } from './port.js';
 
@@ -57,10 +58,7 @@ function offendingKeys(value: unknown): string[] {
  * Run it after the session guard.
  */
 export function createMemberGuard(organizations: OrganizationService) {
-  return async function requireMember(
-    request: FastifyRequest,
-    reply: FastifyReply,
-  ): Promise<void> {
+  return async function requireMember(request: FastifyRequest): Promise<void> {
     const { user } = getAuthSession(request);
     const slug = readSlug(request);
     const organization = slug
@@ -68,11 +66,7 @@ export function createMemberGuard(organizations: OrganizationService) {
       : null;
 
     if (!organization) {
-      await reply.code(404).send({
-        error: { code: 'not_found', message: 'Organization not found.' },
-      });
-
-      return;
+      throw notFound('Organization not found.');
     }
 
     request.tenant = {
@@ -93,7 +87,6 @@ export function createMemberGuard(organizations: OrganizationService) {
  */
 export async function rejectClientOrganizationId(
   request: FastifyRequest,
-  reply: FastifyReply,
 ): Promise<void> {
   const fields = [
     ...new Set([
@@ -103,13 +96,10 @@ export async function rejectClientOrganizationId(
   ];
 
   if (fields.length > 0) {
-    await reply.code(400).send({
-      error: {
-        code: 'validation_failed',
-        message: 'The organization is chosen by the URL, not by a parameter.',
-        fields,
-      },
-    });
+    throw validationFailed(
+      fields.map((path) => ({ path, code: 'not_allowed' })),
+      'The organization is chosen by the URL, not by a parameter.',
+    );
   }
 }
 
@@ -126,15 +116,9 @@ export function getTenant(request: FastifyRequest): TenantContext {
 export function requireRole(...allowed: readonly MembershipRole[]) {
   return async function requireAllowedRole(
     request: FastifyRequest,
-    reply: FastifyReply,
   ): Promise<void> {
     if (!allowed.includes(getTenant(request).member.role)) {
-      await reply.code(403).send({
-        error: {
-          code: 'forbidden',
-          message: 'Your role does not allow this action.',
-        },
-      });
+      throw forbidden();
     }
   };
 }

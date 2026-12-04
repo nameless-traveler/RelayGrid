@@ -3,6 +3,7 @@ import Fastify from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { AuthenticatedSession, AuthPort } from '../auth/port.js';
+import { registerErrorHandling } from '../http/error-handler.js';
 import { createApiServer } from '../server.js';
 
 import {
@@ -96,7 +97,11 @@ describe('organization-scoped routes', () => {
 
       expect(response.statusCode).toBe(404);
       expect(response.json()).toEqual({
-        error: { code: 'not_found', message: 'Organization not found.' },
+        error: {
+          code: 'not_found',
+          message: 'Organization not found.',
+          correlationId: expect.any(String),
+        },
       });
       expect(organizations.findForMember).toHaveBeenCalledWith(
         'user-1',
@@ -132,7 +137,10 @@ describe('organization-scoped routes', () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({
-      error: { code: 'validation_failed', fields: ['organization_id'] },
+      error: {
+        code: 'validation_failed',
+        fields: [{ path: 'organization_id', code: 'not_allowed' }],
+      },
     });
   });
 
@@ -185,6 +193,7 @@ describe('organization-scoped routes', () => {
           error: {
             code: 'forbidden',
             message: 'Your role does not allow this action.',
+            correlationId: expect.any(String),
           },
         });
         expect(organizations.listMembers).not.toHaveBeenCalled();
@@ -195,12 +204,15 @@ describe('organization-scoped routes', () => {
 
 describe('tenant guards on their own', () => {
   function createGuardServer(role: MembershipRole) {
-    const server = Fastify();
+    const server = Fastify({
+      loggerInstance: createLogger({ level: 'silent', service: 'api' }),
+    });
     const tenant: TenantContext = {
       organization: { id: 'org-1', name: 'Acme', slug: 'acme' },
       member: { userId: 'user-1', role },
     };
 
+    registerErrorHandling(server);
     server.decorateRequest('tenant', null);
     server.addHook('onRequest', (request, _reply, done) => {
       request.tenant = tenant;
@@ -244,7 +256,10 @@ describe('tenant guards on their own', () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({
-      error: { code: 'validation_failed', fields: [field] },
+      error: {
+        code: 'validation_failed',
+        fields: [{ path: field, code: 'not_allowed' }],
+      },
     });
     await server.close();
   });

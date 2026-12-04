@@ -9,6 +9,7 @@ import Fastify, { LogController } from 'fastify';
 
 import { registerAuth } from './auth/plugin.js';
 import type { AuthPort } from './auth/port.js';
+import { registerErrorHandling } from './http/error-handler.js';
 import type { OrganizationService } from './organizations/port.js';
 import { registerOrganizationRoutes } from './organizations/routes.js';
 
@@ -43,6 +44,8 @@ export function createApiServer({
     loggerInstance: logger,
     logController: new LogController({ requestIdLogLabel: 'correlationId' }),
   });
+
+  registerErrorHandling(server);
 
   server.get('/health/live', () => ({ service: 'api', status: 'ok' }));
   server.get('/health/ready', async (request, reply) => {

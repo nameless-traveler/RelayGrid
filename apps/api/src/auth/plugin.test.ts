@@ -63,6 +63,7 @@ describe('auth routes', () => {
         error: {
           code: 'unauthenticated',
           message: 'Authentication is required.',
+          correlationId: expect.any(String),
         },
       });
     });

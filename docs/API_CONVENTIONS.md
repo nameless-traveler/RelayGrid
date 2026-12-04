@@ -1,0 +1,38 @@
+# Relaygrid — API Conventions
+
+How to write a route so it behaves like the others. The decisions behind these rules are in [ADR 0005](adr/0005-select-active-organization-from-url-path.md) (tenant), [ADR 0007](adr/0007-standard-api-error-body-and-cursor-pagination.md) (errors and pagination), and [`TENANT_ISOLATION.md`](TENANT_ISOLATION.md).
+
+## Routes and tenants
+
+- Versioned under `/v1`. Anything that belongs to an organization lives under `/v1/orgs/:orgSlug/...`.
+- Register tenant routes inside the scoped plugin in `apps/api/src/organizations/routes.ts`. Its hooks run, in order: the session guard, `requireMember` (membership from the slug), and `rejectClientOrganizationId`. Handlers read `getTenant(request)` and never an organization id from the client.
+- Limit an action to some roles with `requireRole(...)` in the route's `preHandler`.
+- Add the route to `tenantRouteSpecs` in `apps/api/src/organizations/tenant-isolation.integration.test.ts` with the roles that may call it. Without that, the test run fails.
+
+## Errors
+
+- Throw, do not reply. In a route, guard, or use case: `throw notFound(...)`, `forbidden()`, `unauthenticated()`, `conflict('code', 'message')`, `validationFailed(fields)`, or `new ApiError(status, code, message)` from `apps/api/src/http/errors.ts`. One handler turns it into the standard body.
+- Every error body is `{ "error": { "code", "message", "correlationId", "fields"? } }`. The same id is in the `x-request-id` header.
+- Clients branch on `code`. `message` is for people and must not include the rejected value, internals, or another tenant's data.
+- Anything that is not an `ApiError` or a client error from Fastify becomes `500 internal_error`. The details are logged with the correlation id, not sent.
+
+| Status | `code`                      | When                                                              |
+| ------ | --------------------------- | ----------------------------------------------------------------- |
+| 400    | `validation_failed`         | The body or query is well formed but invalid; `fields` lists why  |
+| 400    | `invalid_request`           | The request could not be parsed (for example malformed JSON)      |
+| 401    | `unauthenticated`           | No valid session                                                  |
+| 403    | `forbidden`                 | A member whose role does not allow the action                     |
+| 404    | `not_found`                 | Unknown route, or an organization or record the caller cannot see |
+| 409    | specific, e.g. `slug_taken` | The request clashes with current state                            |
+| 413    | `payload_too_large`         | Body over the 1 MB limit                                          |
+| 415    | `unsupported_media_type`    | A content type the route does not accept                          |
+| 429    | `rate_limited`              | Reserved for rate limiting                                        |
+| 500    | `internal_error`            | Unexpected failure                                                |
+
+Not covered: the health endpoints (`/health/*`) keep their probe bodies, and `/api/auth/*` uses Better Auth's own format.
+
+## Validation
+
+- Define a zod schema next to the route and call `parseRequest(schema, request.body)` (or `request.query`). It returns the typed value or throws `validation_failed` with one `{ path, code }` entry per invalid field.
+- Field codes come from the validation library (`too_small`, `too_big`, `invalid_type`, `invalid_format`), `invalid` for custom refinements, and `not_allowed` for a client-sent organization id. The web app turns codes into visible text.
+- Never read `organization_id` from the client. Tenant-owned writes take the organization from `getTenant(request)`.

@@ -69,3 +69,4 @@ Until individual ADRs supersede them, the architectural direction documented in 
 | [0004](0004-use-postgresql-row-level-security-as-defense-in-depth.md) | Accepted | PostgreSQL row-level security as defense in depth    |
 | [0005](0005-select-active-organization-from-url-path.md)              | Accepted | Select the active organization from the URL path     |
 | [0006](0006-hard-delete-delivery-records.md)                          | Accepted | Hard-delete delivery records; deactivate memberships |
+| [0007](0007-standard-api-error-body-and-cursor-pagination.md)         | Accepted | Standard API error body and cursor pagination        |
