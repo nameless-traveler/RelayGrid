@@ -9,6 +9,8 @@ import Fastify, { LogController } from 'fastify';
 
 import { registerAuth } from './auth/plugin.js';
 import type { AuthPort } from './auth/port.js';
+import type { OrganizationService } from './organizations/port.js';
+import { registerOrganizationRoutes } from './organizations/routes.js';
 
 const safeCorrelationId = /^[a-zA-Z0-9._:-]{1,128}$/;
 
@@ -18,6 +20,8 @@ export interface ApiServerOptions {
   readinessChecks?: readonly ReadinessCheck[];
   /** Enables sign-in and protected routes when provided. */
   auth?: AuthPort;
+  /** Enables the organization routes; needs `auth` for the session guard. */
+  organizations?: OrganizationService;
 }
 
 function getCorrelationId(header: string | string[] | undefined): string {
@@ -31,6 +35,7 @@ function getCorrelationId(header: string | string[] | undefined): string {
 export function createApiServer({
   auth,
   logger,
+  organizations,
   readinessChecks = [],
 }: ApiServerOptions) {
   const server = Fastify({
@@ -51,7 +56,11 @@ export function createApiServer({
   });
 
   if (auth) {
-    registerAuth(server, auth);
+    const requireSession = registerAuth(server, auth);
+
+    if (organizations) {
+      registerOrganizationRoutes(server, { organizations, requireSession });
+    }
   }
 
   return server;

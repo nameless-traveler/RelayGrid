@@ -15,6 +15,20 @@
       "when": 1796281061130,
       "tag": "0001_auth_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796330552534,
+      "tag": "0002_runtime_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796330553280,
+      "tag": "0003_row_level_security",
+      "breakpoints": true
     }
   ]
 }

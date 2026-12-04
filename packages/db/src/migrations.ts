@@ -1,8 +1,12 @@
 import { fileURLToPath } from 'node:url';
 
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import type { Pool } from 'pg';
 
 import type { Database } from './client.js';
+
+/** Created by the `runtime_role` migration; the API and worker connect as it. */
+export const runtimeRoleName = 'relaygrid_app';
 
 /** Folder of generated SQL migrations, next to `src` and `dist`. */
 export const migrationsFolder = fileURLToPath(
@@ -16,4 +20,21 @@ export const migrationsFolder = fileURLToPath(
  */
 export async function runMigrations(db: Database): Promise<void> {
   await migrate(db, { migrationsFolder });
+}
+
+/**
+ * Sets the runtime role's login password. The password is not part of any
+ * migration, so it never lands in version control. The statement is built with
+ * `format('%I', ...)` and `format('%L', ...)` so neither value can inject SQL.
+ */
+export async function setRuntimeRolePassword(
+  pool: Pick<Pool, 'query'>,
+  password: string,
+): Promise<void> {
+  const { rows } = await pool.query<{ statement: string }>(
+    "select format('alter role %I password %L', $1::text, $2::text) as statement",
+    [runtimeRoleName, password],
+  );
+
+  await pool.query(rows[0]!.statement);
 }

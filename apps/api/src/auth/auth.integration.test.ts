@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto';
 import {
   createDatabase,
   runMigrations,
+  runtimeRoleName,
+  setRuntimeRolePassword,
   type DatabaseConnection,
 } from '@relaygrid/db';
 import { createLogger } from '@relaygrid/observability';
@@ -17,6 +19,10 @@ const baseUrl =
   process.env['DATABASE_URL'] ??
   'postgresql://relaygrid:relaygrid@localhost:5432/relaygrid';
 const testDatabaseName = `relaygrid_auth_it_${randomBytes(6).toString('hex')}`;
+// The runtime role is cluster-wide, so tests must set the password the stack
+// is configured with. Any other value locks out an API started afterwards.
+const runtimeRolePassword =
+  process.env['RUNTIME_ROLE_PASSWORD'] ?? 'relaygrid_app';
 const apiUrl = 'http://localhost:4000';
 const webUrl = 'http://localhost:3000';
 const uuidPattern =
@@ -47,13 +53,21 @@ function hasSessionCookie(setCookie: string | string[] | undefined): boolean {
 describe('magic-link sign-in', () => {
   const admin = createDatabase(baseUrl);
   const sent: MagicLinkMessage[] = [];
+  let owner: DatabaseConnection;
   let connection: DatabaseConnection;
   let server: ReturnType<typeof createApiServer>;
 
   beforeAll(async () => {
     await admin.pool.query(`create database ${testDatabaseName}`);
-    connection = createDatabase(urlForDatabase(testDatabaseName));
-    await runMigrations(connection.db);
+    owner = createDatabase(urlForDatabase(testDatabaseName));
+    await runMigrations(owner.db);
+    await setRuntimeRolePassword(owner.pool, runtimeRolePassword);
+
+    // The API runs as the restricted runtime role, so the tests do too.
+    const runtimeUrl = new URL(urlForDatabase(testDatabaseName));
+    runtimeUrl.username = runtimeRoleName;
+    runtimeUrl.password = runtimeRolePassword;
+    connection = createDatabase(runtimeUrl.toString());
 
     server = createApiServer({
       logger: createLogger({ level: 'silent', service: 'api' }),
@@ -75,6 +89,7 @@ describe('magic-link sign-in', () => {
   afterAll(async () => {
     await server?.close();
     await connection?.close();
+    await owner?.close();
     await admin.pool.query(
       `drop database if exists ${testDatabaseName} with (force)`,
     );

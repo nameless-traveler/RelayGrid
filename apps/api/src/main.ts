@@ -1,4 +1,8 @@
-import { checkDatabase, createDatabase } from '@relaygrid/db';
+import {
+  checkDatabase,
+  createDatabase,
+  createOrganizationRepository,
+} from '@relaygrid/db';
 import { createLogger } from '@relaygrid/observability';
 
 import {
@@ -34,6 +38,7 @@ async function main(): Promise<void> {
   const server = createApiServer({
     auth,
     logger,
+    organizations: createOrganizationRepository(database.db),
     readinessChecks: [
       { name: 'postgres', check: () => checkDatabase(database) },
     ],

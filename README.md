@@ -18,6 +18,8 @@ Milestone 0 (developer foundation) is complete and green in CI. No product workf
 - API and worker health endpoints with structured logs and correlation IDs; `/health/ready` checks PostgreSQL and answers `503` while it is unreachable
 - Drizzle schema and migrations for users, organizations, and memberships, with `pnpm db:migrate` and database integration tests
 - Magic-link sign-in on the API (Better Auth): five-minute single-use links emailed through Mailpit locally, sessions, and a session guard on `GET /v1/me` (no web sign-in page yet)
+- Organizations on the API: `GET`/`POST /v1/orgs` to list and create (the creator becomes the owner), and `/v1/orgs/:orgSlug` routes that resolve the caller's membership from the slug (`404` for anyone who is not a member), with owner, operator, contributor, and viewer role checks
+- Tenant isolation in the database: the API and worker connect as a restricted runtime role, and row-level security on `organizations` and `memberships` fails closed when no context is set
 - CI: format, lint, type check, unit tests, coverage thresholds, build, Compose startup, migrations, integration tests, and process-health smoke checks
 
 ## Planned features
@@ -104,7 +106,7 @@ With the services running, apply the migrations to the local database:
 pnpm db:migrate
 ```
 
-The command builds `@relaygrid/db` and runs the generated SQL in `packages/db/drizzle` as the owner role, using `DATABASE_URL` from the environment or from an optional `packages/db/.env` (copy `packages/db/.env.example`). It is safe to repeat. After changing `packages/db/src/schema.ts`, run `pnpm db:generate` and commit the new migration files. Run the database integration tests with `pnpm test:integration`; they create and drop a throwaway database on the same server.
+The command builds `@relaygrid/db` and runs the generated SQL in `packages/db/drizzle` as the owner role, using `DATABASE_URL` from the environment or from an optional `packages/db/.env` (copy `packages/db/.env.example`). It is safe to repeat. The migrations create a restricted `relaygrid_app` role, which the API and worker connect as (their `DATABASE_URL`), so row-level security applies to them; `RUNTIME_ROLE_PASSWORD` in `packages/db/.env` sets that role's password and must match the one in `apps/*/.env`. If you created `apps/api/.env` or `apps/worker/.env` earlier, change their `DATABASE_URL` to the `relaygrid_app` value in the matching `.env.example` and re-run `pnpm db:migrate`. After changing `packages/db/src/schema.ts`, run `pnpm db:generate` and commit the new migration files. Run the database integration tests with `pnpm test:integration`; they create and drop a throwaway database on the same server.
 
 ### Signing in locally
 

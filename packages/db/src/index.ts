@@ -7,6 +7,24 @@ export {
   type Database,
   type DatabaseConnection,
 } from './client.js';
-export { migrationsFolder, runMigrations } from './migrations.js';
+export {
+  migrationsFolder,
+  runMigrations,
+  runtimeRoleName,
+  setRuntimeRolePassword,
+} from './migrations.js';
+export {
+  withContext,
+  type DatabaseContext,
+  type Transaction,
+} from './context.js';
+export {
+  createOrganizationRepository,
+  type CreateOrganizationInput,
+  type CreateOrganizationResult,
+  type OrganizationMember,
+  type OrganizationRepository,
+  type OrganizationSummary,
+} from './repositories/organizations.js';
 export * from './schema.js';
 export * as schema from './schema.js';
