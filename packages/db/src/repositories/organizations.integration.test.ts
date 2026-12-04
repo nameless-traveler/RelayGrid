@@ -11,7 +11,7 @@ import {
   runtimeRoleName,
   setRuntimeRolePassword,
 } from '../migrations.js';
-import { memberships, users } from '../schema.js';
+import { memberships, users, type MembershipRole } from '../schema.js';
 
 import {
   createOrganizationRepository,
@@ -158,5 +158,105 @@ describe('organization repository (as the runtime role)', () => {
     );
 
     expect(stillThere.rows[0].count).toBe(1);
+  });
+
+  async function addMember(
+    organizationId: string,
+    userId: string,
+    role: MembershipRole,
+  ): Promise<void> {
+    await withContext(runtime.db, { organizationId }, (tx) =>
+      tx.insert(memberships).values({ organizationId, userId, role }),
+    );
+  }
+
+  async function removeMember(
+    organizationId: string,
+    userId: string,
+  ): Promise<void> {
+    await withContext(runtime.db, { organizationId }, (tx) =>
+      tx
+        .update(memberships)
+        .set({ removedAt: new Date() })
+        .where(eq(memberships.userId, userId)),
+    );
+  }
+
+  describe('findForMember', () => {
+    it('resolves a slug to the organization and my role', async () => {
+      const owner = await createUser('find-owner@example.com');
+      const viewer = await createUser('find-viewer@example.com');
+      const created = await repository.create(owner, {
+        name: 'Findable',
+        slug: 'findable',
+      });
+      const organizationId = created.ok ? created.organization.id : '';
+      await addMember(organizationId, viewer, 'viewer');
+
+      expect(await repository.findForMember(owner, 'findable')).toEqual({
+        id: organizationId,
+        name: 'Findable',
+        slug: 'findable',
+        role: 'owner',
+      });
+      expect(await repository.findForMember(viewer, 'findable')).toMatchObject({
+        role: 'viewer',
+      });
+    });
+
+    it('gives null for a slug that exists but is not mine, or does not exist', async () => {
+      const mine = await createUser('find-mine@example.com');
+      const theirs = await createUser('find-theirs@example.com');
+      await repository.create(theirs, { name: 'Theirs', slug: 'find-theirs' });
+
+      expect(await repository.findForMember(mine, 'find-theirs')).toBeNull();
+      expect(await repository.findForMember(mine, 'no-such-slug')).toBeNull();
+    });
+
+    it('gives null once I was removed', async () => {
+      const ownerId = await createUser('find-removed-owner@example.com');
+      const leaver = await createUser('find-leaver@example.com');
+      const created = await repository.create(ownerId, {
+        name: 'Leaving',
+        slug: 'find-leaving',
+      });
+      const organizationId = created.ok ? created.organization.id : '';
+      await addMember(organizationId, leaver, 'operator');
+      await removeMember(organizationId, leaver);
+
+      expect(await repository.findForMember(leaver, 'find-leaving')).toBeNull();
+      expect(await repository.findForMember(ownerId, 'find-leaving')).not.toBe(
+        null,
+      );
+    });
+  });
+
+  describe('listMembers', () => {
+    it('lists the active members of one organization by name', async () => {
+      const ada = await createUser('members-ada@example.com');
+      const bea = await createUser('members-bea@example.com');
+      const gone = await createUser('members-gone@example.com');
+      const stranger = await createUser('members-stranger@example.com');
+      const first = await repository.create(ada, {
+        name: 'Members One',
+        slug: 'members-one',
+      });
+      const second = await repository.create(stranger, {
+        name: 'Members Two',
+        slug: 'members-two',
+      });
+      const organizationId = first.ok ? first.organization.id : '';
+      void second;
+      await addMember(organizationId, bea, 'contributor');
+      await addMember(organizationId, gone, 'viewer');
+      await removeMember(organizationId, gone);
+
+      const listed = await repository.listMembers(ada, organizationId);
+
+      expect(listed.map((member) => [member.email, member.role])).toEqual([
+        ['members-ada@example.com', 'owner'],
+        ['members-bea@example.com', 'contributor'],
+      ]);
+    });
   });
 });

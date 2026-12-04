@@ -26,6 +26,12 @@ function createFakeOrganizations(overrides: Partial<OrganizationService> = {}) {
     listForUser: vi.fn<OrganizationService['listForUser']>(() =>
       Promise.resolve([acme]),
     ),
+    findForMember: vi.fn<OrganizationService['findForMember']>(() =>
+      Promise.resolve(acme),
+    ),
+    listMembers: vi.fn<OrganizationService['listMembers']>(() =>
+      Promise.resolve([]),
+    ),
     ...overrides,
   } satisfies OrganizationService;
 }

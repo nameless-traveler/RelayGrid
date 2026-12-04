@@ -18,6 +18,8 @@ Milestone 0 (developer foundation) is complete and green in CI. No product workf
 - API and worker health endpoints with structured logs and correlation IDs; `/health/ready` checks PostgreSQL and answers `503` while it is unreachable
 - Drizzle schema and migrations for users, organizations, and memberships, with `pnpm db:migrate` and database integration tests
 - Magic-link sign-in on the API (Better Auth): five-minute single-use links emailed through Mailpit locally, sessions, and a session guard on `GET /v1/me` (no web sign-in page yet)
+- Organizations on the API: `GET`/`POST /v1/orgs` to list and create (the creator becomes the owner), and `/v1/orgs/:orgSlug` routes that resolve the caller's membership from the slug (`404` for anyone who is not a member), with owner, operator, contributor, and viewer role checks
+- Tenant isolation in the database: the API and worker connect as a restricted runtime role, and row-level security on `organizations` and `memberships` fails closed when no context is set
 - CI: format, lint, type check, unit tests, coverage thresholds, build, Compose startup, migrations, integration tests, and process-health smoke checks
 
 ## Planned features

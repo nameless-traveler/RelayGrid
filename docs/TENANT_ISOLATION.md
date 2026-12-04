@@ -16,8 +16,8 @@
 
 | Layer      | Check                                                                                                                                                                            |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Route      | Auth hook resolves the member and organization; unauthenticated requests are rejected.                                                                                           |
-| Use case   | Role check for the action (for example, only operators may complete a checkpoint).                                                                                               |
+| Route      | Session guard, then membership from the slug (`requireMember`), then rejection of a client-sent `organization_id`; unauthenticated requests are rejected.                        |
+| Use case   | Role check for the action with `requireRole` (for example, only operators may complete a checkpoint).                                                                            |
 | Repository | Every query filters on `organization_id`; inserts set it from context.                                                                                                           |
 | Database   | Non-null foreign keys, `(organization_id, ...)` indexes, and row-level security as a safety net ([ADR 0004](adr/0004-use-postgresql-row-level-security-as-defense-in-depth.md)). |
 

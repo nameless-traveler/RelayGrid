@@ -4,7 +4,12 @@ import { and, asc, eq, isNull } from 'drizzle-orm';
 
 import type { Database } from '../client.js';
 import { withContext } from '../context.js';
-import { memberships, organizations, type MembershipRole } from '../schema.js';
+import {
+  memberships,
+  organizations,
+  users,
+  type MembershipRole,
+} from '../schema.js';
 
 /** An organization as seen by one of its members. */
 export interface OrganizationSummary {
@@ -12,6 +17,14 @@ export interface OrganizationSummary {
   readonly name: string;
   readonly slug: string;
   /** The caller's own role in the organization. */
+  readonly role: MembershipRole;
+}
+
+/** An active member of an organization, as shown to its other members. */
+export interface OrganizationMember {
+  readonly userId: string;
+  readonly name: string;
+  readonly email: string;
   readonly role: MembershipRole;
 }
 
@@ -32,9 +45,33 @@ export interface OrganizationRepository {
   ): Promise<CreateOrganizationResult>;
   /** Lists the organizations the caller actively belongs to, by name. */
   listForUser(userId: string): Promise<readonly OrganizationSummary[]>;
+  /**
+   * Resolves a slug to the organization, but only if the user is an active
+   * member. A slug that does not exist and one the user does not belong to
+   * both give null, so the two cannot be told apart.
+   */
+  findForMember(
+    userId: string,
+    slug: string,
+  ): Promise<OrganizationSummary | null>;
+  /**
+   * Lists the active members of an organization, by name. The caller must
+   * already have verified that `userId` is a member (see `findForMember`).
+   */
+  listMembers(
+    userId: string,
+    organizationId: string,
+  ): Promise<readonly OrganizationMember[]>;
 }
 
 const UNIQUE_VIOLATION = '23505';
+
+const summaryColumns = {
+  id: organizations.id,
+  name: organizations.name,
+  slug: organizations.slug,
+  role: memberships.role,
+};
 
 /** Drizzle wraps driver errors, so look through `cause` for the SQLSTATE. */
 function isUniqueViolation(error: unknown): boolean {
@@ -87,12 +124,7 @@ export function createOrganizationRepository(
     listForUser(userId) {
       return withContext(db, { userId }, (tx) =>
         tx
-          .select({
-            id: organizations.id,
-            name: organizations.name,
-            slug: organizations.slug,
-            role: memberships.role,
-          })
+          .select(summaryColumns)
           .from(memberships)
           .innerJoin(
             organizations,
@@ -102,6 +134,49 @@ export function createOrganizationRepository(
             and(eq(memberships.userId, userId), isNull(memberships.removedAt)),
           )
           .orderBy(asc(organizations.name)),
+      );
+    },
+
+    async findForMember(userId, slug) {
+      const [found] = await withContext(db, { userId }, (tx) =>
+        tx
+          .select(summaryColumns)
+          .from(memberships)
+          .innerJoin(
+            organizations,
+            eq(organizations.id, memberships.organizationId),
+          )
+          .where(
+            and(
+              eq(memberships.userId, userId),
+              isNull(memberships.removedAt),
+              eq(organizations.slug, slug),
+            ),
+          )
+          .limit(1),
+      );
+
+      return found ?? null;
+    },
+
+    listMembers(userId, organizationId) {
+      return withContext(db, { userId, organizationId }, (tx) =>
+        tx
+          .select({
+            userId: users.id,
+            name: users.name,
+            email: users.email,
+            role: memberships.role,
+          })
+          .from(memberships)
+          .innerJoin(users, eq(users.id, memberships.userId))
+          .where(
+            and(
+              eq(memberships.organizationId, organizationId),
+              isNull(memberships.removedAt),
+            ),
+          )
+          .orderBy(asc(users.name), asc(users.email)),
       );
     },
   };
