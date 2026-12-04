@@ -48,3 +48,20 @@ Lists use keyset (cursor) pagination: `?limit=` (default 25, maximum 100) and `?
 A cursor only says where to resume. It is not signed and never carries an organization id; the organization still comes from the URL and the membership check. There is no total count by default.
 
 Test a new list with a tie in the sort column that straddles a page boundary, and with an email or id order that contradicts the name order, as `organizations.integration.test.ts` does.
+
+## Changing data and emitting events
+
+Every business mutation records a domain event in the same transaction as the change ([ADR 0001](adr/0001-use-transactional-outbox.md), [ADR 0008](adr/0008-outbox-table-relay-access-and-retention.md)). Use `withOutbox` from `@relaygrid/db` in the repository or use case:
+
+```ts
+await withOutbox(db, { userId, organizationId }, async (tx, events) => {
+  await tx.insert(initiatives).values(...);
+  events.record({ type: 'initiative.created', payload: { id } });
+});
+```
+
+- The change and its events commit together or not at all. If the callback throws or an event cannot be stored, everything is rolled back.
+- Name an event `<noun>.<past-tense verb>`: lowercase words joined by dots, at least two. The database enforces the format.
+- The organization and actor come from the context, never from the payload. Keep the payload small: ids and the facts a consumer needs, no secrets. Add fields to a payload freely, but never rename or remove one; a breaking change gets a new type.
+- Never publish to Redis or anywhere else from inside a use case. A relay (not built yet) delivers events later, at least once, so consumers must be idempotent and must not assume ordering.
+- Test the rollback in both directions, as `packages/db/src/outbox.integration.test.ts` does: a failing callback leaves no event, and a failing event leaves no change.

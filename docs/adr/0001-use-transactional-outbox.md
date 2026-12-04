@@ -29,4 +29,4 @@ The request flow is: `route → schema/auth → use case → repository/transact
 
 ## Implementation notes
 
-First implemented in RG-004 (transaction helper and outbox persistence pattern). Update this ADR if the delivery mechanism changes.
+First implemented in RG-004 (transaction helper and outbox persistence pattern). The table shape, how the relay reads across tenants, and retention are settled in [ADR 0008](0008-outbox-table-relay-access-and-retention.md). Update this ADR if the delivery mechanism changes.

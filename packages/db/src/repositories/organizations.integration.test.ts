@@ -3,7 +3,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { DatabaseConnection } from '../client.js';
 import { withContext } from '../context.js';
-import { memberships, users, type MembershipRole } from '../schema.js';
+import {
+  memberships,
+  outboxEvents,
+  users,
+  type MembershipRole,
+} from '../schema.js';
 import { createTestDatabase, type TestDatabase } from '../testing.js';
 
 import {
@@ -59,6 +64,21 @@ describe('organization repository (as the runtime role)', () => {
 
     expect(stored).toHaveLength(1);
     expect(stored[0]).toMatchObject({ role: 'owner', removedAt: null });
+
+    // The event was written in the same transaction as the organization.
+    const organizationId = result.ok ? result.organization.id : '';
+    const events = await withContext(runtime.db, { organizationId }, (tx) =>
+      tx.select().from(outboxEvents),
+    );
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      organizationId,
+      actorUserId: userId,
+      type: 'organization.created',
+      payload: { name: 'Acme Logistics', slug: 'acme-logistics' },
+      deliveredAt: null,
+    });
   });
 
   it('reports a taken slug and leaves nothing behind', async () => {
@@ -81,6 +101,14 @@ describe('organization repository (as the runtime role)', () => {
     );
 
     expect(leftovers.rows[0].count).toBe(0);
+
+    // Nor does the event of a failed creation.
+    const events = await owner.pool.query(
+      'select count(*)::int as count from outbox_events where actor_user_id = $1',
+      [second],
+    );
+
+    expect(events.rows[0].count).toBe(0);
   });
 
   it('lists only my active organizations, by name', async () => {

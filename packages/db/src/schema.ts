@@ -1,8 +1,10 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
   index,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -150,4 +152,55 @@ export const verifications = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [index('verifications_identifier_idx').on(table.identifier)],
+);
+
+/**
+ * Names an outbox event: lowercase words joined by dots, at least two
+ * (`initiative.created`). The database enforces the same pattern.
+ */
+export const outboxEventTypePattern = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
+
+/**
+ * Domain events, written in the same transaction as the change that caused
+ * them and delivered later by a relay (ADR 0001, ADR 0008). Tenant-owned.
+ * The API role can only append: it cannot update or delete events.
+ */
+export const outboxEvents = pgTable(
+  'outbox_events',
+  {
+    /** Orders events within one transaction; not a global commit order. */
+    id: bigint('id', { mode: 'number' })
+      .primaryKey()
+      .generatedAlwaysAsIdentity(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'restrict' }),
+    /** Who caused the event; null when the system did. */
+    actorUserId: uuid('actor_user_id').references(() => users.id, {
+      onDelete: 'restrict',
+    }),
+    type: text('type').notNull(),
+    payload: jsonb('payload')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+    /** Set by the relay once the event has been delivered. */
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+  },
+  (table) => [
+    // The relay's work queue: events not yet delivered, oldest first.
+    index('outbox_events_pending_idx')
+      .on(table.id)
+      .where(sql`${table.deliveredAt} is null`),
+    index('outbox_events_organization_idx').on(table.organizationId, table.id),
+    check(
+      'outbox_events_type_format',
+      sql`${table.type} ~ ${sql.raw(`'${outboxEventTypePattern.source}'`)}`,
+    ),
+    check(
+      'outbox_events_payload_is_object',
+      sql`jsonb_typeof(${table.payload}) = 'object'`,
+    ),
+  ],
 );
