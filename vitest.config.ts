@@ -17,6 +17,9 @@ export default defineConfig({
     coverage: {
       exclude: [
         '**/*.test.ts',
+        // Test support (the multi-tenant world); it is exercised by the
+        // integration tests, not by unit tests.
+        '**/testing/**',
         '**/index.ts',
         '**/main.ts',
         // Thin wiring of Better Auth onto the database; it has no logic that

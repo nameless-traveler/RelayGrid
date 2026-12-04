@@ -57,7 +57,7 @@
 
 ### RG-003: Implement authentication and organization membership
 
-**Status:** In progress. Steps 1 (`rg-003/db-foundation`), 2 (`rg-003/auth-magic-link`), and 3 (`rg-003/orgs-and-roles`) are done; step 4 is not started.
+**Status:** In progress. All four steps (`rg-003/db-foundation`, `rg-003/auth-magic-link`, `rg-003/orgs-and-roles`, `rg-003/tenant-isolation-tests`) are done and cover the API, database, and tests. The last acceptance criterion, keyboard-accessible sign-in and onboarding pages, needs the web app and is not built yet.
 
 **Outcome:** Users can authenticate and belong to an organization with an explicit role.
 

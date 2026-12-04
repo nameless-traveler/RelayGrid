@@ -98,7 +98,10 @@ describe('organization routes', () => {
   });
 
   describe('POST /v1/orgs', () => {
-    function post(server: ReturnType<typeof createServer>, payload: unknown) {
+    function post(
+      server: ReturnType<typeof createServer>,
+      payload: Record<string, unknown>,
+    ) {
       return server.inject({ method: 'POST', url: '/v1/orgs', payload });
     }
 
