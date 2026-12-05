@@ -47,6 +47,9 @@ importers:
       '@relaygrid/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@relaygrid/contracts':
+        specifier: workspace:^
+        version: link:../../packages/contracts
       '@relaygrid/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -102,7 +105,11 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
-  packages/contracts: {}
+  packages/contracts:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/db:
     dependencies:

@@ -105,9 +105,12 @@ export function registerAuth(
     done();
   });
 
-  server.get('/v1/me', { preHandler: requireSession }, (request) => ({
-    user: getAuthSession(request).user,
-  }));
+  server.get('/v1/me', { preHandler: requireSession }, (request) => {
+    const { id, email, name } = getAuthSession(request).user;
+
+    // Only what the contract promises, whatever else the session holds.
+    return { user: { id, email, name } };
+  });
 
   return requireSession;
 }

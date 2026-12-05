@@ -1,0 +1,80 @@
+import { z } from 'zod';
+
+import { pageSchema } from './pagination.js';
+
+/** Highest to lowest. The database check on `memberships.role` lists the same values. */
+export const membershipRoles = [
+  'owner',
+  'operator',
+  'contributor',
+  'viewer',
+] as const;
+
+export const membershipRoleSchema = z
+  .enum(membershipRoles)
+  .meta({ id: 'MembershipRole' });
+
+/** Path segments the web app uses under `/orgs/`, so they cannot be slugs. */
+export const reservedSlugs = ['admin', 'api', 'new', 'settings'] as const;
+
+// Same shape as the database check on organizations.slug.
+export const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export const organizationNameSchema = z.string().trim().min(1).max(100);
+
+export const organizationSlugSchema = z
+  .string()
+  .max(63)
+  .regex(slugPattern)
+  .refine((slug) => !(reservedSlugs as readonly string[]).includes(slug), {
+    message: 'This slug is reserved.',
+  });
+
+/** `POST /v1/orgs`. The creator becomes the owner. */
+export const createOrganizationBodySchema = z.object({
+  name: organizationNameSchema.describe('Shown to members.'),
+  slug: organizationSlugSchema.describe(
+    'Lowercase letters, digits, and single hyphens. Used in `/v1/orgs/{orgSlug}`.',
+  ),
+});
+
+/** An organization as seen by one of its members. */
+export const organizationSummarySchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    slug: z.string(),
+    role: membershipRoleSchema.describe("The caller's own role."),
+  })
+  .meta({ id: 'Organization' });
+
+/** `POST /v1/orgs` and `GET /v1/orgs/{orgSlug}`. */
+export const organizationResponseSchema = z.object({
+  organization: organizationSummarySchema,
+});
+
+/** `GET /v1/orgs`. */
+export const organizationListResponseSchema = z.object({
+  organizations: z.array(organizationSummarySchema),
+});
+
+/** An active member of an organization, as shown to its other members. */
+export const organizationMemberSchema = z
+  .object({
+    userId: z.uuid(),
+    name: z.string(),
+    email: z.email(),
+    role: membershipRoleSchema,
+  })
+  .meta({ id: 'OrganizationMember' });
+
+/** `GET /v1/orgs/{orgSlug}/members`: ordered by name, then email. */
+export const organizationMemberPageSchema = pageSchema(
+  organizationMemberSchema,
+).meta({ id: 'OrganizationMemberPage' });
+
+export type CreateOrganizationBody = z.infer<
+  typeof createOrganizationBodySchema
+>;
+export type OrganizationSummary = z.infer<typeof organizationSummarySchema>;
+export type OrganizationMember = z.infer<typeof organizationMemberSchema>;

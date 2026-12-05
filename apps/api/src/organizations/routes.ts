@@ -1,3 +1,5 @@
+import { createOrganizationBodySchema } from '@relaygrid/contracts';
+
 import { getAuthSession, type createSessionGuard } from '../auth/plugin.js';
 import { conflict } from '../http/errors.js';
 import { buildPage, parsePage } from '../http/pagination.js';
@@ -11,7 +13,6 @@ import {
   requireRole,
 } from './context.js';
 import type { OrganizationService } from './port.js';
-import { createOrganizationBody } from './schema.js';
 
 type SessionGuard = ReturnType<typeof createSessionGuard>;
 
@@ -42,7 +43,7 @@ export function registerOrganizationRoutes(
     '/v1/orgs',
     { preHandler: requireSession },
     async (request, reply) => {
-      const body = parseRequest(createOrganizationBody, request.body);
+      const body = parseRequest(createOrganizationBodySchema, request.body);
       const result = await organizations.create(
         getAuthSession(request).user.id,
         body,

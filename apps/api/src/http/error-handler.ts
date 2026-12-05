@@ -8,7 +8,7 @@ function body(
   request: FastifyRequest,
   code: string,
   message: string,
-  fields?: readonly FieldIssue[],
+  fields?: FieldIssue[],
 ): ErrorBody {
   return {
     error: {

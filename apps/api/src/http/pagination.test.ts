@@ -1,12 +1,11 @@
+import { defaultPageSize, maxPageSize } from '@relaygrid/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { ApiError } from './errors.js';
 import {
   buildPage,
   decodeCursor,
-  defaultPageSize,
   encodeCursor,
-  maxPageSize,
   parsePage,
 } from './pagination.js';
 
