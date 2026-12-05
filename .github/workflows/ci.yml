@@ -76,6 +76,7 @@ jobs:
         run: pnpm test:integration
         env:
           DATABASE_URL: postgresql://relaygrid:relaygrid@127.0.0.1:5432/relaygrid
+          REDIS_URL: redis://127.0.0.1:6379
 
       - name: Start API and worker
         run: |

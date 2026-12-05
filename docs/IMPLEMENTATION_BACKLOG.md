@@ -86,7 +86,7 @@ The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-u
 
 ### RG-004: Establish database and API conventions
 
-**Status:** In progress. Step 1 (`rg-004/error-envelope`: standard error body, request validation, cursor pagination, [ADR 0007](adr/0007-standard-api-error-body-and-cursor-pagination.md)) is done; step 2 (`rg-004/outbox`) has the outbox table, its row-level security and privileges, and the `withOutbox` helper ([ADR 0008](adr/0008-outbox-table-relay-access-and-retention.md)) done, with the Redis client, readiness check, and Redis integration test still to do; OpenAPI generation (step 3) is not started.
+**Status:** In progress. Step 1 (`rg-004/error-envelope`: standard error body, request validation, cursor pagination, [ADR 0007](adr/0007-standard-api-error-body-and-cursor-pagination.md)) is done; step 2 is done: the outbox table, its row-level security and privileges, and the `withOutbox` helper ([ADR 0008](adr/0008-outbox-table-relay-access-and-retention.md)), plus the worker's Redis connection, its readiness check, and integration tests against real Redis; shared schemas and OpenAPI generation (step 3) are not started.
 
 **Outcome:** New features follow one secure, testable pattern.
 
