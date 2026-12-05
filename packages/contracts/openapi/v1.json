@@ -1,0 +1,719 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Relaygrid API",
+    "version": "0.1.0",
+    "description": "Delivery-operations platform for teams that depend on each other.\n\n**Tenancy.** Everything inside an organization lives under `/v1/orgs/{orgSlug}`. A caller who is not a member of that organization gets `404`, the same as for one that does not exist.\n\n**Errors.** Every error body is `{ \"error\": { \"code\", \"message\", \"correlationId\", \"fields\"? } }`. Branch on `code`, never on `message`. The same correlation id is in the `x-request-id` response header; send your own `x-request-id` to choose it.\n\n**Lists.** List endpoints take `limit` and `cursor` and answer `{ \"items\", \"nextCursor\" }`. Pass `nextCursor` back as `cursor` until it is `null`, and treat cursors as opaque.\n\nSign-in, sign-out, and session endpoints live under `/api/auth` and are described by Better Auth, not by this document."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:4000",
+      "description": "Local development"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Account",
+      "description": "The signed-in user."
+    },
+    {
+      "name": "Organizations",
+      "description": "Organizations and their members."
+    }
+  ],
+  "security": [
+    {
+      "sessionCookie": []
+    }
+  ],
+  "paths": {
+    "/v1/me": {
+      "get": {
+        "operationId": "getMe",
+        "summary": "Get the signed-in user",
+        "tags": [
+          "Account"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The user the session belongs to.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs": {
+      "get": {
+        "operationId": "listOrganizations",
+        "summary": "List the caller's organizations",
+        "description": "Every organization the caller is an active member of, with their role in each.",
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's organizations.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createOrganization",
+        "summary": "Create an organization",
+        "description": "The caller becomes its owner.",
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrganizationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new organization.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "409": {
+            "$ref": "#/components/responses/SlugTaken"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgSlug}": {
+      "get": {
+        "operationId": "getOrganization",
+        "summary": "Get an organization",
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The organization, with the caller's role in it.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgSlug}/members": {
+      "get": {
+        "operationId": "listOrganizationMembers",
+        "summary": "List the members of an organization",
+        "description": "Active members ordered by name, then email. Owners and operators only.",
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many items to return, at most 100.",
+            "schema": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The `nextCursor` of the previous page. Treat it as opaque.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of members.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationMemberPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CreateOrganizationRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Shown to members."
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 63,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "Lowercase letters, digits, and single hyphens. Used in `/v1/orgs/{orgSlug}`."
+          }
+        },
+        "required": [
+          "name",
+          "slug"
+        ]
+      },
+      "ErrorBody": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable and machine-readable; clients branch on this, never on `message`."
+              },
+              "message": {
+                "type": "string",
+                "description": "For people. Safe to show; never contains another tenant's data."
+              },
+              "correlationId": {
+                "type": "string",
+                "description": "The request's correlation id, also sent as `x-request-id`."
+              },
+              "fields": {
+                "description": "Present for `validation_failed`: which fields are invalid and why.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FieldIssue"
+                }
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "correlationId"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "FieldIssue": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Dotted path into the request body or query, or `$` for the whole value."
+          },
+          "code": {
+            "type": "string",
+            "description": "A stable, machine-readable reason such as `too_small` or `invalid_format`."
+          }
+        },
+        "required": [
+          "path",
+          "code"
+        ]
+      },
+      "MembershipRole": {
+        "type": "string",
+        "enum": [
+          "owner",
+          "operator",
+          "contributor",
+          "viewer"
+        ]
+      },
+      "MeResponse": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        },
+        "required": [
+          "user"
+        ]
+      },
+      "Organization": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "role": {
+            "description": "The caller's own role.",
+            "$ref": "#/components/schemas/MembershipRole"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "role"
+        ]
+      },
+      "OrganizationListResponse": {
+        "type": "object",
+        "properties": {
+          "organizations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Organization"
+            }
+          }
+        },
+        "required": [
+          "organizations"
+        ]
+      },
+      "OrganizationMember": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/MembershipRole"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "email",
+          "role"
+        ]
+      },
+      "OrganizationMemberPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationMember"
+            }
+          },
+          "nextCursor": {
+            "description": "Pass it back as `cursor` for the next page; null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "OrganizationResponse": {
+        "type": "object",
+        "properties": {
+          "organization": {
+            "$ref": "#/components/schemas/Organization"
+          }
+        },
+        "required": [
+          "organization"
+        ]
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name"
+        ]
+      }
+    },
+    "parameters": {
+      "RequestId": {
+        "name": "x-request-id",
+        "in": "header",
+        "required": false,
+        "description": "Your own correlation id. It is echoed in the response and in every log line for the request. Generated when absent.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "OrgSlug": {
+        "name": "orgSlug",
+        "in": "path",
+        "required": true,
+        "description": "The organization's slug. The caller must be a member, or the answer is `404`.",
+        "schema": {
+          "type": "string",
+          "maxLength": 63,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        }
+      }
+    },
+    "headers": {
+      "RequestId": {
+        "description": "The correlation id of the request.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "ValidationFailed": {
+        "description": "The request is not valid. `fields` says which fields and why.",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            },
+            "example": {
+              "error": {
+                "code": "validation_failed",
+                "message": "The request is not valid.",
+                "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+                "fields": [
+                  {
+                    "path": "slug",
+                    "code": "invalid_format"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "Unauthenticated": {
+        "description": "There is no valid session. Sign in and try again.",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            },
+            "example": {
+              "error": {
+                "code": "unauthenticated",
+                "message": "Authentication is required.",
+                "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+              }
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The caller is a member of the organization, but their role does not allow this action. Roles are listed from highest to lowest in `MembershipRole`.",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            },
+            "example": {
+              "error": {
+                "code": "forbidden",
+                "message": "Your role does not allow this action.",
+                "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+              }
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Nothing is there. Also the answer for an organization the caller is not a member of, so that whether it exists is not revealed.",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            },
+            "example": {
+              "error": {
+                "code": "not_found",
+                "message": "Organization not found.",
+                "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+              }
+            }
+          }
+        }
+      },
+      "SlugTaken": {
+        "description": "Another organization already uses that slug (`slug_taken`).",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            },
+            "example": {
+              "error": {
+                "code": "slug_taken",
+                "message": "That slug is already in use.",
+                "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+              }
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "The request body is larger than the server accepts.",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            },
+            "example": {
+              "error": {
+                "code": "payload_too_large",
+                "message": "The request body is too large.",
+                "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+              }
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "Send the body as `application/json`.",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            },
+            "example": {
+              "error": {
+                "code": "unsupported_media_type",
+                "message": "The content type is not supported.",
+                "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+              }
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Something went wrong on the server. Quote the correlation id when reporting it.",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            },
+            "example": {
+              "error": {
+                "code": "internal_error",
+                "message": "Something went wrong.",
+                "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "better-auth.session_token",
+        "description": "The session cookie set when signing in with a magic link. Over HTTPS its name has the prefix `__Secure-`."
+      }
+    }
+  }
+}

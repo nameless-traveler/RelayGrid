@@ -1,0 +1,160 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import { Validator } from '@seriousme/openapi-schema-validator';
+import { describe, expect, it } from 'vitest';
+
+import { errorBodySchema } from './errors.js';
+import {
+  buildOpenApiDocument,
+  listDocumentedRoutes,
+  renderOpenApiDocument,
+} from './openapi.js';
+
+const document = buildOpenApiDocument();
+
+/** Every node of a JSON value, so tests can look at the whole document. */
+function* walk(node: unknown): Generator<Record<string, unknown>> {
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      yield* walk(item);
+    }
+  } else if (node && typeof node === 'object') {
+    yield node as Record<string, unknown>;
+
+    for (const value of Object.values(node)) {
+      yield* walk(value);
+    }
+  }
+}
+
+/** Follows a `#/a/b/c` reference inside the document. */
+function resolve(reference: string): unknown {
+  return reference
+    .replace(/^#\//, '')
+    .split('/')
+    .reduce<unknown>(
+      (node, key) => (node as Record<string, unknown> | undefined)?.[key],
+      document,
+    );
+}
+
+describe('the OpenAPI document', () => {
+  it('is valid OpenAPI 3.1', async () => {
+    const validator = new Validator();
+    const result = await validator.validate(
+      JSON.parse(renderOpenApiDocument()),
+    );
+
+    expect(result.errors ?? []).toEqual([]);
+    expect(result.valid).toBe(true);
+    expect(validator.version).toBe('3.1');
+  });
+
+  it('only refers to things that exist', () => {
+    const references = [...walk(document)]
+      .map((node) => node.$ref)
+      .filter(
+        (reference): reference is string => typeof reference === 'string',
+      );
+
+    expect(references.length).toBeGreaterThan(20);
+
+    for (const reference of references) {
+      expect(resolve(reference), reference).toBeDefined();
+    }
+  });
+
+  it('is the same every time it is built', () => {
+    expect(renderOpenApiDocument(buildOpenApiDocument())).toBe(
+      renderOpenApiDocument(buildOpenApiDocument()),
+    );
+  });
+
+  it('matches the committed openapi/v1.json', () => {
+    const committed = readFileSync(
+      fileURLToPath(new URL('../openapi/v1.json', import.meta.url)),
+      'utf8',
+    );
+
+    // CI runs the same comparison with `pnpm openapi:check`.
+    expect(
+      committed,
+      'openapi/v1.json is out of date: run `pnpm openapi:generate`',
+    ).toBe(renderOpenApiDocument());
+  });
+
+  it('lists the routes the API serves', () => {
+    expect(listDocumentedRoutes()).toEqual([
+      'GET /v1/me',
+      'GET /v1/orgs',
+      'GET /v1/orgs/:orgSlug',
+      'GET /v1/orgs/:orgSlug/members',
+      'POST /v1/orgs',
+    ]);
+  });
+
+  it('gives every operation a unique id, a success response, and a 500', () => {
+    const ids = new Set<unknown>();
+
+    for (const methods of Object.values(document.paths)) {
+      for (const operation of Object.values(methods)) {
+        const responses = Object.keys(
+          operation.responses as Record<string, unknown>,
+        );
+
+        ids.add(operation.operationId);
+        expect(responses.some((status) => status.startsWith('2'))).toBe(true);
+        expect(responses).toContain('500');
+        // Whatever it declares, it must be able to answer 401: every route
+        // needs a session.
+        expect(responses).toContain('401');
+      }
+    }
+
+    expect(ids.size).toBe(listDocumentedRoutes().length);
+  });
+
+  it('describes errors with examples that match the error schema', () => {
+    const responses = (
+      document.components as { responses: Record<string, unknown> }
+    ).responses;
+
+    for (const [name, response] of Object.entries(responses)) {
+      const example = (
+        response as {
+          content: { 'application/json': { example: unknown } };
+        }
+      ).content['application/json'].example;
+
+      expect(errorBodySchema.safeParse(example).success, name).toBe(true);
+    }
+  });
+
+  it('leaves objects open and drops zod’s long patterns for uuid and email', () => {
+    for (const node of walk(document.components)) {
+      expect(node.additionalProperties).not.toBe(false);
+
+      if (node.format === 'uuid' || node.format === 'email') {
+        expect(node).not.toHaveProperty('pattern');
+      }
+    }
+  });
+
+  it('documents the pagination parameters of a list endpoint', () => {
+    const parameters = document.paths['/v1/orgs/{orgSlug}/members']?.get
+      ?.parameters as { name?: string; in?: string; required?: boolean }[];
+
+    expect(parameters.filter((parameter) => parameter.in === 'query')).toEqual([
+      expect.objectContaining({ name: 'limit', required: false }),
+      expect.objectContaining({ name: 'cursor', required: false }),
+    ]);
+  });
+
+  it('requires the session cookie for everything', () => {
+    expect(document.security).toEqual([{ sessionCookie: [] }]);
+    expect(
+      (document.components as { securitySchemes: unknown }).securitySchemes,
+    ).toHaveProperty('sessionCookie');
+  });
+});

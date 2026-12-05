@@ -25,6 +25,9 @@ export default defineConfig({
         '**/testing/**',
         '**/index.ts',
         '**/main.ts',
+        // Command-line wrapper that writes or compares openapi/v1.json; the
+        // `openapi:check` CI step runs it, and openapi.test.ts covers the logic.
+        '**/cli.ts',
         // Thin wiring of Better Auth onto the database; it has no logic that
         // runs without PostgreSQL, so apps/api/src/auth/auth.integration.test.ts
         // covers it (pnpm test:integration, which CI runs).
