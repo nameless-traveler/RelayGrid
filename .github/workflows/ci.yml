@@ -53,6 +53,9 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Check the OpenAPI document is up to date
+        run: pnpm openapi:check
+
       - name: Validate Docker Compose configuration
         run: docker compose --file infra/docker-compose.yml config --quiet
 

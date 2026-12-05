@@ -15,6 +15,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "turbo run lint",
+    "openapi:check": "pnpm --filter @relaygrid/contracts build && pnpm --filter @relaygrid/contracts openapi:check",
+    "openapi:generate": "pnpm --filter @relaygrid/contracts build && pnpm --filter @relaygrid/contracts openapi:generate",
     "services:down": "docker compose --file infra/docker-compose.yml down",
     "services:logs": "docker compose --file infra/docker-compose.yml logs --follow",
     "services:up": "docker compose --file infra/docker-compose.yml up --detach --wait --wait-timeout 60",

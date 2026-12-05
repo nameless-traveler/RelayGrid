@@ -31,12 +31,14 @@ export const organizationSlugSchema = z
   });
 
 /** `POST /v1/orgs`. The creator becomes the owner. */
-export const createOrganizationBodySchema = z.object({
-  name: organizationNameSchema.describe('Shown to members.'),
-  slug: organizationSlugSchema.describe(
-    'Lowercase letters, digits, and single hyphens. Used in `/v1/orgs/{orgSlug}`.',
-  ),
-});
+export const createOrganizationBodySchema = z
+  .object({
+    name: organizationNameSchema.describe('Shown to members.'),
+    slug: organizationSlugSchema.describe(
+      'Lowercase letters, digits, and single hyphens. Used in `/v1/orgs/{orgSlug}`.',
+    ),
+  })
+  .meta({ id: 'CreateOrganizationRequest' });
 
 /** An organization as seen by one of its members. */
 export const organizationSummarySchema = z
@@ -49,14 +51,18 @@ export const organizationSummarySchema = z
   .meta({ id: 'Organization' });
 
 /** `POST /v1/orgs` and `GET /v1/orgs/{orgSlug}`. */
-export const organizationResponseSchema = z.object({
-  organization: organizationSummarySchema,
-});
+export const organizationResponseSchema = z
+  .object({
+    organization: organizationSummarySchema,
+  })
+  .meta({ id: 'OrganizationResponse' });
 
 /** `GET /v1/orgs`. */
-export const organizationListResponseSchema = z.object({
-  organizations: z.array(organizationSummarySchema),
-});
+export const organizationListResponseSchema = z
+  .object({
+    organizations: z.array(organizationSummarySchema),
+  })
+  .meta({ id: 'OrganizationListResponse' });
 
 /** An active member of an organization, as shown to its other members. */
 export const organizationMemberSchema = z

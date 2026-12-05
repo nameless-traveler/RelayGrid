@@ -1,0 +1,459 @@
+import { z } from 'zod';
+
+import { errorBodySchema } from './errors.js';
+import { meResponseSchema } from './me.js';
+import {
+  createOrganizationBodySchema,
+  organizationListResponseSchema,
+  organizationMemberPageSchema,
+  organizationResponseSchema,
+  organizationSlugSchema,
+} from './organizations.js';
+import { pageQuerySchema } from './pagination.js';
+
+/**
+ * The OpenAPI 3.1 document for `/v1`, built from the schemas in this package.
+ * `pnpm openapi:generate` writes it to `openapi/v1.json`, and CI fails when
+ * that committed file differs from what this code produces.
+ *
+ * Breaking changes go in a new `/v2` and a new `openapi/v2.json`. While the API
+ * is unreleased, `info.version` stays at 0.1.0 and the document changes freely.
+ */
+export const openApiDocumentVersion = '0.1.0';
+
+type JsonObject = Record<string, unknown>;
+
+export type HttpMethod = 'get' | 'post';
+
+export interface OpenApiDocument {
+  readonly openapi: '3.1.0';
+  readonly info: JsonObject;
+  readonly servers: readonly JsonObject[];
+  readonly tags: readonly JsonObject[];
+  readonly security: readonly JsonObject[];
+  readonly paths: Readonly<
+    Record<string, Partial<Record<HttpMethod, JsonObject>>>
+  >;
+  readonly components: JsonObject;
+}
+
+// Request and response shapes here have no transforms, so what a client sends
+// is what the server reads. "input" also leaves objects open (no
+// `additionalProperties: false`), so adding a response field later is not a
+// breaking change for clients generated from this document.
+const jsonSchemaOptions = {
+  target: 'draft-2020-12',
+  io: 'input',
+  unrepresentable: 'throw',
+} as const;
+
+/** Strips what zod adds that OpenAPI components do not need. */
+function tidy<Value>(node: Value): Value {
+  if (Array.isArray(node)) {
+    return node.map((item) => tidy(item)) as Value;
+  }
+
+  if (node && typeof node === 'object') {
+    const entries = Object.entries(node as JsonObject).filter(
+      ([key]) => key !== '$schema' && key !== '$id',
+    );
+    const format = (node as JsonObject).format;
+    // `format: uuid` and `format: email` say it all; zod's long regular
+    // expressions only get in the way of generated clients.
+    const dropPattern = format === 'uuid' || format === 'email';
+
+    return Object.fromEntries(
+      entries
+        .filter(([key]) => !(dropPattern && key === 'pattern'))
+        .map(([key, value]) => [key, tidy(value)]),
+    ) as Value;
+  }
+
+  return node;
+}
+
+function componentSchemas(): JsonObject {
+  const { schemas } = z.toJSONSchema(z.globalRegistry, {
+    ...jsonSchemaOptions,
+    uri: (id) => `#/components/schemas/${id}`,
+  });
+
+  return Object.fromEntries(
+    Object.entries(schemas)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([id, schema]) => [id, tidy(schema)]),
+  );
+}
+
+/** A reference to a schema that was given an `id` with `.meta({ id })`. */
+function schemaRef(schema: z.ZodType): JsonObject {
+  const id = z.globalRegistry.get(schema)?.id;
+
+  if (!id) {
+    throw new Error('A schema used in an operation needs .meta({ id }).');
+  }
+
+  return { $ref: `#/components/schemas/${id}` };
+}
+
+const jsonContent = (schema: JsonObject, example?: unknown): JsonObject => ({
+  'application/json': { schema, ...(example ? { example } : {}) },
+});
+
+const requestIdHeader: JsonObject = {
+  $ref: '#/components/headers/RequestId',
+};
+
+function errorResponse(
+  description: string,
+  code: string,
+  message: string,
+  fields?: { path: string; code: string }[],
+): JsonObject {
+  return {
+    description,
+    headers: { 'x-request-id': requestIdHeader },
+    content: jsonContent(schemaRef(errorBodySchema), {
+      error: {
+        code,
+        message,
+        correlationId: '0f8fad5b-d9cb-469f-a165-70867728950e',
+        ...(fields ? { fields } : {}),
+      },
+    }),
+  };
+}
+
+/** Every error an operation can answer with, by the name of its component. */
+const errorResponses = {
+  ValidationFailed: errorResponse(
+    'The request is not valid. `fields` says which fields and why.',
+    'validation_failed',
+    'The request is not valid.',
+    [{ path: 'slug', code: 'invalid_format' }],
+  ),
+  Unauthenticated: errorResponse(
+    'There is no valid session. Sign in and try again.',
+    'unauthenticated',
+    'Authentication is required.',
+  ),
+  Forbidden: errorResponse(
+    'The caller is a member of the organization, but their role does not allow this action. Roles are listed from highest to lowest in `MembershipRole`.',
+    'forbidden',
+    'Your role does not allow this action.',
+  ),
+  NotFound: errorResponse(
+    'Nothing is there. Also the answer for an organization the caller is not a member of, so that whether it exists is not revealed.',
+    'not_found',
+    'Organization not found.',
+  ),
+  SlugTaken: errorResponse(
+    'Another organization already uses that slug (`slug_taken`).',
+    'slug_taken',
+    'That slug is already in use.',
+  ),
+  PayloadTooLarge: errorResponse(
+    'The request body is larger than the server accepts.',
+    'payload_too_large',
+    'The request body is too large.',
+  ),
+  UnsupportedMediaType: errorResponse(
+    'Send the body as `application/json`.',
+    'unsupported_media_type',
+    'The content type is not supported.',
+  ),
+  InternalError: errorResponse(
+    'Something went wrong on the server. Quote the correlation id when reporting it.',
+    'internal_error',
+    'Something went wrong.',
+  ),
+} as const;
+
+type ErrorName = keyof typeof errorResponses;
+
+interface OperationSpec {
+  readonly method: HttpMethod;
+  /** In OpenAPI form: `/v1/orgs/{orgSlug}`. */
+  readonly path: string;
+  readonly operationId: string;
+  readonly summary: string;
+  readonly description?: string;
+  readonly tag: string;
+  readonly pathParameters?: readonly string[];
+  readonly paginated?: boolean;
+  readonly requestBody?: z.ZodType;
+  readonly success: {
+    readonly status: '200' | '201';
+    readonly description: string;
+    readonly schema: z.ZodType;
+  };
+  readonly errors: readonly ErrorName[];
+}
+
+const operations: readonly OperationSpec[] = [
+  {
+    method: 'get',
+    path: '/v1/me',
+    operationId: 'getMe',
+    summary: 'Get the signed-in user',
+    tag: 'Account',
+    success: {
+      status: '200',
+      description: 'The user the session belongs to.',
+      schema: meResponseSchema,
+    },
+    errors: ['Unauthenticated'],
+  },
+  {
+    method: 'get',
+    path: '/v1/orgs',
+    operationId: 'listOrganizations',
+    summary: "List the caller's organizations",
+    description:
+      'Every organization the caller is an active member of, with their role in each.',
+    tag: 'Organizations',
+    success: {
+      status: '200',
+      description: "The caller's organizations.",
+      schema: organizationListResponseSchema,
+    },
+    errors: ['Unauthenticated'],
+  },
+  {
+    method: 'post',
+    path: '/v1/orgs',
+    operationId: 'createOrganization',
+    summary: 'Create an organization',
+    description: 'The caller becomes its owner.',
+    tag: 'Organizations',
+    requestBody: createOrganizationBodySchema,
+    success: {
+      status: '201',
+      description: 'The new organization.',
+      schema: organizationResponseSchema,
+    },
+    errors: [
+      'ValidationFailed',
+      'Unauthenticated',
+      'SlugTaken',
+      'PayloadTooLarge',
+      'UnsupportedMediaType',
+    ],
+  },
+  {
+    method: 'get',
+    path: '/v1/orgs/{orgSlug}',
+    operationId: 'getOrganization',
+    summary: 'Get an organization',
+    tag: 'Organizations',
+    pathParameters: ['orgSlug'],
+    success: {
+      status: '200',
+      description: "The organization, with the caller's role in it.",
+      schema: organizationResponseSchema,
+    },
+    errors: ['Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'get',
+    path: '/v1/orgs/{orgSlug}/members',
+    operationId: 'listOrganizationMembers',
+    summary: 'List the members of an organization',
+    description:
+      'Active members ordered by name, then email. Owners and operators only.',
+    tag: 'Organizations',
+    pathParameters: ['orgSlug'],
+    paginated: true,
+    success: {
+      status: '200',
+      description: 'One page of members.',
+      schema: organizationMemberPageSchema,
+    },
+    errors: ['ValidationFailed', 'Unauthenticated', 'Forbidden', 'NotFound'],
+  },
+];
+
+const pathParameters: Record<string, JsonObject> = {
+  orgSlug: {
+    name: 'orgSlug',
+    in: 'path',
+    required: true,
+    description:
+      "The organization's slug. The caller must be a member, or the answer is `404`.",
+    schema: tidy(z.toJSONSchema(organizationSlugSchema, jsonSchemaOptions)),
+  },
+};
+
+/** `?limit=&cursor=` as separate parameters, built from the page query schema. */
+function pageParameters(): JsonObject[] {
+  const { properties = {}, required = [] } = tidy(
+    z.toJSONSchema(pageQuerySchema, jsonSchemaOptions),
+  ) as { properties?: Record<string, JsonObject>; required?: string[] };
+
+  return Object.entries(properties).map(([name, schema]) => {
+    const { description, ...rest } = schema;
+
+    return {
+      name,
+      in: 'query',
+      required: required.includes(name),
+      description,
+      schema: rest,
+    };
+  });
+}
+
+function buildOperation(spec: OperationSpec): JsonObject {
+  const responses: Record<string, JsonObject> = {
+    [spec.success.status]: {
+      description: spec.success.description,
+      headers: { 'x-request-id': requestIdHeader },
+      content: jsonContent(schemaRef(spec.success.schema)),
+    },
+  };
+  const errorStatuses = [...spec.errors, 'InternalError' as const]
+    .map((name) => ({
+      name,
+      status: String(
+        {
+          ValidationFailed: 400,
+          Unauthenticated: 401,
+          Forbidden: 403,
+          NotFound: 404,
+          SlugTaken: 409,
+          PayloadTooLarge: 413,
+          UnsupportedMediaType: 415,
+          InternalError: 500,
+        }[name],
+      ),
+    }))
+    .sort((a, b) => a.status.localeCompare(b.status));
+
+  for (const { name, status } of errorStatuses) {
+    responses[status] = { $ref: `#/components/responses/${name}` };
+  }
+
+  return {
+    operationId: spec.operationId,
+    summary: spec.summary,
+    ...(spec.description ? { description: spec.description } : {}),
+    tags: [spec.tag],
+    parameters: [
+      { $ref: '#/components/parameters/RequestId' },
+      ...(spec.pathParameters ?? []).map((name) => ({
+        $ref: `#/components/parameters/${name[0]!.toUpperCase()}${name.slice(1)}`,
+      })),
+      ...(spec.paginated ? pageParameters() : []),
+    ],
+    ...(spec.requestBody
+      ? {
+          requestBody: {
+            required: true,
+            content: jsonContent(schemaRef(spec.requestBody)),
+          },
+        }
+      : {}),
+    responses,
+  };
+}
+
+export function buildOpenApiDocument(): OpenApiDocument {
+  const paths: Record<string, Partial<Record<HttpMethod, JsonObject>>> = {};
+
+  for (const spec of operations) {
+    paths[spec.path] = {
+      ...paths[spec.path],
+      [spec.method]: buildOperation(spec),
+    };
+  }
+
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'Relaygrid API',
+      version: openApiDocumentVersion,
+      description: [
+        'Delivery-operations platform for teams that depend on each other.',
+        '',
+        '**Tenancy.** Everything inside an organization lives under `/v1/orgs/{orgSlug}`. A caller who is not a member of that organization gets `404`, the same as for one that does not exist.',
+        '',
+        '**Errors.** Every error body is `{ "error": { "code", "message", "correlationId", "fields"? } }`. Branch on `code`, never on `message`. The same correlation id is in the `x-request-id` response header; send your own `x-request-id` to choose it.',
+        '',
+        '**Lists.** List endpoints take `limit` and `cursor` and answer `{ "items", "nextCursor" }`. Pass `nextCursor` back as `cursor` until it is `null`, and treat cursors as opaque.',
+        '',
+        'Sign-in, sign-out, and session endpoints live under `/api/auth` and are described by Better Auth, not by this document.',
+      ].join('\n'),
+    },
+    servers: [
+      { url: 'http://localhost:4000', description: 'Local development' },
+    ],
+    tags: [
+      { name: 'Account', description: 'The signed-in user.' },
+      {
+        name: 'Organizations',
+        description: 'Organizations and their members.',
+      },
+    ],
+    security: [{ sessionCookie: [] }],
+    paths,
+    components: {
+      schemas: componentSchemas(),
+      parameters: {
+        RequestId: {
+          name: 'x-request-id',
+          in: 'header',
+          required: false,
+          description:
+            'Your own correlation id. It is echoed in the response and in every log line for the request. Generated when absent.',
+          schema: { type: 'string' },
+        },
+        ...Object.fromEntries(
+          Object.entries(pathParameters).map(([name, parameter]) => [
+            `${name[0]!.toUpperCase()}${name.slice(1)}`,
+            parameter,
+          ]),
+        ),
+      },
+      headers: {
+        RequestId: {
+          description: 'The correlation id of the request.',
+          schema: { type: 'string' },
+        },
+      },
+      responses: errorResponses,
+      securitySchemes: {
+        sessionCookie: {
+          type: 'apiKey',
+          in: 'cookie',
+          name: 'better-auth.session_token',
+          description:
+            'The session cookie set when signing in with a magic link. Over HTTPS its name has the prefix `__Secure-`.',
+        },
+      },
+    },
+  };
+}
+
+/** The document as committed: two-space JSON with a final newline. */
+export function renderOpenApiDocument(
+  document: OpenApiDocument = buildOpenApiDocument(),
+): string {
+  return `${JSON.stringify(document, null, 2)}\n`;
+}
+
+/**
+ * The routes a document describes, as `GET /v1/orgs/:orgSlug` (Fastify's path
+ * style), sorted. Tests compare this with the routes the API registers.
+ */
+export function listDocumentedRoutes(
+  document: OpenApiDocument = buildOpenApiDocument(),
+): string[] {
+  return Object.entries(document.paths)
+    .flatMap(([path, methods]) =>
+      Object.keys(methods).map(
+        (method) =>
+          `${method.toUpperCase()} ${path.replace(/\{(\w+)\}/g, ':$1')}`,
+      ),
+    )
+    .sort();
+}

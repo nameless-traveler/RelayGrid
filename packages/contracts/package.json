@@ -13,6 +13,11 @@
   "scripts": {
     "build": "tsc --project tsconfig.json",
     "lint": "eslint src",
-    "typecheck": "tsc --noEmit --project tsconfig.json"
+    "typecheck": "tsc --noEmit --project tsconfig.json",
+    "openapi:generate": "node dist/cli.js generate",
+    "openapi:check": "node dist/cli.js check"
+  },
+  "devDependencies": {
+    "@seriousme/openapi-schema-validator": "^2.12.0"
   }
 }

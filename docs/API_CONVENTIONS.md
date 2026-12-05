@@ -36,6 +36,8 @@ Not covered: the health endpoints (`/health/*`) keep their probe bodies, and `/a
 - Request and response shapes are zod schemas in `packages/contracts/src` (`@relaygrid/contracts`), shared with the web app and used to generate the OpenAPI document. Do not define a route's body, query, or response shape inside the API.
 - Give every response schema a name with `.meta({ id: '...' })` so the document can reuse it, and a `.describe(...)` on fields whose meaning is not obvious.
 - Add the new route's success and error responses to `apps/api/src/contract.integration.test.ts`; it sends real requests and parses each answer with the schema.
+- Describe the route in the `operations` list in `packages/contracts/src/openapi.ts` (operation id, tag, request and response schemas, and the errors it can answer), then run `pnpm openapi:generate` and commit `packages/contracts/openapi/v1.json`. `pnpm test` fails when that file is stale or when the API serves a `/v1` route the document lacks; CI also runs `pnpm openapi:check`. Never edit the generated file by hand.
+- Breaking changes to a published shape go in a new `/v2` with its own `openapi/v2.json`. Until the first release the document's `info.version` stays at 0.1.0.
 
 ## Validation
 
