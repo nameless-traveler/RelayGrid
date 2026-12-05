@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { pageQuerySchema } from '@relaygrid/contracts';
 
 import { validationFailed } from './errors.js';
 import { parseRequest } from './validation.js';
@@ -15,9 +15,6 @@ import { parseRequest } from './validation.js';
  *   3. `return buildPage(rows, limit, (row) => [row.name, row.email])`
  */
 
-export const defaultPageSize = 25;
-export const maxPageSize = 100;
-
 /** The part of a row's sort key that a cursor remembers. */
 export type CursorKey = readonly (string | number)[];
 export type CursorKind = 'string' | 'number';
@@ -33,18 +30,6 @@ export interface Page<Item> {
   /** Pass it back as `?cursor=` for the next page; null on the last page. */
   readonly nextCursor: string | null;
 }
-
-const maxCursorLength = 512;
-
-const pageQuery = z.object({
-  limit: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(maxPageSize)
-    .default(defaultPageSize),
-  cursor: z.string().min(1).max(maxCursorLength).optional(),
-});
 
 /** Packs a sort key into an opaque string. */
 export function encodeCursor(key: CursorKey): string {
@@ -91,7 +76,7 @@ export function parsePage<const Shape extends readonly CursorKind[]>(
   query: unknown,
   shape: Shape,
 ): { limit: number; after: KeyOf<Shape> | null } {
-  const { limit, cursor } = parseRequest(pageQuery, query);
+  const { limit, cursor } = parseRequest(pageQuerySchema, query);
 
   return { limit, after: cursor ? decodeCursor(cursor, shape) : null };
 }

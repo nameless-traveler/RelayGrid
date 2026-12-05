@@ -31,9 +31,15 @@ How to write a route so it behaves like the others. The decisions behind these r
 
 Not covered: the health endpoints (`/health/*`) keep their probe bodies, and `/api/auth/*` uses Better Auth's own format.
 
+## Contracts
+
+- Request and response shapes are zod schemas in `packages/contracts/src` (`@relaygrid/contracts`), shared with the web app and used to generate the OpenAPI document. Do not define a route's body, query, or response shape inside the API.
+- Give every response schema a name with `.meta({ id: '...' })` so the document can reuse it, and a `.describe(...)` on fields whose meaning is not obvious.
+- Add the new route's success and error responses to `apps/api/src/contract.integration.test.ts`; it sends real requests and parses each answer with the schema.
+
 ## Validation
 
-- Define a zod schema next to the route and call `parseRequest(schema, request.body)` (or `request.query`). It returns the typed value or throws `validation_failed` with one `{ path, code }` entry per invalid field.
+- Take the zod schema from `@relaygrid/contracts` and call `parseRequest(schema, request.body)` (or `request.query`). It returns the typed value or throws `validation_failed` with one `{ path, code }` entry per invalid field.
 - Field codes come from the validation library (`too_small`, `too_big`, `invalid_type`, `invalid_format`), `invalid` for custom refinements, and `not_allowed` for a client-sent organization id. The web app turns codes into visible text.
 - Never read `organization_id` from the client. Tenant-owned writes take the organization from `getTenant(request)`.
 

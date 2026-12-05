@@ -6,6 +6,7 @@
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.7.29",
     "@relaygrid/config": "workspace:*",
+    "@relaygrid/contracts": "workspace:^",
     "@relaygrid/db": "workspace:*",
     "@relaygrid/observability": "workspace:*",
     "better-auth": "^1.7.29",

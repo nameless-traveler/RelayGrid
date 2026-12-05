@@ -1,24 +1,6 @@
-/** One invalid field of a request, for forms to show next to the input. */
-export interface FieldIssue {
-  /** Dotted path into the request body or query, or `$` for the whole value. */
-  readonly path: string;
-  /** A stable, machine-readable reason such as `too_small` or `invalid_format`. */
-  readonly code: string;
-}
+import type { FieldIssue } from '@relaygrid/contracts';
 
-/** The body of every error response from `/v1` routes (ADR 0007). */
-export interface ErrorBody {
-  readonly error: {
-    /** Stable and machine-readable; clients branch on this, never on `message`. */
-    readonly code: string;
-    /** For people. Safe to show; never contains another tenant's data. */
-    readonly message: string;
-    /** The request's correlation id, also sent as `x-request-id`. */
-    readonly correlationId: string;
-    /** Present for `validation_failed`: which fields are invalid and why. */
-    readonly fields?: readonly FieldIssue[];
-  };
-}
+export type { ErrorBody, FieldIssue } from '@relaygrid/contracts';
 
 /**
  * An error the API means to send to the client. Throw it from a route, guard,
@@ -29,7 +11,7 @@ export class ApiError extends Error {
     readonly statusCode: number,
     readonly code: string,
     message: string,
-    readonly fields?: readonly FieldIssue[],
+    readonly fields?: FieldIssue[],
   ) {
     super(message);
     this.name = 'ApiError';
@@ -58,7 +40,7 @@ export function conflict(code: string, message: string): ApiError {
 }
 
 export function validationFailed(
-  fields: readonly FieldIssue[],
+  fields: FieldIssue[],
   message = 'The request is not valid.',
 ): ApiError {
   return new ApiError(400, 'validation_failed', message, fields);

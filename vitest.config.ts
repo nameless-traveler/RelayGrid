@@ -8,6 +8,9 @@ export default defineConfig({
       '@relaygrid/config': fileURLToPath(
         new URL('./packages/config/src/index.ts', import.meta.url),
       ),
+      '@relaygrid/contracts': fileURLToPath(
+        new URL('./packages/contracts/src/index.ts', import.meta.url),
+      ),
       '@relaygrid/observability': fileURLToPath(
         new URL('./packages/observability/src/index.ts', import.meta.url),
       ),
@@ -32,6 +35,7 @@ export default defineConfig({
         'apps/web/src/**/*.ts',
         'apps/worker/src/**/*.ts',
         'packages/config/src/**/*.ts',
+        'packages/contracts/src/**/*.ts',
         'packages/observability/src/**/*.ts',
       ],
       provider: 'v8',

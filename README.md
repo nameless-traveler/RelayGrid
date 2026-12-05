@@ -21,6 +21,7 @@ Milestone 0 (developer foundation) is complete and green in CI. No product workf
 - Organizations on the API: `GET`/`POST /v1/orgs` to list and create (the creator becomes the owner), and `/v1/orgs/:orgSlug` routes that resolve the caller's membership from the slug (`404` for anyone who is not a member), with owner, operator, contributor, and viewer role checks
 - Tenant isolation in the database: the API and worker connect as a restricted runtime role, and row-level security on `organizations` and `memberships` fails closed when no context is set
 - A shared cross-tenant test harness: every `/v1/orgs/:orgSlug` route is checked against a real database for non-members, removed members, each role, and a client-sent organization id
+- Shared API contracts: `@relaygrid/contracts` holds the zod schemas for the error body, pagination, organizations, and the signed-in user; the API uses them, and an integration test checks real responses against them
 - CI: format, lint, type check, unit tests, coverage thresholds, build, Compose startup, migrations, integration tests, and process-health smoke checks
 
 ## Planned features

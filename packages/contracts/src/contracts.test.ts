@@ -1,0 +1,202 @@
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+
+import {
+  createOrganizationBodySchema,
+  defaultPageSize,
+  errorBodySchema,
+  maxCursorLength,
+  maxPageSize,
+  membershipRoles,
+  meResponseSchema,
+  organizationMemberPageSchema,
+  organizationSummarySchema,
+  pageQuerySchema,
+  pageSchema,
+  reservedSlugs,
+} from './index.js';
+
+const id = '11111111-1111-4111-8111-111111111111';
+
+describe('errorBodySchema', () => {
+  const error = {
+    code: 'not_found',
+    message: 'Not found.',
+    correlationId: 'a',
+  };
+
+  it('accepts an error with and without field issues', () => {
+    expect(errorBodySchema.safeParse({ error }).success).toBe(true);
+    expect(
+      errorBodySchema.safeParse({
+        error: { ...error, fields: [{ path: 'name', code: 'too_small' }] },
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each(['code', 'message', 'correlationId'])('requires %s', (field) => {
+    const rest = Object.fromEntries(
+      Object.entries(error).filter(([key]) => key !== field),
+    );
+
+    expect(errorBodySchema.safeParse({ error: rest }).success).toBe(false);
+  });
+
+  it('requires the error wrapper and well-formed field issues', () => {
+    expect(errorBodySchema.safeParse(error).success).toBe(false);
+    expect(
+      errorBodySchema.safeParse({
+        error: { ...error, fields: [{ path: 'x' }] },
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('pageQuerySchema', () => {
+  it('defaults the limit and leaves the cursor out', () => {
+    expect(pageQuerySchema.parse({})).toEqual({ limit: defaultPageSize });
+  });
+
+  it('reads the limit from a query string', () => {
+    expect(pageQuerySchema.parse({ limit: '40', cursor: 'abc' })).toEqual({
+      limit: 40,
+      cursor: 'abc',
+    });
+  });
+
+  it.each([
+    { limit: '0' },
+    { limit: String(maxPageSize + 1) },
+    { limit: '1.5' },
+    { limit: 'many' },
+    { cursor: '' },
+    { cursor: 'x'.repeat(maxCursorLength + 1) },
+  ])('rejects %j', (query) => {
+    expect(pageQuerySchema.safeParse(query).success).toBe(false);
+  });
+
+  it('accepts the largest limit and the longest cursor', () => {
+    expect(
+      pageQuerySchema.safeParse({
+        limit: String(maxPageSize),
+        cursor: 'x'.repeat(maxCursorLength),
+      }).success,
+    ).toBe(true);
+  });
+});
+
+describe('pageSchema', () => {
+  const numbers = pageSchema(z.number());
+
+  it('describes the items and a nullable next cursor', () => {
+    expect(numbers.parse({ items: [1, 2], nextCursor: 'c' })).toEqual({
+      items: [1, 2],
+      nextCursor: 'c',
+    });
+    expect(
+      numbers.parse({ items: [], nextCursor: null }).nextCursor,
+    ).toBeNull();
+  });
+
+  it('requires nextCursor, so the last page says so explicitly', () => {
+    expect(numbers.safeParse({ items: [1] }).success).toBe(false);
+  });
+});
+
+describe('createOrganizationBodySchema', () => {
+  const valid = { name: 'Acme', slug: 'acme' };
+
+  it('trims the name', () => {
+    expect(
+      createOrganizationBodySchema.parse({ ...valid, name: '  Acme  ' }).name,
+    ).toBe('Acme');
+  });
+
+  it.each(['acme', 'acme-logistics', 'a1', 'x'.repeat(63)])(
+    'accepts the slug %s',
+    (slug) => {
+      expect(
+        createOrganizationBodySchema.safeParse({ ...valid, slug }).success,
+      ).toBe(true);
+    },
+  );
+
+  it.each([
+    '',
+    'Acme',
+    'acme logistics',
+    '-acme',
+    'acme-',
+    'acme--logistics',
+    'acme_logistics',
+    'x'.repeat(64),
+    ...reservedSlugs,
+  ])('rejects the slug %j', (slug) => {
+    expect(
+      createOrganizationBodySchema.safeParse({ ...valid, slug }).success,
+    ).toBe(false);
+  });
+
+  it.each(['', '   ', 'x'.repeat(101)])('rejects the name %j', (name) => {
+    expect(
+      createOrganizationBodySchema.safeParse({ ...valid, name }).success,
+    ).toBe(false);
+  });
+});
+
+describe('response schemas', () => {
+  const organization = { id, name: 'Acme', slug: 'acme', role: 'owner' };
+  const member = {
+    userId: id,
+    name: 'Ada',
+    email: 'ada@example.com',
+    role: 'viewer',
+  };
+
+  it('lists the roles from highest to lowest', () => {
+    expect(membershipRoles).toEqual([
+      'owner',
+      'operator',
+      'contributor',
+      'viewer',
+    ]);
+  });
+
+  it('accepts an organization and rejects an unknown role or id', () => {
+    expect(organizationSummarySchema.safeParse(organization).success).toBe(
+      true,
+    );
+    expect(
+      organizationSummarySchema.safeParse({ ...organization, role: 'admin' })
+        .success,
+    ).toBe(false);
+    expect(
+      organizationSummarySchema.safeParse({ ...organization, id: 'acme' })
+        .success,
+    ).toBe(false);
+  });
+
+  it('accepts a page of members', () => {
+    expect(
+      organizationMemberPageSchema.safeParse({
+        items: [member],
+        nextCursor: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      organizationMemberPageSchema.safeParse({
+        items: [{ ...member, email: 'not an email' }],
+        nextCursor: null,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('describes the signed-in user', () => {
+    expect(
+      meResponseSchema.safeParse({
+        user: { id, email: 'ada@example.com', name: 'Ada' },
+      }).success,
+    ).toBe(true);
+    expect(meResponseSchema.safeParse({ user: { id } }).success).toBe(false);
+  });
+});
