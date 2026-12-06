@@ -57,7 +57,7 @@
 
 ### RG-003: Implement authentication and organization membership
 
-**Status:** In progress. All four steps (`rg-003/db-foundation`, `rg-003/auth-magic-link`, `rg-003/orgs-and-roles`, `rg-003/tenant-isolation-tests`) are done and cover the API, database, and tests. The last acceptance criterion, keyboard-accessible sign-in and onboarding pages, needs the web app and is not built yet.
+**Status:** In progress. All four steps (`rg-003/db-foundation`, `rg-003/auth-magic-link`, `rg-003/orgs-and-roles`, `rg-003/tenant-isolation-tests`) are done and cover the API, database, and tests. The last acceptance criterion, keyboard-accessible sign-in and onboarding pages, is being built as six more steps listed in [`agent-context/NEXT_TASK.md`](agent-context/NEXT_TASK.md); the first, `rg-003/web-bootstrap` (the Next.js app shell), is done.
 
 **Outcome:** Users can authenticate and belong to an organization with an explicit role.
 

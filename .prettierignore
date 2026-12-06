@@ -11,3 +11,4 @@ packages/db/drizzle/meta/
 
 # Written by `pnpm openapi:generate`; CI fails if it is not byte-for-byte what the generator makes.
 packages/contracts/openapi/
+next-env.d.ts
