@@ -2,7 +2,7 @@
 
 ## Read first
 
-Before changing this repository, read `docs/agent-context/README.md` and `docs/IMPLEMENTATION_BACKLOG.md`. They record the active milestone, completed work, architecture constraints, validation state, and delivery sequence.
+Before changing this repository, read `docs/agent-context/README.md` and `docs/IMPLEMENTATION_BACKLOG.md`. They record the active milestone, completed work, architecture constraints, validation state, and delivery sequence. Then read `docs/agent-context/NEXT_TASK.md` for the task to build now and `docs/agent-context/WORKFLOW.md` for how to deliver and verify work, including in a sandbox without Docker.
 
 Keep the product model focused on delivery dependencies, readiness, decisions, and risk. Preserve the tenant, domain-boundary, dependency-graph, activity-event, and transactional-outbox invariants in the working context.
 
