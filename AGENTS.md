@@ -2,7 +2,7 @@
 
 ## Read first
 
-Before changing this repository, read `docs/agent-context/README.md` and `docs/IMPLEMENTATION_BACKLOG.md`. They record the active milestone, completed work, architecture constraints, validation state, and delivery sequence. Then read `docs/agent-context/NEXT_TASK.md` for the task to build now and `docs/agent-context/WORKFLOW.md` for how to deliver and verify work, including in a sandbox without Docker.
+Before changing this repository, read `docs/agent-context/README.md` and `docs/IMPLEMENTATION_BACKLOG.md`. They record the active milestone, completed work, architecture constraints, validation state, and delivery sequence. Then read `docs/agent-context/NEXT_TASK.md` for the task to build now and `docs/agent-context/WORKFLOW.md` for how to deliver and verify work, including in a sandbox without Docker. Before sending any patch, complete `docs/agent-context/DEFINITION_OF_DONE.md`, including its independent review, and report what you verified and what you did not.
 
 Keep the product model focused on delivery dependencies, readiness, decisions, and risk. Preserve the tenant, domain-boundary, dependency-graph, activity-event, and transactional-outbox invariants in the working context.
 
@@ -12,7 +12,7 @@ Keep the product model focused on delivery dependencies, readiness, decisions, a
 - Make focused local commits at meaningful milestones. Do not push; the repository owner controls all remote operations.
 - Commit authorship: the repository owner is the primary author of every commit. Add Claude only as a secondary author with a `Co-Authored-By:` trailer, and never reset the author to the agent.
 - If you cannot push, deliver work as `git format-patch` files; the owner applies them with `git am`. Use one branch and one pull request per backlog step (see `docs/agent-context/README.md`, "How changes ship").
-- Prefer small, reviewable steps. Finish and verify one step before starting the next.
+- Prefer small, reviewable steps. Finish and verify one step before starting the next. A step is done only when `docs/agent-context/DEFINITION_OF_DONE.md` is satisfied with evidence; never write that something passes or works without having run it in the current session.
 - When a required local tool is unavailable, state the missing tool, why it matters, and the exact verification command. Do not treat recurring temporary downloads as a substitute for a permanent local toolchain.
 - Do not weaken CI, skip lockfile validation, or hide an unavailable validation step. Record the follow-up in `docs/agent-context/README.md` instead.
 - Update the working context when the milestone, architecture, validation state, or delivery sequence changes.
