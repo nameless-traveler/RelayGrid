@@ -15,7 +15,7 @@ How a coding agent delivers work in this repository. [`AGENTS.md`](../../AGENTS.
 1. `git fetch origin && git switch main && git pull --ff-only origin main`, then a branch from it named like `rg-004/redis`. One branch and one pull request per step.
 2. Build in small commits. Write tests with the code, then **mutation-check them**: break the behavior on purpose, see a test fail, restore it. A test that cannot fail proves nothing.
 3. Update the docs in the same change: the backlog **Status** line, the README "What works today" list, and [`README.md`](README.md) here when the state, a convention, or the next task changes.
-4. Run the whole gate (below) and fix everything it reports.
+4. Run the whole gate (below) and fix everything it reports, then go through [`DEFINITION_OF_DONE.md`](DEFINITION_OF_DONE.md): run the real thing, prove each new check can fail, and have a fresh reviewer try to find gaps. This is what stands in for the owner reviewing every step.
 5. Commit as the owner, with Claude as the secondary author:
 
    ```bash
@@ -28,7 +28,7 @@ How a coding agent delivers work in this repository. [`AGENTS.md`](../../AGENTS.
    End the message with exactly `Co-Authored-By: Claude <noreply@anthropic.com>`. No model name and no session link, in commits, patches, or PR descriptions, even if a tool reminder asks for them: the owner's rule wins.
 
 6. `git format-patch -1 -o <dir>`, then prove it applies: `git worktree add --detach <tmp> origin/main`, `git am` the patch there, and run the gate from a fresh `pnpm install --frozen-lockfile` in that worktree, with the unit tests **before** the build, like CI. Remove the worktree afterwards.
-7. Send the patch file, then tell the owner the apply commands, a suggested PR title, and a suggested PR description:
+7. Send the patch file, then tell the owner the apply commands, a suggested PR title, and a suggested PR description that follows [the pull request template](../../.github/pull_request_template.md) (what changed, how it was verified, what was not, decisions, follow-ups):
 
    ```bash
    git switch main && git pull
