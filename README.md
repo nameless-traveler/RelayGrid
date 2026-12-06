@@ -22,7 +22,8 @@ Milestone 0 (developer foundation) is complete and green in CI. No product workf
 - Tenant isolation in the database: the API and worker connect as a restricted runtime role, and row-level security on `organizations` and `memberships` fails closed when no context is set
 - A shared cross-tenant test harness: every `/v1/orgs/:orgSlug` route is checked against a real database for non-members, removed members, each role, and a client-sent organization id
 - Shared API contracts: `@relaygrid/contracts` holds the zod schemas for the error body, pagination, organizations, and the signed-in user; the API uses them, an integration test checks real responses against them, and the OpenAPI 3.1 document for `/v1` is generated from them into [`packages/contracts/openapi/v1.json`](packages/contracts/openapi/v1.json) (`pnpm openapi:generate`; CI fails when it is stale)
-- CI: format, lint, type check, unit tests, coverage thresholds, build, Compose startup, migrations, integration tests, and process-health smoke checks
+- A Next.js (App Router) shell in `apps/web`: a placeholder home page and `/health/live` and `/health/ready`; it validates `NEXT_PUBLIC_API_BASE_URL` when the server starts. There are no sign-in or onboarding pages yet
+- CI: format, lint, type check, unit tests, coverage thresholds, build, Compose startup, migrations, integration tests, and process-health smoke checks for the API, worker, and web app
 
 ## Planned features
 
@@ -129,9 +130,10 @@ Copy each process's example configuration before starting it:
 ```bash
 cp apps/api/.env.example apps/api/.env
 cp apps/worker/.env.example apps/worker/.env
+cp apps/web/.env.example apps/web/.env
 ```
 
-Build and start the API and worker in separate terminals:
+Build and start the API, worker, and web app in separate terminals:
 
 ```bash
 pnpm --filter @relaygrid/api build
@@ -139,9 +141,14 @@ pnpm --filter @relaygrid/api start
 
 pnpm --filter @relaygrid/worker build
 pnpm --filter @relaygrid/worker start
+
+pnpm --filter @relaygrid/web build
+pnpm --filter @relaygrid/web start
 ```
 
-The API exposes `GET /health/live` and `GET /health/ready` on port `4000`; the worker exposes the same endpoints on port `4001`. `ready` returns `503` with no details while PostgreSQL is unreachable (or, on the worker, Redis), and `live` is unaffected. Both validate their required configuration before listening and log request or event correlation IDs as `correlationId`.
+For development with reloading, run `pnpm --filter @relaygrid/web dev` instead of the web build and start.
+
+The API exposes `GET /health/live` and `GET /health/ready` on port `4000`; the worker exposes the same endpoints on port `4001`. `ready` returns `503` with no details while PostgreSQL is unreachable (or, on the worker, Redis), and `live` is unaffected. Both validate their required configuration before listening and log request or event correlation IDs as `correlationId`. The web app serves the same two paths on port `3000`; each answers `200` with `{ "service": "web", "status": "ok" }` and the app refuses to start when `NEXT_PUBLIC_API_BASE_URL` is missing or malformed.
 
 Run the workspace checks with:
 
