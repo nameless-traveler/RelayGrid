@@ -1,32 +1,29 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { register } from './instrumentation';
+import { checkStartupEnvironment } from './startup';
 
-const valid = { NEXT_PUBLIC_API_BASE_URL: 'http://localhost:4000' };
+vi.mock('./startup', () => ({ checkStartupEnvironment: vi.fn() }));
 
 describe('register', () => {
-  it('accepts a valid configuration on the Node.js runtime', async () => {
-    await expect(
-      register({ ...valid, NEXT_RUNTIME: 'nodejs' }),
-    ).resolves.toBeUndefined();
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.clearAllMocks();
   });
 
-  it('fails startup when the configuration is invalid on the Node.js runtime', async () => {
-    await expect(register({ NEXT_RUNTIME: 'nodejs' })).rejects.toThrow(
-      'NEXT_PUBLIC_API_BASE_URL',
-    );
+  it('checks the environment on the Node.js runtime', async () => {
+    vi.stubEnv('NEXT_RUNTIME', 'nodejs');
+
+    await register();
+
+    expect(checkStartupEnvironment).toHaveBeenCalledOnce();
   });
 
-  it('does not validate during the production build', async () => {
-    await expect(
-      register({
-        NEXT_PHASE: 'phase-production-build',
-        NEXT_RUNTIME: 'nodejs',
-      }),
-    ).resolves.toBeUndefined();
-  });
+  it('does nothing on the edge runtime', async () => {
+    vi.stubEnv('NEXT_RUNTIME', 'edge');
 
-  it('does not validate on the edge runtime', async () => {
-    await expect(register({ NEXT_RUNTIME: 'edge' })).resolves.toBeUndefined();
+    await register();
+
+    expect(checkStartupEnvironment).not.toHaveBeenCalled();
   });
 });

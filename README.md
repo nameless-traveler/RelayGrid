@@ -22,7 +22,7 @@ Milestone 0 (developer foundation) is complete and green in CI. No product workf
 - Tenant isolation in the database: the API and worker connect as a restricted runtime role, and row-level security on `organizations` and `memberships` fails closed when no context is set
 - A shared cross-tenant test harness: every `/v1/orgs/:orgSlug` route is checked against a real database for non-members, removed members, each role, and a client-sent organization id
 - Shared API contracts: `@relaygrid/contracts` holds the zod schemas for the error body, pagination, organizations, and the signed-in user; the API uses them, an integration test checks real responses against them, and the OpenAPI 3.1 document for `/v1` is generated from them into [`packages/contracts/openapi/v1.json`](packages/contracts/openapi/v1.json) (`pnpm openapi:generate`; CI fails when it is stale)
-- A Next.js (App Router) shell in `apps/web`: a placeholder home page and `/health/live` and `/health/ready`; it validates `NEXT_PUBLIC_API_BASE_URL` when the server starts. There are no sign-in or onboarding pages yet
+- A Next.js (App Router) shell in `apps/web`: a placeholder home page and `/health/live` and `/health/ready`; the server exits with a message when `NEXT_PUBLIC_API_BASE_URL` is missing or malformed. There are no sign-in or onboarding pages yet
 - CI: format, lint, type check, unit tests, coverage thresholds, build, Compose startup, migrations, integration tests, and process-health smoke checks for the API, worker, and web app
 
 ## Planned features
