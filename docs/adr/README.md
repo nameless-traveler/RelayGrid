@@ -71,3 +71,4 @@ Until individual ADRs supersede them, the architectural direction documented in 
 | [0006](0006-hard-delete-delivery-records.md)                          | Accepted | Hard-delete delivery records; deactivate memberships |
 | [0007](0007-standard-api-error-body-and-cursor-pagination.md)         | Accepted | Standard API error body and cursor pagination        |
 | [0008](0008-outbox-table-relay-access-and-retention.md)               | Accepted | Outbox table, relay access, and retention            |
+| [0009](0009-serve-web-and-api-from-one-origin.md)                     | Accepted | Serve the web app and the API from one origin        |

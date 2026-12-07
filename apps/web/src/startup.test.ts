@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { checkStartupEnvironment } from './startup';
 
-const valid = { NEXT_PUBLIC_API_BASE_URL: 'http://localhost:4000' };
+const valid = { API_INTERNAL_URL: 'http://localhost:4000' };
 
 /** An `exit` that records the code and stops the function like a real exit. */
 function failingExit() {
@@ -29,7 +29,7 @@ describe('checkStartupEnvironment', () => {
 
     expect(exit).toHaveBeenCalledWith(1);
     expect(log).toHaveBeenCalledWith(
-      expect.stringContaining('NEXT_PUBLIC_API_BASE_URL'),
+      expect.stringContaining('API_INTERNAL_URL'),
     );
     log.mockRestore();
   });
