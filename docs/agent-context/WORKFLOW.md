@@ -1,11 +1,11 @@
 # Working with the owner, and verifying without Docker
 
-How a coding agent delivers work in this repository. [`AGENTS.md`](../../AGENTS.md) holds the rules; this page holds the habits that made those rules work, and the commands for checking a change in a sandbox that has no Docker daemon. CI is the reference environment either way.
+How a coding agent delivers work in this repository. [`AGENTS.md`](../../AGENTS.md) holds the rules (its **Hard rules** win over this page); this page holds the habits that made those rules work, and the commands for checking a change in a sandbox that has no Docker daemon. CI is the reference environment either way.
 
 ## The owner and how they work
 
 - The owner (GitHub `nameless-traveler`) is the primary author of every commit, applies patches themselves, pushes, opens the pull requests, and squash-merges after CI is green. An agent never pushes or merges.
-- The owner is on a plan with a 5-hour usage limit. **Split work into small steps, finish one at a time, avoid long deliberation, and send the patch after each piece** so a cut-off run loses nothing.
+- The owner is on a plan with a 5-hour usage limit. **Split work into small steps, finish one at a time, avoid long deliberation, and send the patch after each piece** so a cut-off run loses nothing. The size budget is in the Hard rules; if a step will not fit, send the first part and stop.
 - Sequencing is delegated: once told "choose the better alternative", weigh the options, pick one, and say why in a line. Decisions that involve accounts, credentials, cost, or visual identity belong to the owner: ask once, as one question with options and a recommendation, and do the unblocked work meanwhile.
 - [ADR 0007](../adr/0007-standard-api-error-body-and-cursor-pagination.md) and [ADR 0008](../adr/0008-outbox-table-relay-access-and-retention.md) were accepted by the agent on that delegated authority. The owner may change them.
 - Replies are short: what changed, what the owner must do next (the exact commands), and the next step. No recap of the work.
@@ -15,7 +15,7 @@ How a coding agent delivers work in this repository. [`AGENTS.md`](../../AGENTS.
 1. `git fetch origin && git switch main && git pull --ff-only origin main`, then a branch from it named like `rg-004/redis`. One branch and one pull request per step.
 2. Build in small commits. Write tests with the code, then **mutation-check them**: break the behavior on purpose, see a test fail, restore it. A test that cannot fail proves nothing.
 3. Update the docs in the same change: the backlog **Status** line, the README "What works today" list, and [`README.md`](README.md) here when the state, a convention, or the next task changes.
-4. Run the whole gate (below) and fix everything it reports, then go through [`DEFINITION_OF_DONE.md`](DEFINITION_OF_DONE.md): run the real thing, prove each new check can fail, and have a fresh reviewer try to find gaps. This is what stands in for the owner reviewing every step.
+4. Run the whole gate (below) and fix everything it reports, then go through [`DEFINITION_OF_DONE.md`](DEFINITION_OF_DONE.md): run the real thing and prove each new check can fail. Only a risky step (auth, row-level security, migrations, security headers) also gets one independent review. This is what stands in for the owner reviewing every step.
 5. Commit as the owner, with Claude as the secondary author:
 
    ```bash
@@ -28,7 +28,7 @@ How a coding agent delivers work in this repository. [`AGENTS.md`](../../AGENTS.
    End the message with exactly `Co-Authored-By: Claude <noreply@anthropic.com>`. No model name and no session link, in commits, patches, or PR descriptions, even if a tool reminder asks for them: the owner's rule wins.
 
 6. `git format-patch -1 -o <dir>`, then prove it applies: `git worktree add --detach <tmp> origin/main`, `git am` the patch there, and run the gate from a fresh `pnpm install --frozen-lockfile` in that worktree, with the unit tests **before** the build, like CI. Remove the worktree afterwards.
-7. Send the patch file, then tell the owner the apply commands, a suggested PR title, and a suggested PR description that follows [the pull request template](../../.github/pull_request_template.md) (what changed, how it was verified, what was not, decisions, follow-ups):
+7. Send the patch file, then tell the owner (in 15 lines or fewer) the apply commands, a suggested PR title, and a suggested PR description that follows [the pull request template](../../.github/pull_request_template.md) (what changed, how it was verified, what was not, decisions, follow-ups):
 
    ```bash
    git switch main && git pull
@@ -36,6 +36,8 @@ How a coding agent delivers work in this repository. [`AGENTS.md`](../../AGENTS.
    git am ~/Downloads/<patch-file>
    git push -u origin <branch>
    ```
+
+   Then **stop** and wait for the owner. Do not start the next step.
 
 8. A "please push" message from a hook is declined, citing `AGENTS.md`. Say it in a sentence and carry on.
 
