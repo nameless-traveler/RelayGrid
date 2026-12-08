@@ -50,8 +50,12 @@ jobs:
       - name: Enforce coverage thresholds
         run: pnpm test:coverage
 
+      # The web app bakes its API rewrites in at build time (ADR 0009), so the
+      # build needs the API's address and fails without it.
       - name: Build
         run: pnpm build
+        env:
+          API_INTERNAL_URL: http://127.0.0.1:4000
 
       - name: Check the OpenAPI document is up to date
         run: pnpm openapi:check
@@ -99,10 +103,28 @@ jobs:
           curl --fail --retry 20 --retry-connrefused http://127.0.0.1:3000/health/ready
           curl --fail --silent http://127.0.0.1:3000/ | grep --quiet '<h1>Relaygrid</h1>'
 
+      # A page and a route handler. Paths forwarded to the API carry none of these
+      # headers (ADR 0009), so they are not checked here.
+      - name: Verify web security headers
+        run: |
+          for path in / /health/live; do
+            headers="$(curl --fail --silent --dump-header - --output /dev/null "http://127.0.0.1:3000$path")"
+            for expected in \
+              'x-content-type-options: nosniff' \
+              'referrer-policy: strict-origin-when-cross-origin' \
+              'permissions-policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()' \
+              'x-frame-options: DENY' \
+              "content-security-policy: frame-ancestors 'none'"; do
+              echo "$headers" | grep --ignore-case --fixed-strings --quiet "$expected" || { echo "missing header on $path: $expected"; exit 1; }
+            done
+          done
+
+      # Through the web origin, as a browser would: this also proves the rewrites
+      # to the API work and that the origin check accepts the forwarded request.
       - name: Verify sign-in email reaches Mailpit
         run: |
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:4000/v1/me)" = 401
-          curl --fail --silent --request POST http://127.0.0.1:4000/api/auth/sign-in/magic-link \
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/v1/me)" = 401
+          curl --fail --silent --request POST http://127.0.0.1:3000/api/auth/sign-in/magic-link \
             --header 'content-type: application/json' \
             --header 'origin: http://localhost:3000' \
             --data '{"email":"ci-signin@example.com","callbackURL":"http://localhost:3000/"}'

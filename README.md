@@ -22,7 +22,7 @@ Milestone 0 (developer foundation) is complete and green in CI. No product workf
 - Tenant isolation in the database: the API and worker connect as a restricted runtime role, and row-level security on `organizations` and `memberships` fails closed when no context is set
 - A shared cross-tenant test harness: every `/v1/orgs/:orgSlug` route is checked against a real database for non-members, removed members, each role, and a client-sent organization id
 - Shared API contracts: `@relaygrid/contracts` holds the zod schemas for the error body, pagination, organizations, and the signed-in user; the API uses them, an integration test checks real responses against them, and the OpenAPI 3.1 document for `/v1` is generated from them into [`packages/contracts/openapi/v1.json`](packages/contracts/openapi/v1.json) (`pnpm openapi:generate`; CI fails when it is stale)
-- A Next.js (App Router) shell in `apps/web`: a placeholder home page and `/health/live` and `/health/ready`; the server exits with a message when `NEXT_PUBLIC_API_BASE_URL` is missing or malformed. There are no sign-in or onboarding pages yet
+- A Next.js (App Router) shell in `apps/web`: a placeholder home page and `/health/live` and `/health/ready`. It forwards `/api/auth/*` and `/v1/*` to the API, so the browser uses one origin ([ADR 0009](docs/adr/0009-serve-web-and-api-from-one-origin.md)), and adds baseline security headers; it needs `API_INTERNAL_URL` to build and to start. There are no sign-in or onboarding pages yet
 - CI: format, lint, type check, unit tests, coverage thresholds, build, Compose startup, migrations, integration tests, and process-health smoke checks for the API, worker, and web app
 
 ## Planned features
@@ -113,15 +113,15 @@ The command builds `@relaygrid/db` and runs the generated SQL in `packages/db/dr
 
 ### Signing in locally
 
-There is no web sign-in page yet, so try the API directly. With the services running, `pnpm db:migrate` applied, and the API started (copy `apps/api/.env.example` to `apps/api/.env` first):
+There is no web sign-in page yet, so try the sign-in endpoints directly, through the web app, which forwards them to the API. With the services running, `pnpm db:migrate` applied, and the API and the web app built and started as described under "Process configuration and health checks" below:
 
 ```bash
-curl -X POST http://localhost:4000/api/auth/sign-in/magic-link \
+curl -X POST http://localhost:3000/api/auth/sign-in/magic-link \
   -H 'content-type: application/json' -H 'origin: http://localhost:3000' \
   -d '{"email":"you@example.com","callbackURL":"http://localhost:3000/"}'
 ```
 
-Open Mailpit at `http://localhost:8025` and follow the link in the message. It signs you in and redirects to the web app, which is not built yet, so just open `http://localhost:4000/v1/me` in the same browser: it shows your user while signed in, and answers `401` otherwise.
+Open Mailpit at `http://localhost:8025` and follow the link in the message. It signs you in and redirects to the web app's home page. Then open `http://localhost:3000/v1/me` in the same browser: it shows your user while signed in, and answers `401` otherwise.
 
 ### Process configuration and health checks
 
@@ -148,7 +148,9 @@ pnpm --filter @relaygrid/web start
 
 For development with reloading, run `pnpm --filter @relaygrid/web dev` instead of the web build and start.
 
-The API exposes `GET /health/live` and `GET /health/ready` on port `4000`; the worker exposes the same endpoints on port `4001`. `ready` returns `503` with no details while PostgreSQL is unreachable (or, on the worker, Redis), and `live` is unaffected. Both validate their required configuration before listening and log request or event correlation IDs as `correlationId`. The web app serves the same two paths on port `3000`; each answers `200` with `{ "service": "web", "status": "ok" }` and the app refuses to start when `NEXT_PUBLIC_API_BASE_URL` is missing or malformed.
+The web build reads `API_INTERNAL_URL` (the API's address, server-only) and bakes it into the rewrites to `/api/auth/*` and `/v1/*`, so set it, in `apps/web/.env` or the environment, when you build; both work for `pnpm build` at the repository root too. The build fails with a message naming it when it is missing or malformed (a clean checkout has no `.env`, so copy `apps/web/.env.example` or run `API_INTERNAL_URL=http://localhost:4000 pnpm build`), and a different value at start-up does not change where requests go.
+
+The API exposes `GET /health/live` and `GET /health/ready` on port `4000`; the worker exposes the same endpoints on port `4001`. `ready` returns `503` with no details while PostgreSQL is unreachable (or, on the worker, Redis), and `live` is unaffected. Both validate their required configuration before listening and log request or event correlation IDs as `correlationId`. The web app serves the same two paths on port `3000`; each answers `200` with `{ "service": "web", "status": "ok" }` and the app refuses to start when `API_INTERNAL_URL` is missing or malformed.
 
 Run the workspace checks with:
 

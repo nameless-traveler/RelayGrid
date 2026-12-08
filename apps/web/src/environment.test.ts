@@ -6,14 +6,29 @@ describe('loadWebConfiguration', () => {
   it('accepts an absolute API URL', () => {
     expect(
       loadWebConfiguration({
-        NEXT_PUBLIC_API_BASE_URL: 'http://localhost:4000',
+        API_INTERNAL_URL: 'http://localhost:4000',
       }),
-    ).toEqual({ NEXT_PUBLIC_API_BASE_URL: 'http://localhost:4000' });
+    ).toEqual({ API_INTERNAL_URL: 'http://localhost:4000' });
   });
 
   it('rejects a malformed API URL', () => {
     expect(() =>
-      loadWebConfiguration({ NEXT_PUBLIC_API_BASE_URL: 'not-a-url' }),
-    ).toThrow('NEXT_PUBLIC_API_BASE_URL');
+      loadWebConfiguration({ API_INTERNAL_URL: 'not-a-url' }),
+    ).toThrow('API_INTERNAL_URL');
+  });
+
+  it.each(['localhost:4000', 'ftp://api.internal', 'javascript:alert(1)'])(
+    'rejects %s, which is not an http or https URL',
+    (value) => {
+      expect(() => loadWebConfiguration({ API_INTERNAL_URL: value })).toThrow(
+        'API_INTERNAL_URL',
+      );
+    },
+  );
+
+  it('accepts an https API URL', () => {
+    expect(
+      loadWebConfiguration({ API_INTERNAL_URL: 'https://api.internal' }),
+    ).toEqual({ API_INTERNAL_URL: 'https://api.internal' });
   });
 });
