@@ -1,0 +1,56 @@
+/*
+ * Relaygrid design tokens and component styles. Neutral and high-contrast on
+ * purpose: brand name, colors, and logo are the owner's call. To rebrand, change
+ * --rg-color-accent and --rg-color-on-accent (and --rg-color-focus) in both
+ * themes below; `styles.test.ts` fails if a pair drops under WCAG 2.2 AA.
+ * Colors are six-digit hex so that the test can read them.
+ *
+ * The app sets the page defaults from the tokens, for example
+ * `body { background: var(--rg-color-bg); color: var(--rg-color-text);
+ * font: var(--rg-font-size-md) / var(--rg-line-height) var(--rg-font-sans); }`.
+ */
+:root {
+  color-scheme: light dark;
+
+  --rg-font-sans:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --rg-font-size-sm: 0.875rem;
+  --rg-font-size-md: 1rem;
+  --rg-font-size-lg: 1.25rem;
+  --rg-font-size-xl: 1.75rem;
+  --rg-line-height: 1.5;
+
+  --rg-space-1: 0.25rem;
+  --rg-space-2: 0.5rem;
+  --rg-space-3: 0.75rem;
+  --rg-space-4: 1rem;
+  --rg-space-6: 1.5rem;
+  --rg-space-8: 2rem;
+  --rg-radius: 0.375rem;
+  --rg-target-min: 2.75rem;
+  --rg-focus-width: 3px;
+  --rg-focus-offset: 2px;
+
+  --rg-color-bg: #ffffff;
+  --rg-color-text: #111827;
+  --rg-color-text-muted: #4b5563;
+  --rg-color-border: #6b7280;
+  --rg-color-accent: #1d4ed8;
+  --rg-color-on-accent: #ffffff;
+  --rg-color-danger: #b91c1c;
+  --rg-color-focus: #1d4ed8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --rg-color-bg: #0b0f19;
+    --rg-color-text: #f3f4f6;
+    --rg-color-text-muted: #9ca3af;
+    --rg-color-border: #6b7280;
+    --rg-color-accent: #93c5fd;
+    --rg-color-on-accent: #0b0f19;
+    --rg-color-danger: #fca5a5;
+    --rg-color-focus: #93c5fd;
+  }
+}
