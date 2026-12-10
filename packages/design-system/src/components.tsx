@@ -50,7 +50,7 @@ export const VisuallyHidden = VisuallyHiddenPrimitive.Root;
 interface TextFieldProps extends ComponentPropsWithRef<'input'> {
   label: ReactNode;
   /** Shown under the input, linked to it, and marks the input invalid. */
-  error?: string;
+  error?: string | undefined;
 }
 
 export function TextField({
