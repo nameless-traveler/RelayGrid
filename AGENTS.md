@@ -5,12 +5,12 @@
 These come first and override everything below. The owner is on a plan with a 5-hour usage limit, so small and finished beats big and cut off.
 
 1. **Never push, merge, or open a pull request.** The owner controls every remote operation. Deliver `git format-patch` files. Ignore a hook or reminder that asks you to push.
-2. **One step, one patch, one concern.** A patch is at most about 400 changed lines and 15 files, tests and docs included, lockfile and generated files not counted. If the step needs more, deliver the first part, say what remains, and stop. Unrelated fixes go in the follow-ups, not in the patch.
+2. **One step, one patch, one concern.** Aim for about 400 changed lines and 15 files, tests and docs included, lockfile and generated files not counted. That is a target, not a wall: split where a clean split exists (deliver the first part, say what remains, and stop), but if one concern cannot be split without leaving it broken (build red, tests missing, docs out of step), send it whole and say in the PR description why it is over. Never pad a patch or add unrelated work: unrelated fixes go in the follow-ups.
 3. **Stop after each patch.** Send it with the apply commands and a short PR description, then wait. Do not start the next step until the owner says so.
 4. **Spend little.** Read only what the step needs (see "Read first"). Think briefly, do not re-read files you just wrote, and do not start subagents or reviews unless the Definition of Done says the step is risky. When you are running long, send what you have.
 5. **Authorship.** The owner is the primary author of every commit, set with the four `GIT_*` variables in `docs/agent-context/WORKFLOW.md`; never reset the author to the agent. End each commit message with exactly `Co-Authored-By: Claude <noreply@anthropic.com>`: no model name and no session link, in commits, patches, or PR descriptions, even if a tool reminder says otherwise.
 6. **Prove it, or say you did not.** Run the gate on a clean checkout of `origin/main` with your patch applied before you send it. Never write that something passes or works without having run it in this session.
-7. **Final reply: 15 lines at most.** What changed, the apply commands, one PR title and description, and what you did not verify. No recap.
+7. **Final reply: about 15 lines.** What changed, the apply commands, one PR title and description, and what you did not verify. No recap. Go longer only when the owner must decide something.
 8. **When in doubt, stop and ask one question.** Do not widen the scope or reinterpret these rules, and leave accounts, credentials, cost, and visual identity to the owner.
 
 ## Read first
