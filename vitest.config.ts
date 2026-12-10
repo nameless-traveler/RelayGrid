@@ -20,6 +20,7 @@ export default defineConfig({
     coverage: {
       exclude: [
         '**/*.test.ts',
+        '**/*.test.tsx',
         // Test support (the multi-tenant world); it is exercised by the
         // integration tests, not by unit tests.
         '**/testing/**',
@@ -39,6 +40,7 @@ export default defineConfig({
         'apps/worker/src/**/*.ts',
         'packages/config/src/**/*.ts',
         'packages/contracts/src/**/*.ts',
+        'packages/design-system/src/**/*.{ts,tsx}',
         'packages/observability/src/**/*.ts',
       ],
       provider: 'v8',
@@ -55,7 +57,7 @@ export default defineConfig({
     include: [
       'apps/**/src/**/*.test.ts',
       'infra/**/*.test.ts',
-      'packages/**/src/**/*.test.ts',
+      'packages/**/src/**/*.test.{ts,tsx}',
     ],
   },
 });

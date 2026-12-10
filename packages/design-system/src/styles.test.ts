@@ -86,6 +86,25 @@ describe.each(themes)('%s theme sizes', (_name, theme) => {
   });
 });
 
+describe('component styles', () => {
+  it('sizes buttons and inputs from the touch-target token', () => {
+    expect(css).toMatch(
+      /\.rg-button \{[^}]*min-height: var\(--rg-target-min\)/,
+    );
+    expect(css).toMatch(/\.rg-input \{[^}]*min-height: var\(--rg-target-min\)/);
+  });
+
+  it('draws the focus ring on every control and never removes the outline', () => {
+    for (const control of ['.rg-button', '.rg-link', '.rg-input']) {
+      expect(css).toContain(`${control}:focus-visible`);
+    }
+    expect(css).toMatch(
+      /:focus-visible \{[^}]*outline: var\(--rg-focus-width\) solid var\(--rg-color-focus\)/,
+    );
+    expect(css).not.toMatch(/outline:\s*(none|0)\b/);
+  });
+});
+
 it('has no motion, or respects prefers-reduced-motion if some is added', () => {
   if (/\b(transition|animation)\b/.test(css)) {
     expect(css).toContain('prefers-reduced-motion');
