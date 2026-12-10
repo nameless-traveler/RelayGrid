@@ -15,14 +15,34 @@ These come first and override everything below. The owner is on a plan with a 5-
 
 ## Read first
 
-Always: the hard rules above, `docs/agent-context/NEXT_TASK.md` (the task to build now), `docs/agent-context/WORKFLOW.md` (how to deliver and verify, including in a sandbox without Docker), and `docs/agent-context/DEFINITION_OF_DONE.md` (what to prove). Open `docs/agent-context/README.md` (state, architecture, conventions) and `docs/IMPLEMENTATION_BACKLOG.md` (acceptance criteria) only for the part you are changing; search them by heading instead of reading them whole.
+Always read, in this order:
 
-Keep the product model focused on delivery dependencies, readiness, decisions, and risk. Preserve the tenant, domain-boundary, dependency-graph, activity-event, and transactional-outbox invariants in the working context.
+1. `docs/agent-context/NEXT_TASK.md` (the task to build now)
+2. `docs/agent-context/WORKFLOW.md` (how to deliver and verify, including in a sandbox without Docker; it holds the one copy of the gate)
+3. `docs/agent-context/DEFINITION_OF_DONE.md` (what to prove)
+
+Before changing a subsystem, open the matching heading of `docs/agent-context/README.md` and, for acceptance criteria, the task's entry in `docs/IMPLEMENTATION_BACKLOG.md`. Do not read either whole; use the headings. In the README: "Repository map" (where code lives), "Conventions the code relies on" (how the API, auth, tenant, test, and web code work), "Open follow-ups" (known gaps), "Architecture to preserve" (background for the invariants below).
+
+This file is the only place that states the reading order and the rules that bind every task. If another page holds a critical rule that applies to all tasks, move it to "Invariants" below and let that page explain the detail: a critical rule that sits only in a page read on demand can be broken without anyone noticing.
+
+Keep the product model focused on delivery dependencies, readiness, decisions, and risk.
+
+## Invariants (never break)
+
+Rules that apply to every task. Tests or CI catch some of them; for the rest, this list is the only guard. The README ("Conventions the code relies on", "Architecture to preserve") explains where each one lives in the code; if the two disagree, this list wins and the README is fixed.
+
+- **Tenant safety.** Every tenant-owned table has `organization_id` and row-level security. The API and worker connect as the restricted `relaygrid_app` role, never the owner role, and every tenant query goes through `withContext(db, { userId, organizationId }, ...)` in `packages/db`.
+- **Organization routes.** Handlers under `/v1/orgs/:orgSlug` take the tenant from `getTenant(request)` only; a client-sent organization id is rejected with `400`. A non-member and an unknown slug both get `404`, never `403`.
+- **Contract first.** A new tenant route is added to `tenantRouteSpecs`, to `apps/api/src/contract.integration.test.ts`, and to the OpenAPI operations (`pnpm openapi:generate`). Never edit `packages/contracts/openapi/v1.json` by hand.
+- **Errors.** Throw `ApiError`; every error body is `{ error: { code, message, correlationId, fields? } }` ([ADR 0007](docs/adr/0007-standard-api-error-body-and-cursor-pagination.md)). Web pages show text chosen from `code`, never the server `message`.
+- **Outbox.** A business mutation persists its outbox event in the same transaction (`withOutbox`, [ADR 0001](docs/adr/0001-use-transactional-outbox.md)).
+- **Auth.** Routes depend on the `AuthPort` interface, not on Better Auth, which is used only inside `apps/api/src/auth/`. Keep `disableOriginCheck: false` in `better-auth.ts`. The browser reaches the API only through the web origin ([ADR 0009](docs/adr/0009-serve-web-and-api-from-one-origin.md)).
+- **Domain rules** (from RG-005 on). They stay framework-independent: route, schema and auth, use case, repository and transaction, domain event, outbox. Dependency edges are directed, unique, non-self-referential, and acyclic; activity events are append-only; state changes that carry meaning use explicit commands.
 
 ## Working rules
 
 - Work in backlog order unless a documented dependency changes.
-- Make focused local commits at meaningful milestones. The owner applies your `git format-patch` files with `git am`; one branch and one pull request per backlog step (see `docs/agent-context/README.md`, "How changes ship").
+- Make focused local commits at meaningful milestones. The owner applies your `git format-patch` files with `git am`; one branch and one pull request per backlog step (see `docs/agent-context/WORKFLOW.md`, "Delivering one backlog step").
 - Prefer small, reviewable steps. Finish and verify one step before starting the next. A step is done only when `docs/agent-context/DEFINITION_OF_DONE.md` is satisfied with evidence.
 - When a required local tool is unavailable, state the missing tool, why it matters, and the exact verification command. Do not treat recurring temporary downloads as a substitute for a permanent local toolchain.
 - Do not weaken CI, skip lockfile validation, or hide an unavailable validation step. Record the follow-up in `docs/agent-context/README.md` instead.
@@ -32,4 +52,4 @@ Keep the product model focused on delivery dependencies, readiness, decisions, a
 
 ## Quality gate
 
-For TypeScript changes, run `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:coverage`, and `pnpm build`. Keep the CI workflow aligned with those commands plus Docker Compose and process-health checks.
+What to run before sending, in CI order, is in `docs/agent-context/WORKFLOW.md` ("The gate"); that is the only copy. Keep the CI workflow aligned with it plus Docker Compose and process-health checks.
