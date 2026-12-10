@@ -7,10 +7,9 @@ Keep this handoff short. Record only the product boundaries, implementation stat
 **The reading order lives in one place: [`AGENTS.md`](../../AGENTS.md), "Read first".** Follow it, and do not read this file or [`docs/IMPLEMENTATION_BACKLOG.md`](../IMPLEMENTATION_BACKLOG.md) whole: open them only for the part you are changing. The full rationale is in [`docs/PROJECT_PLAN.md`](../PROJECT_PLAN.md); decisions are in [`docs/adr/`](../adr/README.md).
 
 - **Goal:** build Relaygrid, a multi-tenant delivery-operations platform (see [Product](#product)). The owner builds it one small backlog step at a time, one branch and pull request per step, and wants a CI-green `main` after every step.
-- **State:** the foundation is finished. Milestone 0 (tooling, CI, local services) and RG-004 (database and API conventions) are done, and RG-003 is done except the web sign-in and onboarding pages: users, magic-link sign-in, organizations with four roles, row-level-security tenant isolation, the cross-tenant test harness, the standard error body, pagination, the transactional outbox table, shared zod contracts, and a generated OpenAPI document. **No product workflow exists yet** (no initiatives, checkpoints, or dependencies), and `apps/web` is a small Next.js shell (home page, health routes, API forwarding, security headers) with no sign-in pages, styling, or design system.
-- **Next task:** the web sign-in and onboarding pages that finish RG-003; the steps and the open owner decisions are in [`NEXT_TASK.md`](NEXT_TASK.md). RG-005 (initiatives and workstreams) follows.
+- **State and next task:** the foundation (tooling, CI, tenant isolation, authentication, API conventions, the outbox table, shared contracts, the OpenAPI document) is finished, and **no product workflow exists yet** (no initiatives, checkpoints, or dependencies). See [Current status](#current-status) and [`NEXT_TASK.md`](NEXT_TASK.md) for what is done and what comes next.
 - **Settled decisions:** transactional outbox ([ADR 0001](../adr/0001-use-transactional-outbox.md)), row-level security as defense in depth ([0004](../adr/0004-use-postgresql-row-level-security-as-defense-in-depth.md)), active organization from the URL path ([0005](../adr/0005-select-active-organization-from-url-path.md)), hard delete with deactivated memberships ([0006](../adr/0006-hard-delete-delivery-records.md)), error body and cursor pagination ([0007](../adr/0007-standard-api-error-body-and-cursor-pagination.md)), outbox table, relay access, and retention ([0008](../adr/0008-outbox-table-relay-access-and-retention.md)). Open data-model questions live in [`docs/DATA_MODEL.md`](../DATA_MODEL.md).
-- **How work ships:** see [How changes ship](#how-changes-ship) and [`WORKFLOW.md`](WORKFLOW.md). The agent never pushes; it sends `git format-patch` files.
+- **How work ships:** the Hard rules in [`AGENTS.md`](../../AGENTS.md) and [`WORKFLOW.md`](WORKFLOW.md).
 
 ### Repository map
 
@@ -35,9 +34,11 @@ Keep this handoff short. Record only the product boundaries, implementation stat
 
 ### Conventions the code relies on
 
+The rules that bind every task are in [`AGENTS.md`](../../AGENTS.md) ("Invariants (never break)"). This section says where they live in the code and adds the conventions that matter only for one subsystem.
+
 - Request and response shapes live in `packages/contracts/src` (zod). A route parses its input with a contract schema, and `apps/api/src/contract.integration.test.ts` must cover each route's responses; add both when adding a route, and describe the route in `packages/contracts/src/openapi.ts` (then run `pnpm openapi:generate`); `apps/api/src/openapi.test.ts` fails when the document and the registered `/v1` routes differ. The auth endpoints under `/api/auth` belong to Better Auth and are not in the document yet; describe the ones the web pages use when they are built. `membershipRoles` is defined in both `contracts` and `db` (contracts must not depend on the database); the contract test fails if they differ. `GET /v1/me` returns only `id`, `email`, and `name`, not the whole Better Auth user.
 - Error responses use the standard body from [ADR 0007](../adr/0007-standard-api-error-body-and-cursor-pagination.md): `{ error: { code, message, correlationId, fields? } }`. Throw `ApiError` (see `apps/api/src/http/errors.ts`) instead of replying by hand; [`docs/API_CONVENTIONS.md`](../API_CONVENTIONS.md) is the route-writing guide.
-- Authentication lives in `apps/api/src/auth/`. Routes depend on the `AuthPort` interface, and `better-auth.ts` is the only file that imports Better Auth. The browser reaches the API only through the web origin, which forwards `/api/auth/*` and `/v1/*` ([ADR 0009](../adr/0009-serve-web-and-api-from-one-origin.md)), so `AUTH_BASE_URL` and `WEB_BASE_URL` are both the public web origin (links point at it; it is the redirect target and the only allowed caller). The web app reads the API's address from the server-only `API_INTERNAL_URL`, and `next build` bakes it in: it must be set for the build, not only at start-up.
+- Authentication lives in `apps/api/src/auth/`. Routes depend on the `AuthPort` interface, and Better Auth is used only inside `apps/api/src/auth/` (`better-auth.ts` builds it, and `plugin.ts` uses its Node header helper). The browser reaches the API only through the web origin, which forwards `/api/auth/*` and `/v1/*` ([ADR 0009](../adr/0009-serve-web-and-api-from-one-origin.md)), so `AUTH_BASE_URL` and `WEB_BASE_URL` are both the public web origin (links point at it; it is the redirect target and the only allowed caller). The web app reads the API's address from the server-only `API_INTERNAL_URL`, and `next build` bakes it in: it must be set for the build, not only at start-up.
 - Better Auth skips its callback-URL and origin checks when it detects a test environment. `better-auth.ts` pins `disableOriginCheck: false` so the integration tests exercise the production protection; do not remove it.
 - `better-auth.ts` is excluded from the unit-test coverage thresholds and is covered by `apps/api/src/auth/auth.integration.test.ts`. The CI smoke step also sends a real magic link and checks that Mailpit received it.
 - The API and worker connect as the restricted `relaygrid_app` role; `pnpm db:migrate` (owner credentials) creates it and sets its password from `RUNTIME_ROLE_PASSWORD` ([ADR 0004](../adr/0004-use-postgresql-row-level-security-as-defense-in-depth.md)). Row-level security covers `organizations` and `memberships`; every query goes through `withContext(db, { userId, organizationId }, ...)` in `packages/db`. New tenant-owned tables need their own policies in their migration.
@@ -62,18 +63,10 @@ Keep this handoff short. Record only the product boundaries, implementation stat
 - Confirm the full gate and Compose stack on a permanent local Node 22 / pnpm 10 / Docker toolchain; CI is currently the only verified environment.
 - Optional: replace `pnpm/action-setup` with its successor `pnpm/setup` when convenient.
 
-## How changes ship
+## Merging and dependency updates
 
-- **Branches and PRs:** one branch and one pull request per backlog step, named like `rg-003/db-foundation`. Open a draft PR on the first push so CI runs early. The owner squash-merges after CI is green.
-- **Docs in the same PR:** update the backlog **Status** line, the README "What works today" list, "Current status" above, and [`NEXT_TASK.md`](NEXT_TASK.md) whenever a step starts or finishes. When the task in `NEXT_TASK.md` is done, replace it with the next one.
-- **Agents without push access** (the usual case; details and the exact commands are in [`WORKFLOW.md`](WORKFLOW.md)) deliver work as `git format-patch` files that the owner applies with `git am`, then pushes. Do not push or merge unless the owner asks.
-- **Authorship:** the owner is the primary author of every commit. Claude is only a secondary author through a `Co-Authored-By:` trailer.
+- **Merging:** the owner opens each pull request (a draft on the first push, so CI runs early) and squash-merges after CI is green. Agents never push or open pull requests; see [`AGENTS.md`](../../AGENTS.md) and [`WORKFLOW.md`](WORKFLOW.md).
 - **Dependabot** opens weekly update PRs (npm, GitHub Actions, Compose images). It ignores `@types/node` major bumps and PostgreSQL major bumps on purpose. Merge its PRs one at a time after green CI. `@dependabot rebase` is unreliable; use GitHub's **Update branch** button instead.
-
-## Environment notes
-
-- Agent sandboxes may not run a Docker daemon. CI is the reference for Compose and health checks; say so rather than skipping them silently.
-- PostgreSQL 18 images keep data under `/var/lib/postgresql/18/docker`, so Compose mounts the parent directory with the volume `postgres-18-data`. After pulling changes that touch the database image, run `pnpm services:down` before `pnpm services:up`.
 
 ## Required local environment
 
@@ -83,13 +76,19 @@ Keep this handoff short. Record only the product boundaries, implementation stat
 
 The workspace and CI commands assume all three are available. CI is the reference environment; install the same versions locally before relying on local validation.
 
+PostgreSQL 18 images keep data under `/var/lib/postgresql/18/docker`, so Compose mounts the parent directory with the volume `postgres-18-data`. After pulling changes that touch the database image, run `pnpm services:down` before `pnpm services:up`.
+
 ## Product
 
 Relaygrid helps cross-functional teams manage deadline-driven initiatives through dependencies, readiness checks, decisions, and visible delivery risk.
 
 The core records are initiatives, workstreams, checkpoints, dependency edges, readiness checks, decision records, risk signals, activity events, and notifications. The product centers on a delivery map and readiness review, then guides each contributor to the next useful action.
 
+The delivery order (milestones and items) is in [`docs/IMPLEMENTATION_BACKLOG.md`](../IMPLEMENTATION_BACKLOG.md).
+
 ## Architecture to preserve
+
+Background for the rules in [`AGENTS.md`](../../AGENTS.md) ("Invariants (never break)"), which win if the two ever disagree.
 
 - pnpm/Turborepo monorepo: Next.js web app, Fastify API, and BullMQ worker.
 - Shared packages: `domain`, `db`, `contracts`, `design-system`, `config`, and `observability`.
@@ -103,18 +102,11 @@ Draft design notes for RG-003 onward: [`docs/DATA_MODEL.md`](../DATA_MODEL.md) a
 
 ## Invariants
 
-- Dependency edges are directed, unique, non-self-referential, and acyclic.
-- Activity events are append-only; risk and readiness summaries are reproducible from authoritative records.
-- Use explicit commands for state transitions with meaningful invariants or events.
+The rules that bind every task, including the dependency-graph and activity-event rules, are stated in [`AGENTS.md`](../../AGENTS.md) ("Invariants (never break)"). Beyond those:
+
+- Risk and readiness summaries are reproducible from authoritative records.
 - Keep tenant scoping explicit at every data-access boundary.
 
-## Development sequence
+## Keeping this handoff current
 
-1. **Quality gate:** unit tests, coverage thresholds, Docker Compose validation, and API/worker health smoke checks in CI.
-2. **RG-003/004:** authentication, tenant isolation, database conventions, API contracts, and transactional outbox.
-3. **RG-005–007:** initiatives, checkpoints, dependencies, readiness, decisions, and deterministic risk signals.
-4. **RG-008–010:** delivery map, personal queue, notifications, attachments, and release safeguards.
-
-## Baseline commands
-
-Run `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:coverage`, `pnpm build`, and `pnpm openapi:check` before treating a TypeScript change as complete, and `pnpm db:migrate` with `pnpm test:integration` when the change touches the database, the API, or the worker ([`WORKFLOW.md`](WORKFLOW.md) shows how to run them without Docker). CI must run the same checks plus Docker Compose and process-health smoke checks. Root `AGENTS.md` directs new coding agents here and to the implementation backlog (`CLAUDE.md` imports it, because Claude Code loads `CLAUDE.md`, not `AGENTS.md`; keep the rules in `AGENTS.md` only); update this handoff whenever the active milestone, architecture, quality gate, delivery sequence, or workflow changes.
+The commands to run before sending a change are in [`WORKFLOW.md`](WORKFLOW.md) ("The gate"); there is no second copy. Root `AGENTS.md` directs new coding agents (`CLAUDE.md` imports it, because Claude Code loads `CLAUDE.md`, not `AGENTS.md`; keep the rules in `AGENTS.md` only). Update this handoff whenever the active milestone, architecture, quality gate, delivery sequence, or workflow changes.
