@@ -1,0 +1,33 @@
+/* Page defaults, built from the design tokens (packages/design-system). */
+body {
+  margin: 0;
+  background: var(--rg-color-bg);
+  color: var(--rg-color-text);
+  font: var(--rg-font-size-md) / var(--rg-line-height) var(--rg-font-sans);
+}
+
+main {
+  box-sizing: border-box;
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: var(--rg-space-6) var(--rg-space-4);
+}
+
+h1 {
+  font-size: var(--rg-font-size-xl);
+}
+
+h2 {
+  font-size: var(--rg-font-size-lg);
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--rg-space-4);
+}
+
+form .rg-field {
+  align-self: stretch;
+}

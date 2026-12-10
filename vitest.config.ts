@@ -11,6 +11,9 @@ export default defineConfig({
       '@relaygrid/contracts': fileURLToPath(
         new URL('./packages/contracts/src/index.ts', import.meta.url),
       ),
+      '@relaygrid/design-system': fileURLToPath(
+        new URL('./packages/design-system/src/index.ts', import.meta.url),
+      ),
       '@relaygrid/observability': fileURLToPath(
         new URL('./packages/observability/src/index.ts', import.meta.url),
       ),
@@ -33,10 +36,16 @@ export default defineConfig({
         // runs without PostgreSQL, so apps/api/src/auth/auth.integration.test.ts
         // covers it (pnpm test:integration, which CI runs).
         'apps/api/src/auth/better-auth.ts',
+        // Next.js route wiring with no logic of its own: a page reads its
+        // parameters and renders a component that has its own tests. The
+        // browser flow test (NEXT_TASK step 6) covers them; the build and type
+        // check cover them until then.
+        'apps/web/src/app/**/layout.tsx',
+        'apps/web/src/app/**/page.tsx',
       ],
       include: [
         'apps/api/src/**/*.ts',
-        'apps/web/src/**/*.ts',
+        'apps/web/src/**/*.{ts,tsx}',
         'apps/worker/src/**/*.ts',
         'packages/config/src/**/*.ts',
         'packages/contracts/src/**/*.ts',
@@ -55,7 +64,7 @@ export default defineConfig({
     // Integration tests need PostgreSQL and run with `pnpm test:integration`.
     exclude: [...configDefaults.exclude, '**/*.integration.test.ts'],
     include: [
-      'apps/**/src/**/*.test.ts',
+      'apps/**/src/**/*.test.{ts,tsx}',
       'infra/**/*.test.ts',
       'packages/**/src/**/*.test.{ts,tsx}',
     ],
