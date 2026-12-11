@@ -46,7 +46,7 @@ describe('asking for a link', () => {
       method: 'POST',
       body: {
         email: 'ada@example.com',
-        callbackURL: '/',
+        callbackURL: '/orgs',
         errorCallbackURL: '/sign-in',
       },
     });

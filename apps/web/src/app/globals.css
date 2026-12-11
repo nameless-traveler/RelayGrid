@@ -31,3 +31,17 @@ form {
 form .rg-field {
   align-self: stretch;
 }
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rg-space-2) var(--rg-space-4);
+  padding: var(--rg-space-3) var(--rg-space-4);
+  border-bottom: 1px solid var(--rg-color-border);
+}
+
+.app-header p {
+  margin: 0;
+}
