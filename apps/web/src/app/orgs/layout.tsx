@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 
 import { requireUser } from '../../session';
 
+import { SignOutButton } from './sign-out-button';
+
 export default async function SignedInLayout({
   children,
 }: {
@@ -15,6 +17,7 @@ export default async function SignedInLayout({
         <p>
           Signed in as <strong>{user.email}</strong>
         </p>
+        <SignOutButton />
       </header>
       {children}
     </>

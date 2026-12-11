@@ -36,10 +36,11 @@ export default defineConfig({
         // runs without PostgreSQL, so apps/api/src/auth/auth.integration.test.ts
         // covers it (pnpm test:integration, which CI runs).
         'apps/api/src/auth/better-auth.ts',
-        // Next.js route wiring with no logic of its own: a page reads its
-        // parameters and renders a component that has its own tests. The
-        // browser flow test (NEXT_TASK step 6) covers them; the build and type
-        // check cover them until then.
+        // Next.js route wiring: a page reads its parameters and renders a
+        // component that has its own tests. The guard calls in orgs/layout.tsx
+        // and orgs/page.tsx have their own unit tests; the browser flow test
+        // (NEXT_TASK step 6) covers the rest, and the build and type check
+        // cover it until then.
         'apps/web/src/app/**/layout.tsx',
         'apps/web/src/app/**/page.tsx',
       ],

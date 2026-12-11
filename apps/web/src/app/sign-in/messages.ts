@@ -41,6 +41,14 @@ export function problemFromStatus(status: number | null): SignInProblem {
 }
 
 /**
+ * `/sign-in?signed-out=1` is where sign-out sends the visitor, so the page can
+ * say so and put focus there instead of leaving it on nothing.
+ */
+export function cameFromSignOut(param: string | string[] | undefined): boolean {
+  return (Array.isArray(param) ? param[0] : param) === '1';
+}
+
+/**
  * The `error` in `/sign-in?error=…` (as the page receives it), which Better Auth adds when it sends the
  * visitor back from a link that did not work. `INVALID_TOKEN` covers a link
  * that expired, was already used, or never existed (the API does not tell them
