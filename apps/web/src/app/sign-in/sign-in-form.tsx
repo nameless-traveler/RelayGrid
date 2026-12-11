@@ -11,7 +11,7 @@ const emailSchema = z.email();
 /**
  * Asks the API to email a sign-in link. The browser only talks to the web
  * origin, which forwards `/api/auth/*` (ADR 0009). After the link works the
- * visitor lands on `/`; a link that does not work lands back here with
+ * visitor lands on `/orgs`; a link that does not work lands back here with
  * `?error=`, which the page turns into `linkProblem`.
  */
 export function SignInForm({
@@ -72,7 +72,7 @@ export function SignInForm({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           email: parsed.data,
-          callbackURL: '/',
+          callbackURL: '/orgs',
           errorCallbackURL: '/sign-in',
         }),
       });

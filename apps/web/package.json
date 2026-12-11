@@ -5,6 +5,7 @@
   "type": "module",
   "dependencies": {
     "@relaygrid/config": "workspace:*",
+    "@relaygrid/contracts": "workspace:*",
     "@relaygrid/design-system": "workspace:*",
     "next": "^16.5.0",
     "react": "^19.3.1",
