@@ -16,8 +16,10 @@ const emailSchema = z.email();
  */
 export function SignInForm({
   linkProblem,
+  signedOut = false,
 }: {
   linkProblem?: SignInProblem | undefined;
+  signedOut?: boolean | undefined;
 }) {
   const [sentTo, setSentTo] = useState<string | undefined>();
   const [sending, setSending] = useState(false);
@@ -28,11 +30,15 @@ export function SignInForm({
   const alert = useRef<HTMLParagraphElement>(null);
   const status = useRef<HTMLDivElement>(null);
   const returning = useRef(false);
+  const [signedOutNote, setSignedOutNote] = useState(signedOut);
+  const note = useRef<HTMLParagraphElement>(null);
+  const arrivedFromSignOut = useRef(signedOut);
 
   // Focus goes where the visitor needs to look next: the confirmation after
   // the link was sent, the field when the address is wrong or they came back
   // to change it, otherwise the message (including the one a bad link brought
-  // them here with).
+  // them here with). On arrival from sign-out, which removed the button that
+  // had focus, it is the note, unless a message has a better claim.
   useEffect(() => {
     if (sentTo !== undefined) {
       status.current?.focus();
@@ -41,7 +47,11 @@ export function SignInForm({
       input.current?.focus();
     } else if (problem !== undefined) {
       alert.current?.focus();
+    } else if (arrivedFromSignOut.current) {
+      note.current?.focus();
     }
+
+    arrivedFromSignOut.current = false;
   }, [sentTo, problem]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -65,6 +75,7 @@ export function SignInForm({
 
     setSending(true);
     setProblem(undefined);
+    setSignedOutNote(false);
 
     try {
       const response = await fetch('/api/auth/sign-in/magic-link', {
@@ -111,22 +122,31 @@ export function SignInForm({
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate>
-      <TextField
-        label="Email"
-        name="email"
-        type="email"
-        autoComplete="email"
-        required
-        ref={input}
-        error={problem === 'invalid_email' ? problemText(problem) : undefined}
-      />
-      {problem !== undefined && problem !== 'invalid_email' ? (
-        <FormError ref={alert} tabIndex={-1}>
-          {problemText(problem)}
-        </FormError>
+    <>
+      {signedOutNote ? (
+        <p role="status" tabIndex={-1} ref={note}>
+          You are signed out.
+        </p>
       ) : null}
-      <Button type="submit">{sending ? 'Sending…' : 'Email me a link'}</Button>
-    </form>
+      <form onSubmit={onSubmit} noValidate>
+        <TextField
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          required
+          ref={input}
+          error={problem === 'invalid_email' ? problemText(problem) : undefined}
+        />
+        {problem !== undefined && problem !== 'invalid_email' ? (
+          <FormError ref={alert} tabIndex={-1}>
+            {problemText(problem)}
+          </FormError>
+        ) : null}
+        <Button type="submit">
+          {sending ? 'Sending…' : 'Email me a link'}
+        </Button>
+      </form>
+    </>
   );
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  cameFromSignOut,
   problemFromLinkError,
   problemFromStatus,
   problemText,
@@ -47,6 +48,17 @@ describe('problemFromLinkError', () => {
     expect(problemFromLinkError('<script>alert(1)</script>')).toBe(
       'sign_in_failed',
     );
+  });
+});
+
+describe('cameFromSignOut', () => {
+  it('is true only for the flag that sign-out adds', () => {
+    expect(cameFromSignOut('1')).toBe(true);
+    expect(cameFromSignOut(['1', '0'])).toBe(true);
+    expect(cameFromSignOut(undefined)).toBe(false);
+    expect(cameFromSignOut('')).toBe(false);
+    expect(cameFromSignOut('0')).toBe(false);
+    expect(cameFromSignOut([])).toBe(false);
   });
 });
 

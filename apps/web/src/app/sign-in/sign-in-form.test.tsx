@@ -88,6 +88,41 @@ describe('asking for a link', () => {
   });
 });
 
+describe('after signing out', () => {
+  it('says so with focus on it, since the button that had focus is gone', () => {
+    render(<SignInForm signedOut />);
+
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('You are signed out.');
+    expect(document.activeElement).toBe(status);
+  });
+
+  it('leaves focus to a message about a bad link when both apply', () => {
+    render(<SignInForm signedOut linkProblem="link_invalid" />);
+
+    expect(document.activeElement).toBe(screen.getByRole('alert'));
+  });
+
+  it('drops the note once a link is requested, so it does not sit beside a new message', async () => {
+    answers(503);
+    const user = userEvent.setup();
+    render(<SignInForm signedOut />);
+
+    await user.type(screen.getByLabelText('Email'), 'ada@example.com{Enter}');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(problemText('unavailable'));
+    expect(document.activeElement).toBe(alert);
+    expect(screen.queryByText('You are signed out.')).toBeNull();
+  });
+
+  it('does not say it on an ordinary visit', () => {
+    render(<SignInForm />);
+
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
 describe('when something goes wrong', () => {
   it('rejects a malformed address without a request and ties the error to the field', async () => {
     const fetchMock = answers(200);
