@@ -1,9 +1,8 @@
 import { meResponseSchema } from '@relaygrid/contracts';
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
 
-import { loadWebConfiguration } from './environment';
+import { getFromApi } from './api-server';
 
 export interface CurrentUser {
   id: string;
@@ -13,8 +12,8 @@ export interface CurrentUser {
 
 /**
  * Asks the API who the visitor is, by sending the visitor's own cookies to
- * `GET /v1/me` (the browser never calls it from here; this runs on the web
- * server). The API decides: a missing, forged, or expired session gets `401`.
+ * `GET /v1/me` (see `getFromApi`). The API decides: a missing, forged, or
+ * expired session gets `401`.
  *
  * Returns `null` only for "not signed in". Any other trouble (the API is down,
  * answers 5xx, or sends a body that is not a `/v1/me` response) throws, so the
@@ -22,19 +21,9 @@ export interface CurrentUser {
  * fault that is not theirs.
  */
 async function readCurrentUser(): Promise<CurrentUser | null> {
-  const cookie = (await cookies()).toString();
+  const response = await getFromApi('/v1/me');
 
-  if (cookie === '') {
-    return null;
-  }
-
-  const { API_INTERNAL_URL } = loadWebConfiguration(process.env);
-  const response = await fetch(new URL('/v1/me', API_INTERNAL_URL), {
-    headers: { accept: 'application/json', cookie },
-    cache: 'no-store',
-  });
-
-  if (response.status === 401) {
+  if (response === null || response.status === 401) {
     return null;
   }
 
