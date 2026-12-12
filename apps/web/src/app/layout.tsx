@@ -10,6 +10,11 @@ export const metadata: Metadata = {
     'Delivery operations for cross-functional teams: dependencies, readiness, decisions, and risk.',
 };
 
+// The Content-Security-Policy needs a nonce per request (src/proxy.ts), and
+// Next.js can only put one on pages it renders per request, so no page here is
+// built ahead of time.
+export const dynamic = 'force-dynamic';
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">

@@ -43,9 +43,10 @@ describe('securityHeaders', () => {
     );
   });
 
-  it('forbids framing with both the standard and the legacy header', () => {
+  it('forbids framing with the legacy header and leaves the policy to the proxy', () => {
     expect(headers['X-Frame-Options']).toBe('DENY');
-    expect(headers['Content-Security-Policy']).toBe("frame-ancestors 'none'");
+    // A second Content-Security-Policy here would intersect with the proxy's.
+    expect(headers['Content-Security-Policy']).toBeUndefined();
   });
 });
 

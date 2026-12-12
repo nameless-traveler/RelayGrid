@@ -38,9 +38,11 @@ export function apiRewrites(apiInternalUrl: string): Rewrite[] {
 }
 
 /**
- * Baseline response headers. The Content-Security-Policy here only forbids
- * framing; the full, nonce-based policy comes with the first interactive pages
- * (see ADR 0009), and replaces this one.
+ * Baseline response headers. The Content-Security-Policy is not here: it needs
+ * a nonce per request, so `proxy.ts` sets it (one policy, not two that
+ * intersect). Both frame headers stay on purpose: `frame-ancestors` in that
+ * policy is the current standard, `X-Frame-Options` covers browsers that
+ * ignore it and the routes the proxy does not run for.
  */
 export function securityHeaders(): Header[] {
   return [
@@ -50,9 +52,6 @@ export function securityHeaders(): Header[] {
       key: 'Permissions-Policy',
       value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
     },
-    // Both frame headers on purpose: `frame-ancestors` is the current standard,
-    // `X-Frame-Options` covers browsers that ignore it.
     { key: 'X-Frame-Options', value: 'DENY' },
-    { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
   ];
 }
