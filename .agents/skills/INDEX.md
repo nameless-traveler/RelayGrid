@@ -10,6 +10,9 @@ One line per skill. Open only the one that matches your task; do not read the ot
 
 - [`break-check`](verification/break-check/SKILL.md): break the code on purpose, one change at a time, and see a test fail. Use after you write or change tests.
 
+- [`real-run`](verification/real-run/SKILL.md): start PostgreSQL, Redis and the built app in the sandbox, drive it in Chromium, stop it. Use for the integration tests and any change to pages, auth, sessions, headers or the API.
+- [`independent-review`](verification/independent-review/SKILL.md): start the one fresh reviewer a risky step needs. Use when `DEFINITION_OF_DONE.md` section 8 applies.
+
 ## Adding a skill
 
 Make one when you have done the same multi-step workflow several times, expect to do it again, and it is not specific to one backlog step.
