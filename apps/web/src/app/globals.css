@@ -13,6 +13,13 @@ main {
   padding: var(--rg-space-6) var(--rg-space-4);
 }
 
+/* Names and addresses come from people and can be one long word: wrap them
+   instead of scrolling sideways (WCAG 1.4.10, reflow). */
+main,
+.app-header p {
+  overflow-wrap: anywhere;
+}
+
 h1 {
   font-size: var(--rg-font-size-xl);
 }
