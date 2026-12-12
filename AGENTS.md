@@ -27,6 +27,12 @@ This file is the only place that states the reading order and the rules that bin
 
 Keep the product model focused on delivery dependencies, readiness, decisions, and risk.
 
+## Skills
+
+Repeatable workflows live in `.agents/skills/<type>/<skill>/SKILL.md`, one folder per type (`delivery/`, `verification/`). Do not read that folder in general. When your task matches a workflow (sending a patch, break-checking tests), read `.agents/skills/INDEX.md`, open only the one skill that fits, and follow it. A skill never overrides the Hard rules or the Invariants; if it disagrees with this file, this file wins and the skill gets fixed.
+
+Make a skill when you have done the same multi-step workflow several times (not twice), expect to need it again, and it is not specific to one backlog step. Do not wait to be asked, and do not mix it into a step: it is its own small patch (Hard rules 1 to 3 apply), with its line in `INDEX.md` and a script that you ran for real if a step is mechanical. "Adding a skill" in the index says how.
+
 ## Invariants (never break)
 
 Rules that apply to every task. Tests or CI catch some of them; for the rest, this list is the only guard. The README ("Conventions the code relies on", "Architecture to preserve") explains where each one lives in the code; if the two disagree, this list wins and the README is fixed.
