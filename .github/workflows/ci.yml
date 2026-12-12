@@ -113,11 +113,35 @@ jobs:
               'x-content-type-options: nosniff' \
               'referrer-policy: strict-origin-when-cross-origin' \
               'permissions-policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()' \
-              'x-frame-options: DENY' \
-              "content-security-policy: frame-ancestors 'none'"; do
+              'x-frame-options: DENY'; do
               echo "$headers" | grep --ignore-case --fixed-strings --quiet "$expected" || { echo "missing header on $path: $expected"; exit 1; }
             done
           done
+
+          # The policy comes from the proxy. Its nonce is new for every request and is on
+          # every script of the page (a page built ahead of time has none). Checked on pages
+          # served with and without a session, the 404 page, paths that only start like an
+          # excluded one, and a request that sets a prefetch header.
+          check_policy() {
+            page="$(curl --silent --dump-header "$RUNNER_TEMP/page.headers" "${@:2}" "http://127.0.0.1:3000$1")"
+            policy="$(tr -d '\r' < "$RUNNER_TEMP/page.headers" | grep --ignore-case '^content-security-policy:' || true)"
+            for expected in "script-src 'self' 'nonce-" "'strict-dynamic'" "frame-ancestors 'none'"; do
+              echo "$policy" | grep --fixed-strings --quiet "$expected" || { echo "missing in the policy on $1: $expected"; exit 1; }
+            done
+            nonce="$(echo "$policy" | grep --only-matching "'nonce-[^']*'" | cut -d- -f2- | tr -d "'" || true)"
+            scripts="$(echo "$page" | grep --only-matching '<script' | wc -l || true)"
+            nonced="$(echo "$page" | grep --only-matching "<script[^>]*nonce=\"$nonce\"" | wc -l || true)"
+            [ "$scripts" -gt 0 ] && [ "$scripts" -eq "$nonced" ] || { echo "scripts with the policy's nonce on $1: $nonced of $scripts"; exit 1; }
+          }
+          check_policy /
+          first="$policy"
+          check_policy /
+          [ "$first" != "$policy" ] || { echo 'the policy (nonce) did not change between requests'; exit 1; }
+          check_policy /sign-in
+          check_policy /no-such-page
+          check_policy /api/x
+          check_policy /sign-in --header 'purpose: prefetch'
+          check_policy /sign-in --header 'next-router-prefetch: 1'
 
       # Through the web origin, as a browser would: this also proves the rewrites
       # to the API work and that the origin check accepts the forwarded request.
