@@ -15,7 +15,7 @@ All commands run from the repository root; `S=.agents/skills/verification/real-r
    eval "$($S/services.sh env)" && pnpm db:migrate && pnpm test:integration
    ```
 
-2. **The app.** Build first: `API_INTERNAL_URL=http://127.0.0.1:4000 pnpm build`. Then `$S/services.sh start-app` migrates, starts a mail sink, the API (`:4000`) and the web app (`:3000`). It refuses a build older than the source, because a stale build tests the wrong code. Mail goes to `/var/tmp/rg-run/mail.jsonl` (there is no Mailpit here).
+2. **The app.** Build first: `API_INTERNAL_URL=http://127.0.0.1:4000 pnpm build`. Then `$S/services.sh start-app` migrates, starts a mail sink, the API (`:4000`) and the web app (`:3000`). It refuses a build older than the source, because a stale build tests the wrong code. There is no Mailpit here: the sink takes the mail on `:1025`, appends it to `/var/tmp/rg-run/mail.jsonl`, and answers Mailpit's `GET /api/v1/messages` and `GET /api/v1/message/{ID}` on `:8025`, so the browser flow test runs unchanged: `pnpm test:e2e` (its Chromium must match the installed Playwright; if it says the executable is missing, a Playwright bump needs a newer sandbox image).
 
 3. **The browser.** Playwright is installed globally, so run scripts with `NODE_PATH=$(npm root -g) node <script>`. Start from `$S/example-flow.mjs`; `$S/browser-helpers.mjs` has `signIn` (real form and emailed link), `trackViolations` (CSP refusals and page errors) and `ok`.
 
@@ -28,4 +28,4 @@ All commands run from the repository root; `S=.agents/skills/verification/real-r
 - Injection probes must change the served HTML (`page.route`). `page.evaluate` runs through the debugger and bypasses the CSP.
 - Slugs persist between runs on the same database. Stop and start again, or `TRUNCATE organizations CASCADE`.
 - `next dev` writes an untracked `apps/web/AGENTS.md`. Delete it before you commit.
-- Say what you ran, and what you did not (Mailpit and PostgreSQL 18 are CI only). Never write that it works without having run it.
+- Say what you ran, and what you did not (Mailpit itself and PostgreSQL 18 are CI only; the sink copies only the two Mailpit calls the test makes). Never write that it works without having run it.

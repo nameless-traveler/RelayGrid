@@ -2,7 +2,7 @@
 # Sandbox services for real runs without Docker. See ../SKILL.md.
 #   services.sh start-db    PostgreSQL (password auth) + Redis
 #   services.sh env         print the exports the integration tests need
-#   services.sh start-app   migrate, mail sink, built API on :4000, built web on :3000
+#   services.sh start-app   migrate, mail sink (SMTP :1025, Mailpit-style HTTP :8025), built API on :4000, built web on :3000
 #   services.sh status      what is running
 #   services.sh stop        stop only what this script started (by pid) and delete its data
 set -euo pipefail
@@ -55,12 +55,15 @@ start_app() {
   [ -d "$PGDIR/data" ] || die "run 'services.sh start-db' first"
   [ -f "$ROOT/apps/api/dist/main.js" ] && [ -f "$ROOT/apps/web/.next/BUILD_ID" ] ||
     die "build first: API_INTERNAL_URL=http://127.0.0.1:4000 pnpm build"
-  # A build older than the source would silently test the wrong code.
-  local stale
+  # A build older than the source would silently test the wrong code. tsc leaves
+  # apps/api/dist/main.js alone when its output did not change, so the build time
+  # is the newest of the two build outputs, not either one.
+  local built stale
+  built=$(ls -t "$ROOT/apps/api/dist/main.js" "$ROOT/apps/web/.next/BUILD_ID" | head -1)
   stale=$(find "$ROOT/apps/api/src" "$ROOT/apps/web/src" "$ROOT"/packages/*/src -type f ! -name '*.test.*' \
-    \( -newer "$ROOT/apps/api/dist/main.js" -o -newer "$ROOT/apps/web/.next/BUILD_ID" \) -print -quit)
+    -newer "$built" -print -quit)
   [ -z "$stale" ] || die "the build is older than $stale; rebuild: API_INTERNAL_URL=http://127.0.0.1:4000 pnpm build"
-  for p in 1025 4000 3000; do busy $p && die "port $p is already in use"; done
+  for p in 1025 8025 4000 3000; do busy $p && die "port $p is already in use"; done
   mkdir -p "$RUN" && : >"$RUN/mail.jsonl"
   (cd "$ROOT" && DATABASE_URL=$OWNER_URL RUNTIME_ROLE_PASSWORD=relaygrid_app pnpm db:migrate >"$RUN/migrate.log" 2>&1) ||
     die "migration failed; see $RUN/migrate.log"
