@@ -22,6 +22,7 @@
     "services:up": "docker compose --file infra/docker-compose.yml up --detach --wait --wait-timeout 60",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:e2e": "pnpm --filter @relaygrid/web test:e2e",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:watch": "vitest",
     "typecheck": "turbo run typecheck"

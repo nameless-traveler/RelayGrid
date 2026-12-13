@@ -48,7 +48,7 @@ The target is WCAG 2.2 AA ([`PROJECT_PLAN.md`](../PROJECT_PLAN.md)). The automat
 - Every control has an accessible name; every input a visible label; errors are tied to their input (`aria-describedby`, `aria-invalid`) and announced; one `h1`, landmarks, a page language, a title that changes per page.
 - After a submit, a route change, or an error, focus moves somewhere meaningful.
 - Contrast at least 4.5:1 for text and 3:1 for interface parts, light and dark; usable at 320 px wide and 200 % zoom; `prefers-reduced-motion` respected; targets at least 24 px.
-- `eslint-plugin-jsx-a11y` is a partial check. Once browser tests exist, they include an axe scan and a keyboard-only run.
+- `eslint-plugin-jsx-a11y` is a partial check. The browser flow test (`apps/web/e2e/`, `pnpm test:e2e`) automates the keyboard-only run and an axe scan in light and dark; a new user-facing page or flow extends it. It does not replace a screen-reader check or a look at the page at 200% zoom.
 
 ### 8. Independent review (risky steps only)
 

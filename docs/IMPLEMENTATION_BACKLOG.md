@@ -57,7 +57,7 @@
 
 ### RG-003: Implement authentication and organization membership
 
-**Status:** In progress. All four steps (`rg-003/db-foundation`, `rg-003/auth-magic-link`, `rg-003/orgs-and-roles`, `rg-003/tenant-isolation-tests`) are done and cover the API, database, and tests. The last acceptance criterion, keyboard-accessible sign-in and onboarding pages, is being built as six more steps listed in [`agent-context/NEXT_TASK.md`](agent-context/NEXT_TASK.md); the first two, `rg-003/web-bootstrap` (the Next.js app shell) and `rg-003/web-api-access` (one origin and security headers), are done, and so is the third, `rg-003/web-design-tokens` (the design tokens and primitives, delivered in two parts), and so is the fourth, `rg-003/web-sign-in` (the sign-in page, the session guard, sign-out, and the Content-Security-Policy); and so is the fifth, `rg-003/web-onboarding` (landing in the first organization, and the create form; two parts); only the browser flow test is left.
+**Status:** Done. The API, database, and tests (`rg-003/db-foundation`, `rg-003/auth-magic-link`, `rg-003/orgs-and-roles`, `rg-003/tenant-isolation-tests`) and the web pages (`rg-003/web-bootstrap`, `rg-003/web-api-access`, `rg-003/web-design-tokens`, `rg-003/web-sign-in`, `rg-003/web-onboarding`) are done. The last criterion, keyboard-accessible sign-in and onboarding pages, is closed by `rg-003/web-browser-flow-test`: a Playwright test in CI follows the Mailpit link, creates an organization, and signs out using only the keyboard, with an automated axe scan of each page in light and dark. Per-step detail is in [`agent-context/NEXT_TASK.md`](agent-context/NEXT_TASK.md).
 
 **Outcome:** Users can authenticate and belong to an organization with an explicit role.
 

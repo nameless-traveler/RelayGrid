@@ -154,6 +154,12 @@ jobs:
             --data '{"email":"ci-signin@example.com","callbackURL":"http://localhost:3000/"}'
           curl --fail --silent --retry 10 --retry-all-errors http://127.0.0.1:8025/api/v1/messages | grep --quiet 'ci-signin@example.com'
 
+      - name: Install the browser for the flow test
+        run: pnpm --filter @relaygrid/web exec playwright install --with-deps chromium
+
+      - name: Browser flow test (keyboard only, with axe)
+        run: pnpm test:e2e
+
       - name: Collect service diagnostics
         if: always()
         run: |
