@@ -55,22 +55,16 @@ pnpm db:migrate && pnpm test:integration                                 # needs
 
 The integration tests need a real PostgreSQL with **password authentication** and a real Redis. Local trust-auth PostgreSQL hides a class of failures that broke CI once (see the `relaygrid_app` note in [`README.md`](README.md)). The sandbox usually has PostgreSQL 16 binaries and `redis-server`; CI uses PostgreSQL 18 and Redis 8, so assert behavior rather than version-specific SQLSTATEs.
 
-```bash
-PGBIN=/usr/lib/postgresql/16/bin; D=/var/tmp/pg-gate
-mkdir -p $D && chown postgres:postgres $D && echo relaygrid > /var/tmp/pg-pw && chmod 644 /var/tmp/pg-pw
-su postgres -s /bin/bash -c "$PGBIN/initdb -D $D/data --username=relaygrid --pwfile=/var/tmp/pg-pw \
-  --auth-local=scram-sha-256 --auth-host=scram-sha-256 -E UTF8"
-su postgres -s /bin/bash -c "$PGBIN/pg_ctl -D $D/data -o '-p 5432 -c listen_addresses=127.0.0.1 \
-  -c unix_socket_directories=$D' -l $D/log -w start"
-PGPASSWORD=relaygrid psql -h 127.0.0.1 -U relaygrid -d postgres -c "CREATE DATABASE relaygrid"
-mkdir -p /var/tmp/redis-gate && redis-server --port 6379 --bind 127.0.0.1 --save "" --appendonly no \
-  --dir /var/tmp/redis-gate --daemonize yes
+Start and stop them with the [`real-run`](../../.agents/skills/verification/real-run/SKILL.md) skill, which holds the one copy of the commands:
 
-export DATABASE_URL=postgresql://relaygrid:relaygrid@127.0.0.1:5432/relaygrid \
-       RUNTIME_ROLE_PASSWORD=relaygrid_app REDIS_URL=redis://127.0.0.1:6379
+```bash
+S=.agents/skills/verification/real-run/scripts
+$S/services.sh start-db && eval "$($S/services.sh env)"   # PostgreSQL and Redis, then the exports
+pnpm db:migrate && pnpm test:integration
+$S/services.sh stop                                        # when done: stops only what it started
 ```
 
-After the integration tests, confirm the runtime role still logs in (`PGPASSWORD=relaygrid_app psql -h 127.0.0.1 -U relaygrid_app -d relaygrid -c 'select 1'`). Stop and delete both servers when done (`redis-cli shutdown nosave`, `pg_ctl -m fast stop`, remove the directories). If a needed tool is missing, say which one, why it matters, and the command that verifies the change, as `AGENTS.md` requires.
+After the integration tests, confirm the runtime role still logs in (`PGPASSWORD=relaygrid_app psql -h 127.0.0.1 -U relaygrid_app -d relaygrid -c 'select 1'`) before you stop the servers. If a needed tool is missing, say which one, why it matters, and the command that verifies the change, as `AGENTS.md` requires.
 
 ## Pitfalls that already cost a round trip
 

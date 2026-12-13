@@ -1,0 +1,31 @@
+---
+name: real-run
+description: Start PostgreSQL, Redis and the built app in the sandbox (no Docker), drive it in Chromium, and stop it cleanly. Use to run the integration tests and for any change to pages, auth, sessions, headers or the API. Not for pure unit-test changes.
+---
+
+# Real run
+
+Unit tests do not show what a built app does. A real run found, among other things, a 404 page that broke the CSP and a long name that scrolled a 320 px screen. Why the database needs password authentication, and the gate itself, are in [`WORKFLOW.md`](../../../../docs/agent-context/WORKFLOW.md).
+
+All commands run from the repository root; `S=.agents/skills/verification/real-run/scripts`.
+
+1. **Database and Redis.** `$S/services.sh start-db`. For the integration tests:
+
+   ```bash
+   eval "$($S/services.sh env)" && pnpm db:migrate && pnpm test:integration
+   ```
+
+2. **The app.** Build first: `API_INTERNAL_URL=http://127.0.0.1:4000 pnpm build`. Then `$S/services.sh start-app` migrates, starts a mail sink, the API (`:4000`) and the web app (`:3000`). It refuses a build older than the source, because a stale build tests the wrong code. Mail goes to `/var/tmp/rg-run/mail.jsonl` (there is no Mailpit here).
+
+3. **The browser.** Playwright is installed globally, so run scripts with `NODE_PATH=$(npm root -g) node <script>`. Start from `$S/example-flow.mjs`; `$S/browser-helpers.mjs` has `signIn` (real form and emailed link), `trackViolations` (CSP refusals and page errors) and `ok`.
+
+4. **Stop.** `$S/services.sh stop`, also after a failure. It ends only what it started, by pid, and deletes its data directories. Do not `pkill`; other sessions may run their own servers.
+
+## What makes a real run worth it
+
+- Read the page, not only the status code. Check the text and focus order a visitor gets, light and dark, at 320 px.
+- Prove your script can fail: change one expected value and see `FAIL`. A flow that cannot fail proves nothing.
+- Injection probes must change the served HTML (`page.route`). `page.evaluate` runs through the debugger and bypasses the CSP.
+- Slugs persist between runs on the same database. Stop and start again, or `TRUNCATE organizations CASCADE`.
+- `next dev` writes an untracked `apps/web/AGENTS.md`. Delete it before you commit.
+- Say what you ran, and what you did not (Mailpit and PostgreSQL 18 are CI only). Never write that it works without having run it.
