@@ -4,9 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type * as Organizations from '../../organizations';
 
 const session = vi.hoisted(() => ({ requireUser: vi.fn() }));
+const form = vi.hoisted(() => ({ CreateOrganizationForm: () => 'THE FORM' }));
 const organizations = vi.hoisted(() => ({ fetchOrganizations: vi.fn() }));
 
 vi.mock('../../session', () => session);
+vi.mock('./create-organization-form', () => form);
 vi.mock('next/navigation', () => ({
   redirect: (path: string) => {
     throw new Error(`redirect:${path}`);
@@ -52,5 +54,7 @@ describe('OrganizationsPage', () => {
 
     expect(html).toContain('<h1>Organizations</h1>');
     expect(html).toContain('You are not in an organization yet.');
+    expect(html).toContain('<h2>Create an organization</h2>');
+    expect(html).toContain('THE FORM');
   });
 });
