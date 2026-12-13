@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 
 import { fetchOrganizations, landingPath } from '../../organizations';
 import { requireUser } from '../../session';
+import { CreateOrganizationForm } from './create-organization-form';
 
 export const metadata: Metadata = { title: 'Organizations' };
 
@@ -20,7 +21,9 @@ export default async function OrganizationsPage() {
   return (
     <main>
       <h1>Organizations</h1>
-      <p>You are not in an organization yet.</p>
+      <p>You are not in an organization yet. Create one to get started.</p>
+      <h2>Create an organization</h2>
+      <CreateOrganizationForm />
     </main>
   );
 }
