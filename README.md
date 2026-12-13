@@ -17,13 +17,13 @@ Milestone 0 (developer foundation) is complete and green in CI. No product workf
 - Local PostgreSQL, Redis, Mailpit, and RustFS via Docker Compose
 - API and worker health endpoints with structured logs and correlation IDs; `/health/ready` checks PostgreSQL (and Redis on the worker) and answers `503` while a dependency is unreachable
 - Drizzle schema and migrations for users, organizations, and memberships, with `pnpm db:migrate` and database integration tests
-- Magic-link sign-in on the API (Better Auth): five-minute single-use links emailed through Mailpit locally, sessions, and a session guard on `GET /v1/me` (no web sign-in page yet)
+- Magic-link sign-in on the API (Better Auth): five-minute single-use links emailed through Mailpit locally, sessions, and a session guard on `GET /v1/me`
 - Organizations on the API: `GET`/`POST /v1/orgs` to list and create (the creator becomes the owner), and `/v1/orgs/:orgSlug` routes that resolve the caller's membership from the slug (`404` for anyone who is not a member), with owner, operator, contributor, and viewer role checks
 - Tenant isolation in the database: the API and worker connect as a restricted runtime role, and row-level security on `organizations` and `memberships` fails closed when no context is set
 - A shared cross-tenant test harness: every `/v1/orgs/:orgSlug` route is checked against a real database for non-members, removed members, each role, and a client-sent organization id
 - Shared API contracts: `@relaygrid/contracts` holds the zod schemas for the error body, pagination, organizations, and the signed-in user; the API uses them, an integration test checks real responses against them, and the OpenAPI 3.1 document for `/v1` is generated from them into [`packages/contracts/openapi/v1.json`](packages/contracts/openapi/v1.json) (`pnpm openapi:generate`; CI fails when it is stale)
 - A Next.js (App Router) shell in `apps/web`: a placeholder home page and `/health/live` and `/health/ready`. It forwards `/api/auth/*` and `/v1/*` to the API, so the browser uses one origin ([ADR 0009](docs/adr/0009-serve-web-and-api-from-one-origin.md)), and adds baseline security headers; it needs `API_INTERNAL_URL` to build and to start. `packages/design-system` has the neutral design tokens (light and dark) and a few keyboard-friendly primitives on Radix (`Button`, `Link`, `TextField`, `FormError`, `VisuallyHidden`); the sign-in page (`/sign-in`) uses them. It asks the API for an emailed link; a signed-in visitor lands in their first organization (`/orgs/{slug}`), with sign-out; a visitor with none can create one on `/orgs` (a name and a slug that follows it, with the API's field errors) and is taken to it
-- CI: format, lint, type check, unit tests, coverage thresholds, build, Compose startup, migrations, integration tests, and process-health smoke checks for the API, worker, and web app
+- CI: format, lint, type check, unit tests, coverage thresholds, build, Compose startup, migrations, integration tests, process-health smoke checks for the API, worker, and web app, and a Playwright browser flow test (sign in through the Mailpit link, create an organization, sign out, by keyboard only, with an axe scan)
 
 ## Planned features
 
@@ -113,15 +113,13 @@ The command builds `@relaygrid/db` and runs the generated SQL in `packages/db/dr
 
 ### Signing in locally
 
-There is no web sign-in page yet, so try the sign-in endpoints directly, through the web app, which forwards them to the API. With the services running, `pnpm db:migrate` applied, and the API and the web app built and started as described under "Process configuration and health checks" below:
+With the services running, `pnpm db:migrate` applied, and the API and the web app built and started as described under "Process configuration and health checks" below, open `http://localhost:3000/sign-in`, enter your email, and follow the link in the message at Mailpit (`http://localhost:8025`). It signs you in and lands you in your first organization, or shows the form to create one. Opening `http://localhost:3000/v1/me` in the same browser shows your user while signed in, and answers `401` otherwise. You can also ask for the link without a browser:
 
 ```bash
 curl -X POST http://localhost:3000/api/auth/sign-in/magic-link \
   -H 'content-type: application/json' -H 'origin: http://localhost:3000' \
   -d '{"email":"you@example.com","callbackURL":"http://localhost:3000/"}'
 ```
-
-Open Mailpit at `http://localhost:8025` and follow the link in the message. It signs you in and redirects to the web app's home page. Then open `http://localhost:3000/v1/me` in the same browser: it shows your user while signed in, and answers `401` otherwise.
 
 ### Process configuration and health checks
 
@@ -163,6 +161,8 @@ pnpm test:coverage
 pnpm build
 pnpm openapi:check
 ```
+
+The browser flow test needs the running stack (`pnpm services:up`, migrations, then the API, worker, and web app started as CI does) and a Chromium: run `pnpm --filter @relaygrid/web exec playwright install chromium` once, then `pnpm test:e2e`.
 
 Copy the relevant application `.env.example` file before adding configuration. The example values are local-development placeholders only; do not commit populated `.env` files.
 
