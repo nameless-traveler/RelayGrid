@@ -57,6 +57,20 @@
       "when": 1797222980076,
       "tag": "0007_initiatives_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797240989026,
+      "tag": "0008_activity_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797240990127,
+      "tag": "0009_activity_events_policies",
+      "breakpoints": true
     }
   ]
 }
