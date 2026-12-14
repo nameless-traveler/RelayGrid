@@ -320,3 +320,77 @@ export const workstreams = pgTable(
     ),
   ],
 );
+
+/** Names what an activity event is about: lowercase words and underscores. */
+export const activitySubjectTypePattern = /^[a-z][a-z0-9_]*$/;
+
+/**
+ * The audit trail (RG-005). Tenant-owned and append-only: the runtime role can
+ * insert and read events but not change or delete them. `subject_id` has no
+ * foreign key on purpose, so an event outlives the record it describes
+ * (ADR 0006). `type` uses the outbox event naming (`initiative.created`). A
+ * trigger sets `id` and `created_at`, so a caller cannot choose where an event
+ * sorts or probe another organization's ids. Lengths and the payload size are
+ * capped because rows are never pruned. There is no `updated_at`, because an
+ * event is never updated.
+ */
+export const activityEvents = pgTable(
+  'activity_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'restrict' }),
+    /**
+     * Who acted. Required for now: a system actor needs its own decision, and
+     * with it a way to tell a system path from a caller.
+     */
+    actorMembershipId: uuid('actor_membership_id').notNull(),
+    subjectType: text('subject_type').notNull(),
+    subjectId: uuid('subject_id').notNull(),
+    type: text('type').notNull(),
+    payload: jsonb('payload')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'activity_events_actor_membership_fk',
+      columns: [table.organizationId, table.actorMembershipId],
+      foreignColumns: [memberships.organizationId, memberships.id],
+    }).onDelete('restrict'),
+    index('activity_events_organization_idx').on(
+      table.organizationId,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+    index('activity_events_subject_idx').on(
+      table.organizationId,
+      table.subjectType,
+      table.subjectId,
+      table.createdAt.desc(),
+    ),
+    check(
+      'activity_events_subject_type_format',
+      sql`${table.subjectType} ~ ${sql.raw(`'${activitySubjectTypePattern.source}'`)}`,
+    ),
+    check(
+      'activity_events_type_format',
+      sql`${table.type} ~ ${sql.raw(`'${outboxEventTypePattern.source}'`)}`,
+    ),
+    check(
+      'activity_events_lengths',
+      sql`char_length(${table.type}) <= 100 and char_length(${table.subjectType}) <= 50`,
+    ),
+    check(
+      'activity_events_payload_size',
+      sql`octet_length(${table.payload}::text) <= 16384`,
+    ),
+    check(
+      'activity_events_payload_is_object',
+      sql`jsonb_typeof(${table.payload}) = 'object'`,
+    ),
+  ],
+);
