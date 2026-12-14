@@ -17,6 +17,10 @@ import { createTestDatabase, sqlState, type TestDatabase } from './testing.js';
 const INSUFFICIENT_PRIVILEGE = '42501';
 const FOREIGN_KEY_VIOLATION = '23503';
 const CHECK_VIOLATION = '23514';
+// An ON DELETE RESTRICT refusal is reported as restrict_violation (23001) by
+// PostgreSQL 18 and as foreign_key_violation (23503) by PostgreSQL 16. Either
+// way the foreign key refused the delete, which is what this test checks.
+const DELETE_REFUSED = [FOREIGN_KEY_VIOLATION, '23001'];
 
 interface World {
   readonly userId: string;
@@ -246,13 +250,21 @@ describe('initiatives and workstreams (as the runtime role)', () => {
         }),
       );
 
-      await expect(
-        sqlState(
+      expect(DELETE_REFUSED).toContain(
+        await sqlState(
           inContext(world, (tx) =>
             tx.delete(initiatives).where(eq(initiatives.id, initiative.id)),
           ),
         ),
-      ).resolves.toBe(FOREIGN_KEY_VIOLATION);
+      );
+      await expect(
+        inContext(world, (tx) =>
+          tx
+            .select()
+            .from(initiatives)
+            .where(eq(initiatives.id, initiative.id)),
+        ),
+      ).resolves.toHaveLength(1);
     });
   });
 
