@@ -7,6 +7,7 @@
 - Primary keys are UUIDs.
 - Every tenant-owned table has `organization_id` (non-null, foreign key to `organizations`), `created_at`, and `updated_at`.
 - Every list query is organization-scoped, with indexes shaped as `(organization_id, ...)`, and every tenant-owned table has a row-level security policy ([ADR 0004](adr/0004-use-postgresql-row-level-security-as-defense-in-depth.md)).
+- A reference from one tenant-owned row to another is a composite foreign key that includes `organization_id` (`(organization_id, initiative_id)` references `initiatives (organization_id, id)`), because foreign-key checks bypass row-level security and this is what keeps a reference inside one organization. The referenced table has a unique `(organization_id, id)`; an optional reference is null in its own column and the pair is then not checked.
 - Delivery records are hard-deleted through explicit commands; memberships are deactivated with `removed_at` ([ADR 0006](adr/0006-hard-delete-delivery-records.md)).
 - Business mutations write an `outbox_events` row in the same transaction (ADR 0001).
 - `activity_events` is append-only: no updates or deletes from application code.
@@ -46,16 +47,16 @@ erDiagram
 
 ### Delivery model (RG-005 to RG-007)
 
-| Table                  | Key columns (proposed)                                                                  | Notes                                                                                                                          |
-| ---------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `initiatives`          | `organization_id`, `name`, `status`, `start_date`, `due_date`, `owner_membership_id`    | Check: `start_date <= due_date`.                                                                                               |
-| `workstreams`          | `organization_id`, `initiative_id`, `name`, `owner_membership_id`                       |                                                                                                                                |
-| `checkpoints`          | `organization_id`, `workstream_id`, `title`, `status`, `due_date`, `completed_at`       | Completed and reopened through explicit commands that emit domain events. Dropped checkpoints become `cancelled`, not deleted. |
-| `checkpoint_assignees` | `organization_id`, `checkpoint_id`, `membership_id`                                     | Unique `(checkpoint_id, membership_id)`.                                                                                       |
-| `dependency_edges`     | `organization_id`, `from_checkpoint_id`, `to_checkpoint_id`                             | Unique pair; check `from <> to`; cycle detection in the domain layer before insert.                                            |
-| `readiness_checks`     | `organization_id`, `checkpoint_id`, `title`, `owner_membership_id`, `outcome`           |                                                                                                                                |
-| `decision_records`     | `organization_id`, `initiative_id`, `title`, `state`, `owner_membership_id`, `due_date` |                                                                                                                                |
-| `risk_signals`         | `organization_id`, `subject_type`, `subject_id`, `kind`, `reason`                       | Deterministic rules only; must link to the source records that caused the signal.                                              |
+| Table                  | Key columns (proposed)                                                                  | Notes                                                                                                                                                                       |
+| ---------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `initiatives`          | `organization_id`, `name`, `status`, `start_date`, `due_date`, `owner_membership_id`    | `status`: planned, active, on_hold, completed, cancelled (text with a check; risk is derived, not a status). Dates and owner are optional. Check: `start_date <= due_date`. |
+| `workstreams`          | `organization_id`, `initiative_id`, `name`, `owner_membership_id`                       | Deleting an initiative that still has workstreams is refused; the delete command removes them first.                                                                        |
+| `checkpoints`          | `organization_id`, `workstream_id`, `title`, `status`, `due_date`, `completed_at`       | Completed and reopened through explicit commands that emit domain events. Dropped checkpoints become `cancelled`, not deleted.                                              |
+| `checkpoint_assignees` | `organization_id`, `checkpoint_id`, `membership_id`                                     | Unique `(checkpoint_id, membership_id)`.                                                                                                                                    |
+| `dependency_edges`     | `organization_id`, `from_checkpoint_id`, `to_checkpoint_id`                             | Unique pair; check `from <> to`; cycle detection in the domain layer before insert.                                                                                         |
+| `readiness_checks`     | `organization_id`, `checkpoint_id`, `title`, `owner_membership_id`, `outcome`           |                                                                                                                                                                             |
+| `decision_records`     | `organization_id`, `initiative_id`, `title`, `state`, `owner_membership_id`, `due_date` |                                                                                                                                                                             |
+| `risk_signals`         | `organization_id`, `subject_type`, `subject_id`, `kind`, `reason`                       | Deterministic rules only; must link to the source records that caused the signal.                                                                                           |
 
 ### Cross-cutting (RG-004, RG-009, RG-010)
 
@@ -69,5 +70,5 @@ erDiagram
 ## Open questions
 
 - Should a dependency edge allow cross-initiative links, or only within one initiative?
-- Are `status` and `outcome` plain text with check constraints or Postgres enums?
+- `status` is text with a check constraint (decided with the initiatives table, as for `role`); the same for `outcome`, when it is built, unless a reason appears.
 - Whether `risk_signals` are materialized rows or computed at read time. The plan says reproducible from authoritative records, which favors computing or rebuilding them.

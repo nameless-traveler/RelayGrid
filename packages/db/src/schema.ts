@@ -3,6 +3,8 @@ import {
   bigint,
   boolean,
   check,
+  date,
+  foreignKey,
   index,
   jsonb,
   pgTable,
@@ -84,6 +86,12 @@ export const memberships = pgTable(
     unique('memberships_organization_user_unique').on(
       table.organizationId,
       table.userId,
+    ),
+    // Lets other tenant-owned tables reference a membership together with
+    // their own organization, so a reference cannot cross organizations.
+    unique('memberships_organization_id_id_unique').on(
+      table.organizationId,
+      table.id,
     ),
     index('memberships_user_id_idx').on(table.userId),
     check(
@@ -201,6 +209,114 @@ export const outboxEvents = pgTable(
     check(
       'outbox_events_payload_is_object',
       sql`jsonb_typeof(${table.payload}) = 'object'`,
+    ),
+  ],
+);
+
+export const initiativeStatuses = [
+  'planned',
+  'active',
+  'on_hold',
+  'completed',
+  'cancelled',
+] as const;
+
+export type InitiativeStatus = (typeof initiativeStatuses)[number];
+
+/**
+ * A delivery initiative (RG-005). Tenant-owned. Hard-deleted through an
+ * explicit command (ADR 0006). Risk is derived from other records, so it is
+ * not a status.
+ *
+ * Every reference to another tenant-owned row carries `organization_id` in a
+ * composite foreign key, so the database refuses a row that points into another
+ * organization even if a bug skips a check. An owner is optional; the domain
+ * layer checks that a named owner is an active member.
+ */
+export const initiatives = pgTable(
+  'initiatives',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'restrict' }),
+    name: text('name').notNull(),
+    status: text('status')
+      .$type<InitiativeStatus>()
+      .notNull()
+      .default('planned'),
+    /** Calendar dates, kept as `YYYY-MM-DD` strings. */
+    startDate: date('start_date', { mode: 'string' }),
+    dueDate: date('due_date', { mode: 'string' }),
+    ownerMembershipId: uuid('owner_membership_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique('initiatives_organization_id_id_unique').on(
+      table.organizationId,
+      table.id,
+    ),
+    foreignKey({
+      name: 'initiatives_owner_membership_fk',
+      columns: [table.organizationId, table.ownerMembershipId],
+      foreignColumns: [memberships.organizationId, memberships.id],
+    }).onDelete('restrict'),
+    check(
+      'initiatives_name_valid',
+      sql`char_length(${table.name}) <= 120 and ${table.name} ~ '[^[:space:]]'`,
+    ),
+    check(
+      'initiatives_status_valid',
+      sql`${table.status} in (${sql.raw(initiativeStatuses.map((status) => `'${status}'`).join(', '))})`,
+    ),
+    check(
+      'initiatives_dates_ordered',
+      sql`${table.startDate} is null or ${table.dueDate} is null or ${table.startDate} <= ${table.dueDate}`,
+    ),
+  ],
+);
+
+/**
+ * A stream of work inside one initiative (RG-005). Tenant-owned. Deleting an
+ * initiative that still has workstreams is refused: the delete command removes
+ * them first and records each removal (ADR 0006).
+ */
+export const workstreams = pgTable(
+  'workstreams',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'restrict' }),
+    initiativeId: uuid('initiative_id').notNull(),
+    name: text('name').notNull(),
+    ownerMembershipId: uuid('owner_membership_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique('workstreams_organization_id_id_unique').on(
+      table.organizationId,
+      table.id,
+    ),
+    foreignKey({
+      name: 'workstreams_initiative_fk',
+      columns: [table.organizationId, table.initiativeId],
+      foreignColumns: [initiatives.organizationId, initiatives.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'workstreams_owner_membership_fk',
+      columns: [table.organizationId, table.ownerMembershipId],
+      foreignColumns: [memberships.organizationId, memberships.id],
+    }).onDelete('restrict'),
+    index('workstreams_initiative_idx').on(
+      table.organizationId,
+      table.initiativeId,
+    ),
+    check(
+      'workstreams_name_valid',
+      sql`char_length(${table.name}) <= 120 and ${table.name} ~ '[^[:space:]]'`,
     ),
   ],
 );
