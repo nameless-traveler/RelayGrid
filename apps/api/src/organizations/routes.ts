@@ -4,6 +4,8 @@ import { getAuthSession, type createSessionGuard } from '../auth/plugin.js';
 import { conflict } from '../http/errors.js';
 import { buildPage, parsePage } from '../http/pagination.js';
 import { parseRequest } from '../http/validation.js';
+import type { InitiativeService } from '../initiatives/port.js';
+import { registerInitiativeRoutes } from '../initiatives/routes.js';
 import type { ApiFastifyInstance } from '../types.js';
 
 import {
@@ -18,6 +20,8 @@ type SessionGuard = ReturnType<typeof createSessionGuard>;
 
 export interface OrganizationRoutesOptions {
   readonly organizations: OrganizationService;
+  /** Enables the initiative routes under `/v1/orgs/:orgSlug`. */
+  readonly initiatives?: InitiativeService | undefined;
   /** Rejects requests without a session; sets `request.authSession`. */
   readonly requireSession: SessionGuard;
 }
@@ -29,7 +33,7 @@ export interface OrganizationRoutesOptions {
  */
 export function registerOrganizationRoutes(
   server: ApiFastifyInstance,
-  { organizations, requireSession }: OrganizationRoutesOptions,
+  { initiatives, organizations, requireSession }: OrganizationRoutesOptions,
 ): void {
   server.decorateRequest('tenant', null);
 
@@ -91,6 +95,10 @@ export function registerOrganizationRoutes(
           return buildPage(rows, limit, (row) => [row.name, row.email]);
         },
       );
+
+      if (initiatives) {
+        registerInitiativeRoutes(scope, { initiatives });
+      }
 
       done();
     },

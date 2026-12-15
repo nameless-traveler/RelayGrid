@@ -7,6 +7,12 @@ export type {
 } from './auth/port.js';
 export { createApiServer } from './server.js';
 export type {
+  CreateInitiativeResult,
+  Initiative,
+  InitiativeService,
+  NewInitiative,
+} from './initiatives/port.js';
+export type {
   CreateOrganizationInput,
   CreateOrganizationResult,
   OrganizationService,

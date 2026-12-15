@@ -30,6 +30,17 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
     url: '/v1/orgs/:orgSlug/members',
     allowedRoles: ['owner', 'operator'],
   },
+  {
+    method: 'GET',
+    url: '/v1/orgs/:orgSlug/initiatives',
+    allowedRoles: membershipRoles,
+  },
+  {
+    method: 'POST',
+    url: '/v1/orgs/:orgSlug/initiatives',
+    allowedRoles: ['owner', 'operator'],
+    payload: { name: 'Matrix initiative' },
+  },
 ];
 
 describe('tenant isolation (real database, real routes)', () => {
@@ -37,6 +48,20 @@ describe('tenant isolation (real database, real routes)', () => {
 
   beforeAll(async () => {
     world = await createTenantWorld();
+
+    // Each organization holds an initiative that the other must never see.
+    for (const [as, slug, name] of [
+      ['ada', 'acme', 'Acme secret plan'],
+      ['bob', 'bolt', 'Bolt secret plan'],
+    ] as const) {
+      const seeded = await world.request(as, {
+        method: 'POST',
+        url: `/v1/orgs/${slug}/initiatives`,
+        payload: { name },
+      });
+
+      expect(seeded.statusCode).toBe(201);
+    }
   });
 
   afterAll(async () => {
@@ -86,8 +111,9 @@ describe('tenant isolation (real database, real routes)', () => {
       ? [
           world.acme.id,
           ...['ada', 'oli', 'con', 'vic'].map((name) => world.user(name).email),
+          'Acme secret plan',
         ]
-      : [world.bolt.id, world.user('bob').email];
+      : [world.bolt.id, world.user('bob').email, 'Bolt secret plan'];
   }
 
   describe('route coverage', () => {
@@ -304,6 +330,156 @@ describe('tenant isolation (real database, real routes)', () => {
       for (const marker of [world.bolt.id, world.user('bob').email]) {
         expect(response.body).not.toContain(marker);
       }
+    });
+
+    describe('initiatives', () => {
+      const initiativesUrl = '/v1/orgs/acme/initiatives';
+
+      function namesOf(response: { json(): unknown }): string[] {
+        return (response.json() as { items: { name: string }[] }).items.map(
+          (item) => item.name,
+        );
+      }
+
+      it('creates an initiative that every role can list, in its organization only', async () => {
+        const created = await world.request('oli', {
+          method: 'POST',
+          url: initiativesUrl,
+          payload: {
+            name: 'Shared roadmap',
+            ownerUserId: world.user('con').id,
+          },
+        });
+
+        expect(created.statusCode).toBe(201);
+
+        const { initiative } = created.json() as {
+          initiative: { id: string; ownerUserId: string };
+        };
+
+        expect(initiative.ownerUserId).toBe(world.user('con').id);
+
+        for (const as of ['ada', 'oli', 'con', 'vic']) {
+          const listed = await world.request(as, { url: initiativesUrl });
+
+          expect(namesOf(listed)).toContain('Shared roadmap');
+        }
+
+        const bolt = await world.request('bob', {
+          url: '/v1/orgs/bolt/initiatives',
+        });
+
+        expect(namesOf(bolt)).toContain('Bolt secret plan');
+        expect(namesOf(bolt)).not.toContain('Shared roadmap');
+        expect(namesOf(bolt)).not.toContain('Acme secret plan');
+        expect(bolt.body).not.toContain(initiative.id);
+      });
+
+      it('records who created it as an activity event', async () => {
+        const created = await world.request('oli', {
+          method: 'POST',
+          url: initiativesUrl,
+          payload: { name: 'Audited' },
+        });
+        const { initiative } = created.json() as { initiative: { id: string } };
+        const { rows } = await world.database.owner.pool.query<{
+          type: string;
+          actor: string;
+        }>(
+          `select e.type, m.user_id as actor
+             from activity_events e join memberships m on m.id = e.actor_membership_id
+            where e.organization_id = $1 and e.subject_id = $2`,
+          [world.acme.id, initiative.id],
+        );
+
+        expect(rows).toEqual([
+          { type: 'initiative.created', actor: world.user('oli').id },
+        ]);
+      });
+
+      it('pages through initiatives in name order, with ties, without repeats or gaps', async () => {
+        for (const name of ['page-b', 'page-a', 'page-c', 'page-b']) {
+          await world.request('ada', {
+            method: 'POST',
+            url: initiativesUrl,
+            payload: { name },
+          });
+        }
+
+        const seen: { id: string; name: string }[] = [];
+        let cursor: string | null = null;
+
+        do {
+          const response: TestResponse = await world.request('vic', {
+            url: `${initiativesUrl}?limit=2${cursor ? `&cursor=${cursor}` : ''}`,
+          });
+          const page = response.json() as {
+            items: { id: string; name: string }[];
+            nextCursor: string | null;
+          };
+
+          seen.push(...page.items);
+          cursor = page.nextCursor;
+        } while (cursor);
+
+        const pages = seen.filter((item) => item.name.startsWith('page-'));
+
+        expect(pages.map((item) => item.name)).toEqual([
+          'page-a',
+          'page-b',
+          'page-b',
+          'page-c',
+        ]);
+        expect(new Set(seen.map((item) => item.id)).size).toBe(seen.length);
+      });
+
+      it('refuses what PostgreSQL cannot store with 400, never 500', async () => {
+        const nulName = await world.request('ada', {
+          method: 'POST',
+          url: initiativesUrl,
+          payload: { name: 'a\u0000b' },
+        });
+        const nulCursor = Buffer.from(
+          JSON.stringify(['a\u0000b', world.acme.id]),
+        ).toString('base64url');
+        const initiativeCursor = await world.request('ada', {
+          url: `${initiativesUrl}?cursor=${nulCursor}`,
+        });
+        const memberCursor = await world.request('ada', {
+          url: `/v1/orgs/acme/members?cursor=${nulCursor}`,
+        });
+        const notAnId = Buffer.from(
+          JSON.stringify(['a', 'not-an-id']),
+        ).toString('base64url');
+        const idCursor = await world.request('ada', {
+          url: `${initiativesUrl}?cursor=${notAnId}`,
+        });
+
+        expect(nulName.statusCode).toBe(400);
+        expect(initiativeCursor.statusCode).toBe(400);
+        expect(memberCursor.statusCode).toBe(400);
+        expect(idCursor.statusCode).toBe(400);
+      });
+
+      it('refuses an owner who is removed, or who belongs to another organization', async () => {
+        for (const ownerUserId of [
+          world.user('gone').id,
+          world.user('bob').id,
+        ]) {
+          const response = await world.request('ada', {
+            method: 'POST',
+            url: initiativesUrl,
+            payload: { name: 'Bad owner', ownerUserId },
+          });
+
+          expect(response.statusCode).toBe(400);
+          expect(response.json()).toMatchObject({
+            error: {
+              fields: [{ path: 'ownerUserId', code: 'not_active_member' }],
+            },
+          });
+        }
+      });
     });
 
     it('rejects a malformed cursor and an out-of-range limit', async () => {

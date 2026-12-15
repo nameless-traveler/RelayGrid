@@ -52,6 +52,8 @@ describe('cursors', () => {
     ['a list of the wrong length', encodeCursor(['only-one'])],
     ['a list with the wrong types', encodeCursor([1, 'two'])],
     ['a list holding objects', Buffer.from('[{},"x"]').toString('base64url')],
+    // PostgreSQL cannot compare against a NUL, so it would answer 500.
+    ['a key with a NUL', encodeCursor(['a\u0000b', 'x'])],
   ])('rejects %s', (_label, cursor) => {
     const error = rejection(() => decodeCursor(cursor, ['string', 'string']));
 

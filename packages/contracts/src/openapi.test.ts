@@ -89,8 +89,10 @@ describe('the OpenAPI document', () => {
       'GET /v1/me',
       'GET /v1/orgs',
       'GET /v1/orgs/:orgSlug',
+      'GET /v1/orgs/:orgSlug/initiatives',
       'GET /v1/orgs/:orgSlug/members',
       'POST /v1/orgs',
+      'POST /v1/orgs/:orgSlug/initiatives',
     ]);
   });
 
@@ -131,12 +133,24 @@ describe('the OpenAPI document', () => {
     }
   });
 
-  it('leaves objects open and drops zod’s long patterns for uuid and email', () => {
-    for (const node of walk(document.components)) {
-      expect(node.additionalProperties).not.toBe(false);
+  it('leaves response objects open and drops zod’s long patterns for formats', () => {
+    const { schemas } = document.components as {
+      schemas: Record<string, unknown>;
+    };
 
-      if (node.format === 'uuid' || node.format === 'email') {
-        expect(node).not.toHaveProperty('pattern');
+    for (const [name, schema] of Object.entries(schemas)) {
+      for (const node of walk(schema)) {
+        // A request body may refuse keys it does not know (`...Request`);
+        // a response never says it is closed, so a field can be added later.
+        if (!name.endsWith('Request')) {
+          expect(node.additionalProperties, name).not.toBe(false);
+        }
+
+        if (
+          ['uuid', 'email', 'date', 'date-time'].includes(String(node.format))
+        ) {
+          expect(node, name).not.toHaveProperty('pattern');
+        }
       }
     }
   });

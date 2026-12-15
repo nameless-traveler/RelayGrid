@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import {
+  createInitiativeBodySchema,
   createOrganizationBodySchema,
   defaultPageSize,
   errorBodySchema,
+  initiativeSchema,
   maxCursorLength,
   maxPageSize,
   membershipRoles,
@@ -198,5 +200,99 @@ describe('response schemas', () => {
       }).success,
     ).toBe(true);
     expect(meResponseSchema.safeParse({ user: { id } }).success).toBe(false);
+  });
+});
+
+describe('createInitiativeBodySchema', () => {
+  it('needs only a name, and trims it', () => {
+    expect(createInitiativeBodySchema.parse({ name: '  Launch  ' })).toEqual({
+      name: 'Launch',
+    });
+  });
+
+  it('accepts every field, with null to leave a date or the owner empty', () => {
+    expect(
+      createInitiativeBodySchema.safeParse({
+        name: 'Launch',
+        status: 'on_hold',
+        startDate: null,
+        dueDate: '2100-12-31',
+        ownerUserId: null,
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each(['', '   ', 'x'.repeat(121), 'two\nlines', 'a\u0000b', 'tab\there'])(
+    'rejects the name %j',
+    (name) => {
+      expect(createInitiativeBodySchema.safeParse({ name }).success).toBe(
+        false,
+      );
+    },
+  );
+
+  it('accepts a name of exactly 120 characters', () => {
+    expect(
+      createInitiativeBodySchema.safeParse({ name: 'x'.repeat(120) }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    '2026-02-30',
+    '2026-2-3',
+    '2026-02-03T00:00:00Z',
+    'infinity',
+    '1999-12-31',
+    '2101-01-01',
+    '',
+  ])('rejects the date %j', (dueDate) => {
+    expect(
+      createInitiativeBodySchema.safeParse({ name: 'x', dueDate }).success,
+    ).toBe(false);
+  });
+
+  it.each(['2000-01-01', '2028-02-29', '2100-12-31'])(
+    'accepts the date %s',
+    (dueDate) => {
+      expect(
+        createInitiativeBodySchema.safeParse({ name: 'x', dueDate }).success,
+      ).toBe(true);
+    },
+  );
+
+  it('refuses keys it does not know, so an id or organization is never ignored', () => {
+    for (const extra of [{ id }, { organizationId: id }, { createdAt: 'x' }]) {
+      expect(
+        createInitiativeBodySchema.safeParse({ name: 'x', ...extra }).success,
+      ).toBe(false);
+    }
+  });
+});
+
+describe('initiativeSchema', () => {
+  const initiative = {
+    id,
+    name: 'Launch',
+    status: 'planned',
+    startDate: null,
+    dueDate: '2026-12-31',
+    ownerUserId: null,
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+  };
+
+  it('describes an initiative', () => {
+    expect(initiativeSchema.safeParse(initiative).success).toBe(true);
+  });
+
+  it.each([
+    { status: 'paused' },
+    { dueDate: '31/12/2026' },
+    { createdAt: 'yesterday' },
+    { ownerUserId: 'ada' },
+  ])('rejects %j', (change) => {
+    expect(
+      initiativeSchema.safeParse({ ...initiative, ...change }).success,
+    ).toBe(false);
   });
 });

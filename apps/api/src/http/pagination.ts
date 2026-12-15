@@ -56,7 +56,9 @@ export function decodeCursor<const Shape extends readonly CursorKind[]>(
   if (
     !Array.isArray(value) ||
     value.length !== shape.length ||
-    !shape.every((kind, index) => typeof value[index] === kind)
+    !shape.every((kind, index) => typeof value[index] === kind) ||
+    // PostgreSQL cannot compare against a NUL; it would answer 500.
+    value.some((part) => typeof part === 'string' && part.includes('\u0000'))
   ) {
     throw invalidCursor();
   }

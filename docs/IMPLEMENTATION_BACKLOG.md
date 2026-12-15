@@ -108,7 +108,7 @@ The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-u
 
 ### RG-005: Create initiatives and workstreams
 
-**Status:** In progress. Built in steps listed in [`agent-context/NEXT_TASK.md`](agent-context/NEXT_TASK.md); the first two, `rg-005/db-initiatives` (the `initiatives` and `workstreams` tables) and `rg-005/db-activity-events` (the append-only `activity_events` table), are done, both with row-level security. The API and the screens are not.
+**Status:** In progress. Built in steps listed in [`agent-context/NEXT_TASK.md`](agent-context/NEXT_TASK.md); the first two, `rg-005/db-initiatives` (the `initiatives` and `workstreams` tables) and `rg-005/db-activity-events` (the append-only `activity_events` table), are done, both with row-level security, and so are the collection routes of `rg-005/api-initiatives` (`POST` and `GET /v1/orgs/:orgSlug/initiatives`). Reading and changing one initiative, the activity feed, workstreams, and the screens are not.
 
 **Outcome:** An authorized member can create and browse delivery initiatives.
 

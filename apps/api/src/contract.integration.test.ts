@@ -1,13 +1,20 @@
 import {
+  createInitiativeBodySchema,
   createOrganizationBodySchema,
   errorBodySchema,
+  initiativePageSchema,
+  initiativeResponseSchema,
+  initiativeStatuses as contractStatuses,
   meResponseSchema,
   membershipRoles as contractRoles,
   organizationListResponseSchema,
   organizationMemberPageSchema,
   organizationResponseSchema,
 } from '@relaygrid/contracts';
-import { membershipRoles as databaseRoles } from '@relaygrid/db';
+import {
+  initiativeStatuses as databaseStatuses,
+  membershipRoles as databaseRoles,
+} from '@relaygrid/db';
 import type { ZodType } from 'zod';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -48,6 +55,10 @@ describe('API responses match @relaygrid/contracts', () => {
 
   it('uses the same roles as the database check', () => {
     expect(contractRoles).toEqual(databaseRoles);
+  });
+
+  it('uses the same initiative statuses as the database check', () => {
+    expect(contractStatuses).toEqual(databaseStatuses);
   });
 
   it('describes GET /v1/me', async () => {
@@ -109,6 +120,50 @@ describe('API responses match @relaygrid/contracts', () => {
     ).toBeNull();
   });
 
+  it('describes the initiative routes and a page of initiatives', async () => {
+    const body = {
+      name: 'Contract initiative',
+      status: 'active',
+      startDate: '2026-01-01',
+      dueDate: '2026-12-31',
+      ownerUserId: world.user('oli').id,
+    };
+
+    expect(createInitiativeBodySchema.safeParse(body).success).toBe(true);
+    expectContract(
+      initiativeResponseSchema,
+      await world.request('ada', {
+        method: 'POST',
+        url: `/v1/orgs/${world.acme.slug}/initiatives`,
+        payload: body,
+      }),
+      201,
+    );
+    await world.request('ada', {
+      method: 'POST',
+      url: `/v1/orgs/${world.acme.slug}/initiatives`,
+      payload: { name: 'Second contract initiative' },
+    });
+
+    const first = await world.request('vic', {
+      url: `/v1/orgs/${world.acme.slug}/initiatives?limit=1`,
+    });
+
+    expectContract(initiativePageSchema, first, 200);
+
+    const { items, nextCursor } = initiativePageSchema.parse(first.json());
+
+    expect(items).toHaveLength(1);
+    expect(nextCursor).toEqual(expect.any(String));
+    expectContract(
+      initiativePageSchema,
+      await world.request('vic', {
+        url: `/v1/orgs/${world.acme.slug}/initiatives?limit=100&cursor=${nextCursor}`,
+      }),
+      200,
+    );
+  });
+
   it.each([
     {
       name: 'unauthenticated',
@@ -126,6 +181,16 @@ describe('API responses match @relaygrid/contracts', () => {
       status: 404,
       send: () =>
         world.request('loner', { url: `/v1/orgs/${world.acme.slug}` }),
+    },
+    {
+      name: 'an initiative by a viewer',
+      status: 403,
+      send: () =>
+        world.request('vic', {
+          method: 'POST',
+          url: `/v1/orgs/${world.acme.slug}/initiatives`,
+          payload: { name: 'Nope' },
+        }),
     },
     {
       name: 'a taken slug',
@@ -151,8 +216,20 @@ describe('API responses match @relaygrid/contracts', () => {
       url: `/v1/orgs/${world.acme.slug}/members?cursor=not-a-cursor`,
     });
 
+    const badInitiative = await world.request('ada', {
+      method: 'POST',
+      url: `/v1/orgs/${world.acme.slug}/initiatives`,
+      payload: { name: ' ', startDate: '2026-02-30', status: 'paused' },
+    });
+
     expectContract(errorBodySchema, bad, 400);
     expectContract(errorBodySchema, badCursor, 400);
+    expectContract(errorBodySchema, badInitiative, 400);
+    expect(errorBodySchema.parse(badInitiative.json()).error.fields).toEqual([
+      { path: 'name', code: 'too_small' },
+      { path: 'status', code: 'invalid_value' },
+      { path: 'startDate', code: 'invalid_format' },
+    ]);
     expect(errorBodySchema.parse(bad.json()).error.fields).toEqual(
       expect.arrayContaining([{ path: 'name', code: 'too_small' }]),
     );
