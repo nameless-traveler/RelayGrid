@@ -25,6 +25,17 @@ export {
   type EventRecorder,
 } from './outbox.js';
 export {
+  createInitiativeRepository,
+  datesOrdered,
+  type CreateInitiativeResult,
+  type Initiative,
+  type InitiativeContext,
+  type InitiativePage,
+  type InitiativeProblem,
+  type InitiativeRepository,
+  type NewInitiative,
+} from './repositories/initiatives.js';
+export {
   createOrganizationRepository,
   type CreateOrganizationInput,
   type CreateOrganizationResult,

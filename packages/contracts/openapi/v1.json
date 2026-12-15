@@ -19,6 +19,10 @@
     {
       "name": "Organizations",
       "description": "Organizations and their members."
+    },
+    {
+      "name": "Initiatives",
+      "description": "Delivery initiatives of an organization."
     }
   ],
   "security": [
@@ -275,10 +279,200 @@
           }
         }
       }
+    },
+    "/v1/orgs/{orgSlug}/initiatives": {
+      "get": {
+        "operationId": "listInitiatives",
+        "summary": "List the initiatives of an organization",
+        "description": "Ordered by name, then id. Every member of the organization may list them.",
+        "tags": [
+          "Initiatives"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many items to return, at most 100.",
+            "schema": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The `nextCursor` of the previous page. Treat it as opaque.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of initiatives.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitiativePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createInitiative",
+        "summary": "Create an initiative",
+        "description": "Owners and operators only. The server chooses the id. The creation is recorded as an activity event for the caller.",
+        "tags": [
+          "Initiatives"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInitiativeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new initiative.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitiativeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "CreateInitiativeRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Shown in lists and headings."
+          },
+          "status": {
+            "description": "Defaults to `planned`.",
+            "$ref": "#/components/schemas/InitiativeStatus"
+          },
+          "startDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "description": "A calendar date, `YYYY-MM-DD`, from 2000-01-01 to 2100-12-31."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueDate": {
+            "description": "Not before `startDate` when both are set.",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "description": "A calendar date, `YYYY-MM-DD`, from 2000-01-01 to 2100-12-31."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ownerUserId": {
+            "description": "The `userId` of an active member of the organization who owns the initiative.",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
       "CreateOrganizationRequest": {
         "type": "object",
         "properties": {
@@ -352,6 +546,116 @@
         "required": [
           "path",
           "code"
+        ]
+      },
+      "Initiative": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InitiativeStatus"
+          },
+          "startDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ownerUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `userId` of the owner, or null when nobody owns it yet."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "startDate",
+          "dueDate",
+          "ownerUserId",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "InitiativePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Initiative"
+            }
+          },
+          "nextCursor": {
+            "description": "Pass it back as `cursor` for the next page; null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "InitiativeResponse": {
+        "type": "object",
+        "properties": {
+          "initiative": {
+            "$ref": "#/components/schemas/Initiative"
+          }
+        },
+        "required": [
+          "initiative"
+        ]
+      },
+      "InitiativeStatus": {
+        "type": "string",
+        "enum": [
+          "planned",
+          "active",
+          "on_hold",
+          "completed",
+          "cancelled"
         ]
       },
       "MembershipRole": {

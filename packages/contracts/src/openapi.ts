@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
 import { errorBodySchema } from './errors.js';
+import {
+  createInitiativeBodySchema,
+  initiativePageSchema,
+  initiativeResponseSchema,
+} from './initiatives.js';
 import { meResponseSchema } from './me.js';
 import {
   createOrganizationBodySchema,
@@ -40,7 +45,8 @@ export interface OpenApiDocument {
 // Request and response shapes here have no transforms, so what a client sends
 // is what the server reads. "input" also leaves objects open (no
 // `additionalProperties: false`), so adding a response field later is not a
-// breaking change for clients generated from this document.
+// breaking change for clients generated from this document. A request body
+// that refuses keys it does not know is a strict object and says so.
 const jsonSchemaOptions = {
   target: 'draft-2020-12',
   io: 'input',
@@ -58,9 +64,13 @@ function tidy<Value>(node: Value): Value {
       ([key]) => key !== '$schema' && key !== '$id',
     );
     const format = (node as JsonObject).format;
-    // `format: uuid` and `format: email` say it all; zod's long regular
-    // expressions only get in the way of generated clients.
-    const dropPattern = format === 'uuid' || format === 'email';
+    // `format: uuid`, `email`, `date`, and `date-time` say it all; zod's long
+    // regular expressions only get in the way of generated clients.
+    const dropPattern =
+      format === 'uuid' ||
+      format === 'email' ||
+      format === 'date' ||
+      format === 'date-time';
 
     return Object.fromEntries(
       entries
@@ -271,6 +281,47 @@ const operations: readonly OperationSpec[] = [
     },
     errors: ['ValidationFailed', 'Unauthenticated', 'Forbidden', 'NotFound'],
   },
+  {
+    method: 'get',
+    path: '/v1/orgs/{orgSlug}/initiatives',
+    operationId: 'listInitiatives',
+    summary: 'List the initiatives of an organization',
+    description:
+      'Ordered by name, then id. Every member of the organization may list them.',
+    tag: 'Initiatives',
+    pathParameters: ['orgSlug'],
+    paginated: true,
+    success: {
+      status: '200',
+      description: 'One page of initiatives.',
+      schema: initiativePageSchema,
+    },
+    errors: ['ValidationFailed', 'Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'post',
+    path: '/v1/orgs/{orgSlug}/initiatives',
+    operationId: 'createInitiative',
+    summary: 'Create an initiative',
+    description:
+      'Owners and operators only. The server chooses the id. The creation is recorded as an activity event for the caller.',
+    tag: 'Initiatives',
+    pathParameters: ['orgSlug'],
+    requestBody: createInitiativeBodySchema,
+    success: {
+      status: '201',
+      description: 'The new initiative.',
+      schema: initiativeResponseSchema,
+    },
+    errors: [
+      'ValidationFailed',
+      'Unauthenticated',
+      'Forbidden',
+      'NotFound',
+      'PayloadTooLarge',
+      'UnsupportedMediaType',
+    ],
+  },
 ];
 
 const pathParameters: Record<string, JsonObject> = {
@@ -392,6 +443,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
       {
         name: 'Organizations',
         description: 'Organizations and their members.',
+      },
+      {
+        name: 'Initiatives',
+        description: 'Delivery initiatives of an organization.',
       },
     ],
     security: [{ sessionCookie: [] }],

@@ -3,6 +3,7 @@ import { createLogger } from '@relaygrid/observability';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { AuthPort } from './auth/port.js';
+import type { InitiativeService } from './initiatives/port.js';
 import type { OrganizationService } from './organizations/port.js';
 import { createApiServer } from './server.js';
 import { pathsInRouteTable } from './testing/route-table.js';
@@ -22,6 +23,7 @@ describe('OpenAPI document and the API routes', () => {
       handle: () => Promise.resolve(new Response('unused')),
       getSession: () => Promise.resolve(null),
     } satisfies AuthPort,
+    initiatives: {} as InitiativeService,
     organizations: {} as OrganizationService,
   });
 

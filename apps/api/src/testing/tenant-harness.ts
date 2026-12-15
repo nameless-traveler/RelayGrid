@@ -1,4 +1,5 @@
 import {
+  createInitiativeRepository,
   createOrganizationRepository,
   memberships,
   users,
@@ -88,6 +89,7 @@ export async function createTenantWorld(): Promise<TenantWorld> {
   const server = createApiServer({
     logger: createLogger({ level: 'silent', service: 'api' }),
     auth,
+    initiatives: createInitiativeRepository(db),
     organizations,
   });
 
