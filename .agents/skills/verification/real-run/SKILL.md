@@ -19,7 +19,9 @@ All commands run from the repository root; `S=.agents/skills/verification/real-r
 
 3. **The browser.** Playwright is installed globally, so run scripts with `NODE_PATH=$(npm root -g) node <script>`. Start from `$S/example-flow.mjs`; `$S/browser-helpers.mjs` has `signIn` (real form and emailed link), `trackViolations` (CSP refusals and page errors) and `ok`.
 
-4. **Stop.** `$S/services.sh stop`, also after a failure. It ends only what it started, by pid, and deletes its data directories. Do not `pkill`; other sessions may run their own servers.
+4. **The API without a browser.** For routes, import `$S/api-helpers.mjs` (`signInApi` signs in by the real magic link and returns a cookie; `call`, `check`, `psql` as the owner role, `strip` to compare error bodies, `unique` for slugs, `finish` for the exit code). Run `node $S/api-helpers.mjs` first: it is a self-test against the current build, so a broken helper shows before your checks do. Copy the helpers or an earlier script if it helps, but write the checks for this step from its acceptance criteria and read the database for what the request must have written (and what a refused request must not).
+
+5. **Stop.** `$S/services.sh stop`, also after a failure. It ends only what it started, by pid, and deletes its data directories. Do not `pkill`; other sessions may run their own servers.
 
 ## What makes a real run worth it
 

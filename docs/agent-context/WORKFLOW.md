@@ -49,6 +49,8 @@ pnpm build && pnpm openapi:check
 pnpm db:migrate && pnpm test:integration                                 # needs PostgreSQL and Redis
 ```
 
+In the sandbox `pnpm build` needs `API_INTERNAL_URL=http://127.0.0.1:4000`. The [`clean-gate`](../../.agents/skills/delivery/clean-gate/SKILL.md) skill runs these lines on a clean checkout with your patch (it reads this block, so keep one command per line, with only a `# comment` after it).
+
 `pnpm test` and `pnpm test:coverage` must pass **before** `pnpm build`, because CI runs them in that order. A workspace package that unit tests import at runtime needs an alias in `vitest.config.ts` (and `vitest.integration.config.ts`), or CI fails on a clean checkout. See [`API_CONVENTIONS.md`](../API_CONVENTIONS.md) for adding routes and [`README.md`](README.md) for the conventions the code relies on.
 
 ## Verifying in a sandbox without Docker

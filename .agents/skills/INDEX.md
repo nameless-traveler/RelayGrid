@@ -5,6 +5,7 @@ One line per skill. Open only the one that matches your task; do not read the ot
 ## delivery
 
 - [`pr-link`](delivery/pr-link/SKILL.md): build the one-line prefilled pull request link from the PR template. Use when you send a patch.
+- [`clean-gate`](delivery/clean-gate/SKILL.md): run the gate on a clean checkout of `origin/main` with your patch applied, and clean up. Use before you send a patch.
 
 ## verification
 
