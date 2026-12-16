@@ -82,7 +82,7 @@ describe('API responses match @relaygrid/contracts', () => {
       });
     }
 
-    const first = await world.request('vic', { url: `${base}?limit=1` });
+    const first = await world.request('oli', { url: `${base}?limit=1` });
 
     expectContract(activityPageSchema, first, 200);
 
@@ -92,14 +92,14 @@ describe('API responses match @relaygrid/contracts', () => {
     expect(page.nextCursor).toEqual(expect.any(String));
     expectContract(
       activityPageSchema,
-      await world.request('vic', {
+      await world.request('oli', {
         url: `${base}?subjectType=initiative&subjectId=${page.items[0]!.subjectId}&cursor=${page.nextCursor}`,
       }),
       200,
     );
     expectContract(
       errorBodySchema,
-      await world.request('vic', { url: `${base}?subjectType=Not%20A%20Type` }),
+      await world.request('oli', { url: `${base}?subjectType=Not%20A%20Type` }),
       400,
     );
   });

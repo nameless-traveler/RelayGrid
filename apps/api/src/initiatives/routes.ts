@@ -56,6 +56,26 @@ function readInitiativeId(request: FastifyRequest): string {
   return parsed.data;
 }
 
+/**
+ * Owners and operators see who owns every initiative. A contributor or viewer
+ * sees an owner only when it is themselves: who else has which work is not
+ * theirs to know.
+ */
+function maskOwner<T extends { readonly ownerUserId: string | null }>(
+  request: FastifyRequest,
+  initiative: T,
+): T {
+  const { member } = getTenant(request);
+
+  if (member.role === 'owner' || member.role === 'operator') {
+    return initiative;
+  }
+
+  return initiative.ownerUserId === member.userId
+    ? initiative
+    : { ...initiative, ownerUserId: null };
+}
+
 /** The error a refused create or update turns into. */
 function refusal(
   result: Extract<
@@ -79,7 +99,8 @@ function refusal(
  * The initiative routes under `/v1/orgs/:orgSlug`. Call this inside the scoped
  * plugin of `registerOrganizationRoutes`, so the session, membership, and
  * no-client-organization-id guards have already run. Owners and operators
- * write; every member reads.
+ * write; every member reads, but contributors and viewers do not see whose
+ * initiative it is unless it is their own.
  */
 export function registerInitiativeRoutes(
   scope: FastifyInstance,
@@ -114,7 +135,12 @@ export function registerInitiativeRoutes(
       after,
     });
 
-    return buildPage(rows, limit, (row) => [row.name, row.id]);
+    const page = buildPage(rows, limit, (row) => [row.name, row.id]);
+
+    return {
+      items: page.items.map((row) => maskOwner(request, row)),
+      nextCursor: page.nextCursor,
+    };
   });
 
   scope.get('/initiatives/:initiativeId', async (request) => {
@@ -127,7 +153,7 @@ export function registerInitiativeRoutes(
       throw notFound('Initiative not found.');
     }
 
-    return { initiative };
+    return { initiative: maskOwner(request, initiative) };
   });
 
   scope.patch(

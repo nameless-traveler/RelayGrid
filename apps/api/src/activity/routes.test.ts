@@ -94,8 +94,8 @@ describe('activity route', () => {
     servers.clear();
   });
 
-  it.each(['owner', 'operator', 'contributor', 'viewer'] as const)(
-    'lets a %s read the first page, and keeps the exact time out of it',
+  it.each(['owner', 'operator'] as const)(
+    'lets an %s read the first page, and keeps the exact time out of it',
     async (role) => {
       const activity = createFakeActivity([newest]);
       const response = await createServer(activity, { role }).inject({
@@ -129,6 +129,21 @@ describe('activity route', () => {
         subjectType: undefined,
         subjectId: undefined,
       });
+    },
+  );
+
+  it.each(['contributor', 'viewer'] as const)(
+    "answers 403 to a %s without calling the service, so no colleague's work leaks",
+    async (role) => {
+      const activity = createFakeActivity([newest]);
+      const response = await createServer(activity, { role }).inject({
+        method: 'GET',
+        url,
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(response.body).not.toContain(actorUserId);
+      expect(activity.list).not.toHaveBeenCalled();
     },
   );
 

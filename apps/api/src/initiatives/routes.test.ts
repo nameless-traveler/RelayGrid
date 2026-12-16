@@ -39,6 +39,17 @@ const launch: Initiative = {
   updatedAt: new Date('2026-12-01T10:00:00.000Z'),
 };
 
+const colleague = '33333333-3333-4333-8333-333333333333';
+
+// The test session's user id is not a uuid, so read the raw body here.
+const ownersOf = (response: { json(): unknown }) =>
+  (response.json() as { items: { ownerUserId: string | null }[] }).items.map(
+    (item) => item.ownerUserId,
+  );
+const ownerOf = (response: { json(): unknown }) =>
+  (response.json() as { initiative: { ownerUserId: string | null } }).initiative
+    .ownerUserId;
+
 const url = '/v1/orgs/acme/initiatives';
 const oneUrl = `${url}/${launch.id}`;
 const context = { userId: 'user-1', organizationId: acme.id };
@@ -307,6 +318,67 @@ describe('initiative routes', () => {
       },
     );
 
+    describe('who owns it', () => {
+      const mine = { ...launch, ownerUserId: 'user-1' };
+      const theirs = {
+        ...launch,
+        id: '55555555-5555-4555-8555-555555555555',
+        name: 'Theirs',
+        ownerUserId: colleague,
+      };
+      const nobody = {
+        ...launch,
+        id: '66666666-6666-4666-8666-666666666666',
+        name: 'Nobody',
+      };
+      const owners = async (role: MembershipRole) => {
+        const response = await createServer(
+          createFakeInitiatives({
+            list: vi.fn(() => Promise.resolve([mine, theirs, nobody])),
+          }),
+          { role },
+        ).inject({ method: 'GET', url });
+
+        return response;
+      };
+
+      it.each(['owner', 'operator'] as const)(
+        'shows an %s every owner',
+        async (role) => {
+          expect(ownersOf(await owners(role))).toEqual([
+            'user-1',
+            colleague,
+            null,
+          ]);
+        },
+      );
+
+      it.each(['contributor', 'viewer'] as const)(
+        "shows a %s only their own ownership, and never a colleague's id",
+        async (role) => {
+          const response = await owners(role);
+
+          expect(ownersOf(response)).toEqual(['user-1', null, null]);
+          expect(response.body).not.toContain(colleague);
+        },
+      );
+
+      it('keeps the cursor of a row whose owner is hidden', async () => {
+        const initiatives = createFakeInitiatives({
+          list: vi.fn(() => Promise.resolve([theirs, nobody])),
+        });
+        const response = await createServer(initiatives, {
+          role: 'viewer',
+        }).inject({ method: 'GET', url: `${url}?limit=1` });
+        const page = initiativePageSchema.parse(response.json());
+
+        expect(page.items).toEqual([
+          expect.objectContaining({ id: theirs.id, ownerUserId: null }),
+        ]);
+        expect(page.nextCursor).toBe(encodeCursor(['Theirs', theirs.id]));
+      });
+    });
+
     it('answers 404 to a non-member without calling the service', async () => {
       const initiatives = createFakeInitiatives();
       const response = await createServer(initiatives, {
@@ -385,6 +457,39 @@ describe('initiative routes', () => {
         );
       },
     );
+
+    describe('who owns it', () => {
+      const read = async (role: MembershipRole, ownerUserId: string | null) =>
+        createServer(
+          createFakeInitiatives({
+            find: vi.fn(() => Promise.resolve({ ...launch, ownerUserId })),
+          }),
+          { role },
+        ).inject({ method: 'GET', url: oneUrl });
+
+      it.each(['owner', 'operator'] as const)(
+        'shows an %s the owner, whoever it is',
+        async (role) => {
+          const response = await read(role, colleague);
+
+          expect(ownerOf(response)).toBe(colleague);
+        },
+      );
+
+      it.each(['contributor', 'viewer'] as const)(
+        'shows a %s the owner only when it is themselves',
+        async (role) => {
+          const mine = await read(role, 'user-1');
+          const theirs = await read(role, colleague);
+          const nobody = await read(role, null);
+
+          expect(ownerOf(mine)).toBe('user-1');
+          expect(ownerOf(theirs)).toBeNull();
+          expect(theirs.body).not.toContain(colleague);
+          expect(ownerOf(nobody)).toBeNull();
+        },
+      );
+    });
 
     it('answers 404 when there is no such initiative in the organization', async () => {
       const response = await createServer(
