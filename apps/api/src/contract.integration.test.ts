@@ -10,6 +10,7 @@ import {
   organizationListResponseSchema,
   organizationMemberPageSchema,
   organizationResponseSchema,
+  updateInitiativeBodySchema,
 } from '@relaygrid/contracts';
 import {
   initiativeStatuses as databaseStatuses,
@@ -164,6 +165,54 @@ describe('API responses match @relaygrid/contracts', () => {
     );
   });
 
+  it('describes reading and changing one initiative', async () => {
+    const base = `/v1/orgs/${world.acme.slug}/initiatives`;
+    const created = initiativeResponseSchema.parse(
+      (
+        await world.request('ada', {
+          method: 'POST',
+          url: base,
+          payload: { name: 'Contract one', dueDate: '2026-06-01' },
+        })
+      ).json(),
+    ).initiative;
+    const changes = { name: 'Contract one, renamed', dueDate: null };
+
+    expect(updateInitiativeBodySchema.safeParse(changes).success).toBe(true);
+    expectContract(
+      initiativeResponseSchema,
+      await world.request('vic', { url: `${base}/${created.id}` }),
+      200,
+    );
+
+    const changed = await world.request('oli', {
+      method: 'PATCH',
+      url: `${base}/${created.id}`,
+      payload: changes,
+    });
+
+    expectContract(initiativeResponseSchema, changed, 200);
+    expect(initiativeResponseSchema.parse(changed.json()).initiative).toEqual(
+      expect.objectContaining({ id: created.id, ...changes }),
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('ada', {
+        url: `${base}/99999999-9999-4999-8999-999999999999`,
+      }),
+      404,
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('vic', {
+        method: 'PATCH',
+        url: `${base}/${created.id}`,
+        payload: { name: 'Nope' },
+      }),
+      403,
+    );
+  });
+
   it.each([
     {
       name: 'unauthenticated',
@@ -222,9 +271,29 @@ describe('API responses match @relaygrid/contracts', () => {
       payload: { name: ' ', startDate: '2026-02-30', status: 'paused' },
     });
 
+    const { initiative } = initiativeResponseSchema.parse(
+      (
+        await world.request('ada', {
+          method: 'POST',
+          url: `/v1/orgs/${world.acme.slug}/initiatives`,
+          payload: { name: 'To be changed badly', startDate: '2026-05-10' },
+        })
+      ).json(),
+    );
+    const badChange = await world.request('ada', {
+      method: 'PATCH',
+      url: `/v1/orgs/${world.acme.slug}/initiatives/${initiative.id}`,
+      payload: { dueDate: '2026-05-09', ownerUserId: world.user('bob').id },
+    });
+
     expectContract(errorBodySchema, bad, 400);
     expectContract(errorBodySchema, badCursor, 400);
     expectContract(errorBodySchema, badInitiative, 400);
+    expectContract(errorBodySchema, badChange, 400);
+    expect(errorBodySchema.parse(badChange.json()).error.fields).toEqual([
+      { path: 'ownerUserId', code: 'not_active_member' },
+      { path: 'dueDate', code: 'before_start_date' },
+    ]);
     expect(errorBodySchema.parse(badInitiative.json()).error.fields).toEqual([
       { path: 'name', code: 'too_small' },
       { path: 'status', code: 'invalid_value' },

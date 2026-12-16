@@ -40,6 +40,8 @@ const launch: Initiative = {
 };
 
 const url = '/v1/orgs/acme/initiatives';
+const oneUrl = `${url}/${launch.id}`;
+const context = { userId: 'user-1', organizationId: acme.id };
 
 function createFakeInitiatives(overrides: Partial<InitiativeService> = {}) {
   return {
@@ -47,6 +49,10 @@ function createFakeInitiatives(overrides: Partial<InitiativeService> = {}) {
       Promise.resolve({ ok: true, initiative: launch }),
     ),
     list: vi.fn<InitiativeService['list']>(() => Promise.resolve([])),
+    find: vi.fn<InitiativeService['find']>(() => Promise.resolve(launch)),
+    update: vi.fn<InitiativeService['update']>(() =>
+      Promise.resolve({ ok: true, initiative: launch }),
+    ),
     ...overrides,
   } satisfies InitiativeService;
 }
@@ -357,5 +363,261 @@ describe('initiative routes', () => {
       });
       expect(initiatives.list).not.toHaveBeenCalled();
     });
+  });
+
+  describe('GET /initiatives/:initiativeId', () => {
+    it.each(['owner', 'operator', 'contributor', 'viewer'] as const)(
+      'lets a %s read one initiative',
+      async (role) => {
+        const initiatives = createFakeInitiatives();
+        const response = await createServer(initiatives, { role }).inject({
+          method: 'GET',
+          url: oneUrl,
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect(initiativeResponseSchema.parse(response.json())).toMatchObject({
+          initiative: { id: launch.id, name: 'Launch' },
+        });
+        expect(initiatives.find).toHaveBeenCalledExactlyOnceWith(
+          context,
+          launch.id,
+        );
+      },
+    );
+
+    it('answers 404 when there is no such initiative in the organization', async () => {
+      const response = await createServer(
+        createFakeInitiatives({ find: vi.fn(() => Promise.resolve(null)) }),
+      ).inject({ method: 'GET', url: oneUrl });
+
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toMatchObject({ error: { code: 'not_found' } });
+    });
+
+    it.each(['not-an-id', '12345', 'x%00y'])(
+      'answers 404 for the id %s without calling the service',
+      async (id) => {
+        const initiatives = createFakeInitiatives();
+        const response = await createServer(initiatives).inject({
+          method: 'GET',
+          url: `${url}/${id}`,
+        });
+
+        expect(response.statusCode).toBe(404);
+        expect(initiatives.find).not.toHaveBeenCalled();
+      },
+    );
+
+    it('answers 404 to a non-member without calling the service', async () => {
+      const initiatives = createFakeInitiatives();
+      const response = await createServer(initiatives, {
+        member: false,
+      }).inject({ method: 'GET', url: oneUrl });
+
+      expect(response.statusCode).toBe(404);
+      expect(initiatives.find).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('PATCH /initiatives/:initiativeId', () => {
+    const renamed = { ...launch, name: 'Launch v2' };
+
+    it('changes only what is sent, for the caller in the URL organization', async () => {
+      const initiatives = createFakeInitiatives({
+        update: vi.fn(() => Promise.resolve({ ok: true, initiative: renamed })),
+      });
+      const response = await createServer(initiatives).inject({
+        method: 'PATCH',
+        url: oneUrl,
+        payload: { name: '  Launch v2  ', status: 'active' },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(initiativeResponseSchema.parse(response.json())).toMatchObject({
+        initiative: { id: launch.id, name: 'Launch v2' },
+      });
+      // Fields not sent are not in the changes; the name arrives trimmed.
+      expect(initiatives.update).toHaveBeenCalledExactlyOnceWith(
+        context,
+        launch.id,
+        { name: 'Launch v2', status: 'active' },
+      );
+    });
+
+    it('passes null through, so a date or the owner can be cleared', async () => {
+      const initiatives = createFakeInitiatives();
+      const response = await createServer(initiatives).inject({
+        method: 'PATCH',
+        url: oneUrl,
+        payload: { startDate: null, dueDate: null, ownerUserId: null },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(initiatives.update).toHaveBeenCalledExactlyOnceWith(
+        context,
+        launch.id,
+        { startDate: null, dueDate: null, ownerUserId: null },
+      );
+    });
+
+    it('lets an operator change', async () => {
+      const response = await createServer(createFakeInitiatives(), {
+        role: 'operator',
+      }).inject({ method: 'PATCH', url: oneUrl, payload: { name: 'x' } });
+
+      expect(response.statusCode).toBe(200);
+    });
+
+    it.each(['contributor', 'viewer'] as const)(
+      'answers 403 to a %s without calling the service',
+      async (role) => {
+        const initiatives = createFakeInitiatives();
+        const response = await createServer(initiatives, { role }).inject({
+          method: 'PATCH',
+          url: oneUrl,
+          payload: { name: 'x' },
+        });
+
+        expect(response.statusCode).toBe(403);
+        expect(initiatives.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('answers 404 to a non-member without calling the service', async () => {
+      const initiatives = createFakeInitiatives();
+      const response = await createServer(initiatives, {
+        member: false,
+      }).inject({ method: 'PATCH', url: oneUrl, payload: { name: 'x' } });
+
+      expect(response.statusCode).toBe(404);
+      expect(initiatives.update).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 for an id that is not an id, before reading the body', async () => {
+      const initiatives = createFakeInitiatives();
+      const response = await createServer(initiatives).inject({
+        method: 'PATCH',
+        url: `${url}/not-an-id`,
+        payload: {},
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(initiatives.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['an empty body', {}, { path: '$', code: 'invalid' }],
+      ['a null name', { name: null }, { path: 'name', code: 'invalid_type' }],
+      ['a blank name', { name: ' ' }, { path: 'name', code: 'too_small' }],
+      [
+        'a name with a NUL',
+        { name: 'a\u0000b' },
+        { path: 'name', code: 'invalid' },
+      ],
+      [
+        'a null status',
+        { status: null },
+        { path: 'status', code: 'invalid_value' },
+      ],
+      [
+        'an unknown status',
+        { status: 'paused' },
+        { path: 'status', code: 'invalid_value' },
+      ],
+      [
+        'a date that is not on the calendar',
+        { dueDate: '2026-02-30' },
+        { path: 'dueDate', code: 'invalid_format' },
+      ],
+      [
+        'an owner that is not an id',
+        { ownerUserId: 'ada' },
+        { path: 'ownerUserId', code: 'invalid_format' },
+      ],
+      [
+        'an id chosen by the client',
+        { id: '44444444-4444-4444-8444-444444444444' },
+        { path: '$', code: 'unrecognized_keys' },
+      ],
+      [
+        'an organization chosen by the client',
+        { name: 'x', organizationId: acme.id },
+        { path: 'organizationId', code: 'not_allowed' },
+      ],
+      [
+        'a field the client may not set',
+        { name: 'x', createdAt: '2020-01-01T00:00:00.000Z' },
+        { path: '$', code: 'unrecognized_keys' },
+      ],
+    ])(
+      'answers 400 with the field for %s',
+      async (_, payload, expectedField) => {
+        const initiatives = createFakeInitiatives();
+        const response = await createServer(initiatives).inject({
+          method: 'PATCH',
+          url: oneUrl,
+          payload,
+        });
+
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toMatchObject({
+          error: { code: 'validation_failed', fields: [expectedField] },
+        });
+        expect(initiatives.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('shows the problems the service found, each at its own field', async () => {
+      const initiatives = createFakeInitiatives({
+        update: vi.fn(() =>
+          Promise.resolve({
+            ok: false as const,
+            reason: 'invalid' as const,
+            problems: [
+              'owner_not_active_member',
+              'dates_out_of_order',
+            ] as const,
+          }),
+        ),
+      });
+      const response = await createServer(initiatives).inject({
+        method: 'PATCH',
+        url: oneUrl,
+        payload: { dueDate: '2026-01-01' },
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({
+        error: {
+          code: 'validation_failed',
+          fields: [
+            { path: 'ownerUserId', code: 'not_active_member' },
+            { path: 'dueDate', code: 'before_start_date' },
+          ],
+        },
+      });
+    });
+
+    it.each([
+      ['not_found', 'Initiative not found.'],
+      ['not_a_member', 'Organization not found.'],
+    ] as const)(
+      'answers 404 when the service says %s',
+      async (reason, message) => {
+        const response = await createServer(
+          createFakeInitiatives({
+            update: vi.fn(() =>
+              Promise.resolve({ ok: false as const, reason }),
+            ),
+          }),
+        ).inject({ method: 'PATCH', url: oneUrl, payload: { name: 'x' } });
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toMatchObject({
+          error: { code: 'not_found', message },
+        });
+      },
+    );
   });
 });

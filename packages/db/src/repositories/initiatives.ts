@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, asc, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 
 import type { Database } from '../client.js';
 import { withContext, type Transaction } from '../context.js';
@@ -37,6 +37,15 @@ export interface NewInitiative {
   readonly ownerUserId?: string | null | undefined;
 }
 
+/** What an update may change. A field left out stays; null clears a date or the owner. */
+export interface InitiativeChanges {
+  readonly name?: string | undefined;
+  readonly status?: InitiativeStatus | undefined;
+  readonly startDate?: string | null | undefined;
+  readonly dueDate?: string | null | undefined;
+  readonly ownerUserId?: string | null | undefined;
+}
+
 /** Something wrong with the values, which a form shows next to the input. */
 export type InitiativeProblem =
   'owner_not_active_member' | 'dates_out_of_order';
@@ -49,6 +58,16 @@ export type CreateInitiativeResult =
       readonly problems: readonly InitiativeProblem[];
     }
   // The caller stopped being an active member after the request was checked.
+  | { readonly ok: false; readonly reason: 'not_a_member' };
+
+export type UpdateInitiativeResult =
+  | { readonly ok: true; readonly initiative: Initiative }
+  | {
+      readonly ok: false;
+      readonly reason: 'invalid';
+      readonly problems: readonly InitiativeProblem[];
+    }
+  | { readonly ok: false; readonly reason: 'not_found' }
   | { readonly ok: false; readonly reason: 'not_a_member' };
 
 /** Where to start and how many rows to read in an initiative listing. */
@@ -70,6 +89,24 @@ export interface InitiativeRepository {
     context: InitiativeContext,
     input: NewInitiative,
   ): Promise<CreateInitiativeResult>;
+  /** One initiative of the context's organization, or null if there is none (or it is another organization's). */
+  find(context: InitiativeContext, id: string): Promise<Initiative | null>;
+  /**
+   * Changes an initiative of the context's organization. The row is locked
+   * first, so two edits run one after the other and each activity event's old
+   * values are the ones that edit replaced. Dates and owner are checked on the
+   * values the initiative would have afterwards, so sending only `dueDate`
+   * is compared with the stored start date. When no value would change,
+   * nothing is written and no event is recorded. Otherwise the initiative,
+   * its `initiative.updated` activity row (`{ changes: { field: { from, to } } }`)
+   * and its outbox event commit together. A named owner must be an active
+   * member; an owner who is not being changed is not checked again.
+   */
+  update(
+    context: InitiativeContext,
+    id: string,
+    changes: InitiativeChanges,
+  ): Promise<UpdateInitiativeResult>;
   /**
    * Lists the organization's initiatives ordered by name, then id, which is a
    * total order. Returns at most `limit` rows after the key `[name, id]` when
@@ -222,6 +259,146 @@ export function createInitiativeRepository(db: Database): InitiativeRepository {
           });
 
           return { ok: true, initiative };
+        },
+      );
+    },
+
+    async find(context, id) {
+      const [found] = await withContext(db, context, (tx) =>
+        selectInitiatives(tx)
+          .where(
+            and(
+              eq(initiatives.organizationId, context.organizationId),
+              eq(initiatives.id, id),
+            ),
+          )
+          .limit(1),
+      );
+
+      return found ?? null;
+    },
+
+    update(context, id, changes) {
+      const { organizationId } = context;
+
+      return withOutbox<UpdateInitiativeResult>(
+        db,
+        context,
+        async (tx, events) => {
+          const actorMembershipId = await findActiveMembershipId(
+            tx,
+            organizationId,
+            context.userId,
+          );
+
+          if (!actorMembershipId) {
+            return { ok: false, reason: 'not_a_member' };
+          }
+
+          const [current] = await selectInitiatives(tx)
+            .where(
+              and(
+                eq(initiatives.organizationId, organizationId),
+                eq(initiatives.id, id),
+              ),
+            )
+            .for('update', { of: initiatives });
+
+          if (!current) {
+            return { ok: false, reason: 'not_found' };
+          }
+
+          const next = {
+            name: changes.name ?? current.name,
+            status: changes.status ?? current.status,
+            startDate:
+              changes.startDate !== undefined
+                ? changes.startDate
+                : current.startDate,
+            dueDate:
+              changes.dueDate !== undefined ? changes.dueDate : current.dueDate,
+            ownerUserId:
+              changes.ownerUserId !== undefined
+                ? changes.ownerUserId
+                : current.ownerUserId,
+          };
+          const changed: Partial<
+            Record<keyof typeof next, { from: unknown; to: unknown }>
+          > = {};
+
+          for (const field of Object.keys(next) as (keyof typeof next)[]) {
+            if (next[field] !== current[field]) {
+              changed[field] = { from: current[field], to: next[field] };
+            }
+          }
+
+          if (Object.keys(changed).length === 0) {
+            return { ok: true, initiative: current };
+          }
+
+          const problems: InitiativeProblem[] = [];
+          let ownerMembershipId: string | null | undefined;
+
+          if (changed.ownerUserId) {
+            ownerMembershipId = next.ownerUserId
+              ? await findActiveMembershipId(
+                  tx,
+                  organizationId,
+                  next.ownerUserId,
+                )
+              : null;
+
+            if (next.ownerUserId && !ownerMembershipId) {
+              problems.push('owner_not_active_member');
+            }
+          }
+
+          if (!datesOrdered(next.startDate, next.dueDate)) {
+            problems.push('dates_out_of_order');
+          }
+
+          if (problems.length > 0) {
+            return { ok: false, reason: 'invalid', problems };
+          }
+
+          const [row] = await tx
+            .update(initiatives)
+            .set({
+              ...(changed.name ? { name: next.name } : {}),
+              ...(changed.status ? { status: next.status } : {}),
+              ...(changed.startDate ? { startDate: next.startDate } : {}),
+              ...(changed.dueDate ? { dueDate: next.dueDate } : {}),
+              ...(ownerMembershipId !== undefined ? { ownerMembershipId } : {}),
+              updatedAt: sql`now()`,
+            })
+            .where(
+              and(
+                eq(initiatives.organizationId, organizationId),
+                eq(initiatives.id, id),
+              ),
+            )
+            .returning({ updatedAt: initiatives.updatedAt });
+
+          await tx.insert(activityEvents).values({
+            organizationId,
+            actorMembershipId,
+            subjectType: 'initiative',
+            subjectId: id,
+            type: 'initiative.updated',
+            payload: { changes: changed },
+          });
+          events.record({
+            type: 'initiative.updated',
+            payload: {
+              initiativeId: id,
+              changedFields: Object.keys(changed),
+            },
+          });
+
+          return {
+            ok: true,
+            initiative: { ...current, ...next, updatedAt: row!.updatedAt },
+          };
         },
       );
     },

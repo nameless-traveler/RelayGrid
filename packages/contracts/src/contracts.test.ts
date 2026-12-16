@@ -16,6 +16,7 @@ import {
   pageQuerySchema,
   pageSchema,
   reservedSlugs,
+  updateInitiativeBodySchema,
 } from './index.js';
 
 const id = '11111111-1111-4111-8111-111111111111';
@@ -266,6 +267,51 @@ describe('createInitiativeBodySchema', () => {
         createInitiativeBodySchema.safeParse({ name: 'x', ...extra }).success,
       ).toBe(false);
     }
+  });
+});
+
+describe('updateInitiativeBodySchema', () => {
+  it('accepts any one field, and trims the name', () => {
+    expect(updateInitiativeBodySchema.parse({ name: '  Launch  ' })).toEqual({
+      name: 'Launch',
+    });
+    expect(updateInitiativeBodySchema.parse({ status: 'on_hold' })).toEqual({
+      status: 'on_hold',
+    });
+  });
+
+  it('keeps null apart from a field that was left out', () => {
+    const body = updateInitiativeBodySchema.parse({
+      startDate: null,
+      dueDate: null,
+      ownerUserId: null,
+    });
+
+    expect(body).toEqual({ startDate: null, dueDate: null, ownerUserId: null });
+    expect(Object.keys(body)).not.toContain('name');
+  });
+
+  it.each([
+    ['nothing', {}],
+    ['a null name', { name: null }],
+    ['a null status', { status: null }],
+    ['a blank name', { name: '  ' }],
+    ['a date that is not on the calendar', { dueDate: '2026-02-30' }],
+    ['an owner that is not an id', { ownerUserId: 'ada' }],
+    [
+      'an unknown field',
+      { name: 'x', id: '44444444-4444-4444-8444-444444444444' },
+    ],
+    ['only an unknown field', { createdAt: '2020-01-01T00:00:00.000Z' }],
+  ])('refuses %s', (_, body) => {
+    expect(updateInitiativeBodySchema.safeParse(body).success).toBe(false);
+  });
+
+  it('gives a body with only an unknown field one issue, not two', () => {
+    const result = updateInitiativeBodySchema.safeParse({ id: 'x' });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toHaveLength(1);
   });
 });
 

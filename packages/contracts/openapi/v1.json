@@ -413,6 +413,120 @@
           }
         }
       }
+    },
+    "/v1/orgs/{orgSlug}/initiatives/{initiativeId}": {
+      "get": {
+        "operationId": "getInitiative",
+        "summary": "Get an initiative",
+        "description": "Every member of the organization may read it.",
+        "tags": [
+          "Initiatives"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/InitiativeId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The initiative.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitiativeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateInitiative",
+        "summary": "Change an initiative",
+        "description": "Owners and operators only. Send only the fields that change; `null` clears a date or the owner. A date is checked against the one already stored. When nothing would change, nothing is written. Each change is recorded as an activity event for the caller.",
+        "tags": [
+          "Initiatives"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/InitiativeId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInitiativeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The initiative after the change.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitiativeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -775,6 +889,57 @@
           "organization"
         ]
       },
+      "UpdateInitiativeRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "status": {
+            "$ref": "#/components/schemas/InitiativeStatus"
+          },
+          "startDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "description": "A calendar date, `YYYY-MM-DD`, from 2000-01-01 to 2100-12-31."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueDate": {
+            "description": "Not before the start date once both are set, counting the one already stored.",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "description": "A calendar date, `YYYY-MM-DD`, from 2000-01-01 to 2100-12-31."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ownerUserId": {
+            "description": "The `userId` of an active member of the organization, or null for no owner.",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "User": {
         "type": "object",
         "properties": {
@@ -816,6 +981,16 @@
           "type": "string",
           "maxLength": 63,
           "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        }
+      },
+      "InitiativeId": {
+        "name": "initiativeId",
+        "in": "path",
+        "required": true,
+        "description": "The initiative's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
         }
       }
     },

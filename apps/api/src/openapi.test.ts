@@ -66,12 +66,17 @@ describe('OpenAPI document and the API routes', () => {
   it.each(documented)(
     'answers %s without a session as the document says: 401 with the error body',
     async (route) => {
-      const [method, url] = route.split(' ') as ['GET' | 'POST', string];
+      const [method, url] = route.split(' ') as [
+        'GET' | 'POST' | 'PATCH',
+        string,
+      ];
 
       const response = await server.inject({
         method,
-        url: url.replace(':orgSlug', 'acme'),
-        ...(method === 'POST' ? { payload: {} } : {}),
+        url: url
+          .replace(':orgSlug', 'acme')
+          .replace(':initiativeId', '22222222-2222-4222-8222-222222222222'),
+        ...(method === 'GET' ? {} : { payload: {} }),
       });
 
       expect(response.statusCode).toBe(401);
