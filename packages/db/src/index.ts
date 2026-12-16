@@ -25,6 +25,14 @@ export {
   type EventRecorder,
 } from './outbox.js';
 export {
+  createActivityRepository,
+  type ActivityContext,
+  type ActivityEvent,
+  type ActivityListing,
+  type ActivityRepository,
+  type ActivityRow,
+} from './repositories/activity.js';
+export {
   createInitiativeRepository,
   datesOrdered,
   type CreateInitiativeResult,

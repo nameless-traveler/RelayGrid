@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { errorBodySchema } from './errors.js';
+import { activityPageSchema, activityQuerySchema } from './activity.js';
 import {
   createInitiativeBodySchema,
   initiativePageSchema,
@@ -192,6 +193,8 @@ interface OperationSpec {
   readonly tag: string;
   readonly pathParameters?: readonly string[];
   readonly paginated?: boolean;
+  /** The query string of a list that takes more than `limit` and `cursor`; it replaces the plain page parameters. */
+  readonly query?: z.ZodObject;
   readonly requestBody?: z.ZodType;
   readonly success: {
     readonly status: '200' | '201';
@@ -362,6 +365,23 @@ const operations: readonly OperationSpec[] = [
       'UnsupportedMediaType',
     ],
   },
+  {
+    method: 'get',
+    path: '/v1/orgs/{orgSlug}/activity',
+    operationId: 'listActivity',
+    summary: 'List the activity of an organization',
+    description:
+      'Newest first. Every member of the organization may read it. Filter by `subjectType` and `subjectId` to see the history of one record.',
+    tag: 'Activity',
+    pathParameters: ['orgSlug'],
+    query: activityQuerySchema,
+    success: {
+      status: '200',
+      description: 'One page of activity events.',
+      schema: activityPageSchema,
+    },
+    errors: ['ValidationFailed', 'Unauthenticated', 'NotFound'],
+  },
 ];
 
 const pathParameters: Record<string, JsonObject> = {
@@ -383,10 +403,10 @@ const pathParameters: Record<string, JsonObject> = {
   },
 };
 
-/** `?limit=&cursor=` as separate parameters, built from the page query schema. */
-function pageParameters(): JsonObject[] {
+/** A query string as separate parameters, built from its schema (by default `?limit=&cursor=`). */
+function pageParameters(query: z.ZodObject = pageQuerySchema): JsonObject[] {
   const { properties = {}, required = [] } = tidy(
-    z.toJSONSchema(pageQuerySchema, jsonSchemaOptions),
+    z.toJSONSchema(query, jsonSchemaOptions),
   ) as { properties?: Record<string, JsonObject>; required?: string[] };
 
   return Object.entries(properties).map(([name, schema]) => {
@@ -442,7 +462,11 @@ function buildOperation(spec: OperationSpec): JsonObject {
       ...(spec.pathParameters ?? []).map((name) => ({
         $ref: `#/components/parameters/${name[0]!.toUpperCase()}${name.slice(1)}`,
       })),
-      ...(spec.paginated ? pageParameters() : []),
+      ...(spec.query
+        ? pageParameters(spec.query)
+        : spec.paginated
+          ? pageParameters()
+          : []),
     ],
     ...(spec.requestBody
       ? {
@@ -495,6 +519,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
       {
         name: 'Initiatives',
         description: 'Delivery initiatives of an organization.',
+      },
+      {
+        name: 'Activity',
+        description: 'The append-only record of what members did.',
       },
     ],
     security: [{ sessionCookie: [] }],

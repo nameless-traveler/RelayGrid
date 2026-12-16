@@ -6,6 +6,7 @@ export type {
   SendMagicLink,
 } from './auth/port.js';
 export { createApiServer } from './server.js';
+export type { ActivityEvent, ActivityService } from './activity/port.js';
 export type {
   CreateInitiativeResult,
   Initiative,

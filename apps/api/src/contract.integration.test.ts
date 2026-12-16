@@ -1,4 +1,6 @@
 import {
+  activityPageSchema,
+  activitySubjectTypePattern as contractSubjectTypePattern,
   createInitiativeBodySchema,
   createOrganizationBodySchema,
   errorBodySchema,
@@ -13,6 +15,7 @@ import {
   updateInitiativeBodySchema,
 } from '@relaygrid/contracts';
 import {
+  activitySubjectTypePattern as databaseSubjectTypePattern,
   initiativeStatuses as databaseStatuses,
   membershipRoles as databaseRoles,
 } from '@relaygrid/db';
@@ -60,6 +63,45 @@ describe('API responses match @relaygrid/contracts', () => {
 
   it('uses the same initiative statuses as the database check', () => {
     expect(contractStatuses).toEqual(databaseStatuses);
+  });
+
+  it('uses the same subject type rule as the database check', () => {
+    expect(contractSubjectTypePattern.source).toBe(
+      databaseSubjectTypePattern.source,
+    );
+  });
+
+  it('describes the activity feed, filtered and unfiltered', async () => {
+    const base = `/v1/orgs/${world.acme.slug}/activity`;
+
+    for (const name of ['Activity one', 'Activity two']) {
+      await world.request('ada', {
+        method: 'POST',
+        url: `/v1/orgs/${world.acme.slug}/initiatives`,
+        payload: { name },
+      });
+    }
+
+    const first = await world.request('vic', { url: `${base}?limit=1` });
+
+    expectContract(activityPageSchema, first, 200);
+
+    const page = activityPageSchema.parse(first.json());
+
+    expect(page.items).toHaveLength(1);
+    expect(page.nextCursor).toEqual(expect.any(String));
+    expectContract(
+      activityPageSchema,
+      await world.request('vic', {
+        url: `${base}?subjectType=initiative&subjectId=${page.items[0]!.subjectId}&cursor=${page.nextCursor}`,
+      }),
+      200,
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('vic', { url: `${base}?subjectType=Not%20A%20Type` }),
+      400,
+    );
   });
 
   it('describes GET /v1/me', async () => {
