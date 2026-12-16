@@ -41,10 +41,24 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
     allowedRoles: ['owner', 'operator'],
     payload: { name: 'Matrix initiative' },
   },
+  {
+    method: 'GET',
+    url: '/v1/orgs/:orgSlug/initiatives/:initiativeId',
+    allowedRoles: membershipRoles,
+  },
+  {
+    method: 'PATCH',
+    url: '/v1/orgs/:orgSlug/initiatives/:initiativeId',
+    allowedRoles: ['owner', 'operator'],
+    // Not a rename: the markers below look for the seeded names.
+    payload: { status: 'active' },
+  },
 ];
 
 describe('tenant isolation (real database, real routes)', () => {
   let world: TenantWorld;
+  /** The id of the initiative each organization was seeded with. */
+  const seeded: Record<'acme' | 'bolt', string> = { acme: '', bolt: '' };
 
   beforeAll(async () => {
     world = await createTenantWorld();
@@ -54,13 +68,16 @@ describe('tenant isolation (real database, real routes)', () => {
       ['ada', 'acme', 'Acme secret plan'],
       ['bob', 'bolt', 'Bolt secret plan'],
     ] as const) {
-      const seeded = await world.request(as, {
+      const response = await world.request(as, {
         method: 'POST',
         url: `/v1/orgs/${slug}/initiatives`,
         payload: { name },
       });
 
-      expect(seeded.statusCode).toBe(201);
+      expect(response.statusCode).toBe(201);
+      seeded[slug] = (
+        response.json() as { initiative: { id: string } }
+      ).initiative.id;
     }
   });
 
@@ -74,9 +91,15 @@ describe('tenant isolation (real database, real routes)', () => {
     slug: string,
     extra: { query?: string; payload?: Record<string, unknown> } = {},
   ) {
+    // Each organization is asked for its own initiative; a slug that is no
+    // organization gets Acme's id, which it must not be able to use.
+    const initiativeId = slug === 'bolt' ? seeded.bolt : seeded.acme;
+
     return world.request(as, {
       method: spec.method,
-      url: `${spec.url.replace(':orgSlug', slug)}${extra.query ?? ''}`,
+      url: `${spec.url
+        .replace(':orgSlug', slug)
+        .replace(':initiativeId', initiativeId)}${extra.query ?? ''}`,
       ...(spec.method === 'GET'
         ? {}
         : { payload: extra.payload ?? spec.payload ?? {} }),
@@ -478,6 +501,222 @@ describe('tenant isolation (real database, real routes)', () => {
               fields: [{ path: 'ownerUserId', code: 'not_active_member' }],
             },
           });
+        }
+      });
+    });
+
+    describe('one initiative', () => {
+      const oneUrl = (slug: 'acme' | 'bolt', id: string) =>
+        `/v1/orgs/${slug}/initiatives/${id}`;
+
+      async function createAs(as: string, payload: Record<string, unknown>) {
+        const response = await world.request(as, {
+          method: 'POST',
+          url: '/v1/orgs/acme/initiatives',
+          payload,
+        });
+
+        expect(response.statusCode).toBe(201);
+
+        return (response.json() as { initiative: { id: string } }).initiative
+          .id;
+      }
+
+      async function activityOf(id: string) {
+        const { rows } = await world.database.owner.pool.query<{
+          type: string;
+          actor: string;
+          payload: unknown;
+        }>(
+          `select e.type, m.user_id as actor, e.payload
+             from activity_events e join memberships m on m.id = e.actor_membership_id
+            where e.organization_id = $1 and e.subject_id = $2
+            order by e.created_at, e.id`,
+          [world.acme.id, id],
+        );
+
+        return rows;
+      }
+
+      it('lets every role read one, and nobody read another organizations', async () => {
+        for (const as of ['ada', 'oli', 'con', 'vic']) {
+          const response = await world.request(as, {
+            url: oneUrl('acme', seeded.acme),
+          });
+
+          expect(response.statusCode).toBe(200);
+          expect(response.json()).toMatchObject({
+            initiative: { id: seeded.acme, name: 'Acme secret plan' },
+          });
+        }
+
+        // Bolt's id under Acme's slug is as unknown as an id that never was.
+        const foreign = await world.request('ada', {
+          url: oneUrl('acme', seeded.bolt),
+        });
+        const never = await world.request('ada', {
+          url: oneUrl('acme', '99999999-9999-4999-8999-999999999999'),
+        });
+
+        expect(foreign.statusCode).toBe(404);
+        expect(never.statusCode).toBe(404);
+        expect(withoutCorrelationId(foreign)).toEqual(
+          withoutCorrelationId(never),
+        );
+        expect(foreign.body).not.toContain('Bolt secret plan');
+      });
+
+      it('answers 404, not an error, for an id that is not an id', async () => {
+        for (const id of ['not-an-id', '12345', 'x%00y']) {
+          for (const method of ['GET', 'PATCH'] as const) {
+            const response = await world.request('ada', {
+              method,
+              url: oneUrl('acme', id),
+              ...(method === 'PATCH' ? { payload: { name: 'x' } } : {}),
+            });
+
+            expect(response.statusCode, `${method} ${id}`).toBe(404);
+          }
+        }
+      });
+
+      it('changes it, shows the new values, and records who changed what', async () => {
+        const id = await createAs('ada', {
+          name: 'Before',
+          startDate: '2026-01-05',
+          dueDate: '2026-03-01',
+          ownerUserId: world.user('con').id,
+        });
+        const response = await world.request('oli', {
+          method: 'PATCH',
+          url: oneUrl('acme', id),
+          payload: {
+            name: 'After',
+            status: 'active',
+            dueDate: null,
+            ownerUserId: world.user('vic').id,
+          },
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toMatchObject({
+          initiative: {
+            id,
+            name: 'After',
+            status: 'active',
+            startDate: '2026-01-05',
+            dueDate: null,
+            ownerUserId: world.user('vic').id,
+          },
+        });
+
+        // Every member sees the change, from the stored row.
+        const read = await world.request('vic', { url: oneUrl('acme', id) });
+
+        expect(read.json()).toEqual(response.json());
+
+        expect(await activityOf(id)).toEqual([
+          {
+            type: 'initiative.created',
+            actor: world.user('ada').id,
+            payload: expect.anything(),
+          },
+          {
+            type: 'initiative.updated',
+            actor: world.user('oli').id,
+            payload: {
+              changes: {
+                name: { from: 'Before', to: 'After' },
+                status: { from: 'planned', to: 'active' },
+                dueDate: { from: '2026-03-01', to: null },
+                ownerUserId: {
+                  from: world.user('con').id,
+                  to: world.user('vic').id,
+                },
+              },
+            },
+          },
+        ]);
+      });
+
+      it('records nothing when the values sent are the ones stored', async () => {
+        const id = await createAs('ada', { name: 'Same', status: 'active' });
+        const before = await world.request('ada', { url: oneUrl('acme', id) });
+        const response = await world.request('ada', {
+          method: 'PATCH',
+          url: oneUrl('acme', id),
+          payload: { name: 'Same', status: 'active', dueDate: null },
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(before.json());
+        expect(await activityOf(id)).toHaveLength(1);
+      });
+
+      it("cannot change another organization's initiative, and leaves it as it was", async () => {
+        const before = await world.request('bob', {
+          url: oneUrl('bolt', seeded.bolt),
+        });
+        const foreign = await world.request('ada', {
+          method: 'PATCH',
+          url: oneUrl('acme', seeded.bolt),
+          payload: { name: 'Hijacked', status: 'completed' },
+        });
+        const never = await world.request('ada', {
+          method: 'PATCH',
+          url: oneUrl('acme', '99999999-9999-4999-8999-999999999999'),
+          payload: { name: 'Hijacked', status: 'completed' },
+        });
+
+        expect(foreign.statusCode).toBe(404);
+        expect(withoutCorrelationId(foreign)).toEqual(
+          withoutCorrelationId(never),
+        );
+        expect(
+          (await world.request('bob', { url: oneUrl('bolt', seeded.bolt) }))
+            .body,
+        ).toBe(before.body);
+      });
+
+      it('refuses an owner who is removed or in another organization, and a due date before the stored start', async () => {
+        const id = await createAs('ada', {
+          name: 'Strict',
+          startDate: '2026-05-10',
+        });
+        const before = await world.request('ada', { url: oneUrl('acme', id) });
+
+        for (const [payload, field] of [
+          [{ ownerUserId: world.user('gone').id }, 'ownerUserId'],
+          [{ ownerUserId: world.user('bob').id }, 'ownerUserId'],
+          [{ dueDate: '2026-05-09' }, 'dueDate'],
+        ] as const) {
+          const response = await world.request('ada', {
+            method: 'PATCH',
+            url: oneUrl('acme', id),
+            payload,
+          });
+
+          expect(response.statusCode).toBe(400);
+          expect(response.json()).toMatchObject({
+            error: { fields: [{ path: field }] },
+          });
+        }
+
+        expect(
+          (await world.request('ada', { url: oneUrl('acme', id) })).body,
+        ).toBe(before.body);
+        expect(await activityOf(id)).toHaveLength(1);
+      });
+
+      it('refuses an empty body and a null name', async () => {
+        for (const payload of [{}, { name: null }, { status: null }]) {
+          const response = await world.request('ada', {
+            method: 'PATCH',
+            url: oneUrl('acme', seeded.acme),
+            payload,
+          });
+
+          expect(response.statusCode).toBe(400);
         }
       });
     });

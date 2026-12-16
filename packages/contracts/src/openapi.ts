@@ -5,6 +5,7 @@ import {
   createInitiativeBodySchema,
   initiativePageSchema,
   initiativeResponseSchema,
+  updateInitiativeBodySchema,
 } from './initiatives.js';
 import { meResponseSchema } from './me.js';
 import {
@@ -28,7 +29,7 @@ export const openApiDocumentVersion = '0.1.0';
 
 type JsonObject = Record<string, unknown>;
 
-export type HttpMethod = 'get' | 'post';
+export type HttpMethod = 'get' | 'post' | 'patch';
 
 export interface OpenApiDocument {
   readonly openapi: '3.1.0';
@@ -322,6 +323,45 @@ const operations: readonly OperationSpec[] = [
       'UnsupportedMediaType',
     ],
   },
+  {
+    method: 'get',
+    path: '/v1/orgs/{orgSlug}/initiatives/{initiativeId}',
+    operationId: 'getInitiative',
+    summary: 'Get an initiative',
+    description: 'Every member of the organization may read it.',
+    tag: 'Initiatives',
+    pathParameters: ['orgSlug', 'initiativeId'],
+    success: {
+      status: '200',
+      description: 'The initiative.',
+      schema: initiativeResponseSchema,
+    },
+    errors: ['Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'patch',
+    path: '/v1/orgs/{orgSlug}/initiatives/{initiativeId}',
+    operationId: 'updateInitiative',
+    summary: 'Change an initiative',
+    description:
+      'Owners and operators only. Send only the fields that change; `null` clears a date or the owner. A date is checked against the one already stored. When nothing would change, nothing is written. Each change is recorded as an activity event for the caller.',
+    tag: 'Initiatives',
+    pathParameters: ['orgSlug', 'initiativeId'],
+    requestBody: updateInitiativeBodySchema,
+    success: {
+      status: '200',
+      description: 'The initiative after the change.',
+      schema: initiativeResponseSchema,
+    },
+    errors: [
+      'ValidationFailed',
+      'Unauthenticated',
+      'Forbidden',
+      'NotFound',
+      'PayloadTooLarge',
+      'UnsupportedMediaType',
+    ],
+  },
 ];
 
 const pathParameters: Record<string, JsonObject> = {
@@ -332,6 +372,14 @@ const pathParameters: Record<string, JsonObject> = {
     description:
       "The organization's slug. The caller must be a member, or the answer is `404`.",
     schema: tidy(z.toJSONSchema(organizationSlugSchema, jsonSchemaOptions)),
+  },
+  initiativeId: {
+    name: 'initiativeId',
+    in: 'path',
+    required: true,
+    description:
+      "The initiative's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
+    schema: tidy(z.toJSONSchema(z.uuid(), jsonSchemaOptions)),
   },
 };
 

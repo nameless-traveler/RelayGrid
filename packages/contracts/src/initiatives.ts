@@ -80,6 +80,37 @@ export const createInitiativeBodySchema = z
   })
   .meta({ id: 'CreateInitiativeRequest' });
 
+/**
+ * `PATCH /v1/orgs/{orgSlug}/initiatives/{initiativeId}`. Send only what
+ * changes: a field that is left out stays as it is, and `null` clears a date
+ * or the owner. A name or a status is never null. At least one field is needed.
+ */
+export const updateInitiativeBodySchema = z
+  .strictObject({
+    name: initiativeNameSchema.optional(),
+    status: initiativeStatusSchema.optional(),
+    startDate: calendarDateSchema.nullable().optional(),
+    dueDate: calendarDateSchema
+      .nullable()
+      .optional()
+      .describe(
+        'Not before the start date once both are set, counting the one already stored.',
+      ),
+    ownerUserId: z
+      .uuid()
+      .nullable()
+      .optional()
+      .describe(
+        'The `userId` of an active member of the organization, or null for no owner.',
+      ),
+  })
+  .refine((body) => Object.keys(body).length > 0, {
+    message: 'Send at least one field to change.',
+    // A body with only an unknown key has its own issue; do not add a second.
+    when: (payload) => payload.issues.length === 0,
+  })
+  .meta({ id: 'UpdateInitiativeRequest' });
+
 /** An initiative as seen by a member of its organization. */
 export const initiativeSchema = z
   .object({
@@ -97,7 +128,7 @@ export const initiativeSchema = z
   })
   .meta({ id: 'Initiative' });
 
-/** `POST /v1/orgs/{orgSlug}/initiatives`. */
+/** `POST` and `GET`/`PATCH` of one initiative. */
 export const initiativeResponseSchema = z
   .object({ initiative: initiativeSchema })
   .meta({ id: 'InitiativeResponse' });
@@ -108,4 +139,5 @@ export const initiativePageSchema = pageSchema(initiativeSchema).meta({
 });
 
 export type CreateInitiativeBody = z.infer<typeof createInitiativeBodySchema>;
+export type UpdateInitiativeBody = z.infer<typeof updateInitiativeBodySchema>;
 export type InitiativeResponse = z.infer<typeof initiativeResponseSchema>;

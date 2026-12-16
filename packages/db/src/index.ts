@@ -29,11 +29,13 @@ export {
   datesOrdered,
   type CreateInitiativeResult,
   type Initiative,
+  type InitiativeChanges,
   type InitiativeContext,
   type InitiativePage,
   type InitiativeProblem,
   type InitiativeRepository,
   type NewInitiative,
+  type UpdateInitiativeResult,
 } from './repositories/initiatives.js';
 export {
   createOrganizationRepository,

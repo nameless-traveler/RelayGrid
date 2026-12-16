@@ -337,6 +337,375 @@ describe('initiative repository (as the runtime role)', () => {
     });
   });
 
+  describe('find', () => {
+    it("returns an initiative of the organization, and nothing for another's or an unknown id", async () => {
+      const mine = await created('ada', {
+        name: 'find-mine',
+        ownerUserId: ids.ben,
+      });
+      const theirs = await created('bob', { name: 'find-theirs' });
+
+      await expect(repository.find(acting('ben'), mine.id)).resolves.toEqual(
+        mine,
+      );
+      await expect(
+        repository.find(acting('ada'), theirs.id),
+      ).resolves.toBeNull();
+      await expect(
+        repository.find(acting('ada'), randomUUID()),
+      ).resolves.toBeNull();
+    });
+
+    it('filters by organization in its own query, with row-level security out of the way', async () => {
+      // The owner connection bypasses row-level security, so only the
+      // query's own organization filter hides Bolt's row from Acme.
+      const unprotected = createInitiativeRepository(owner.db);
+      const theirs = await created('bob', { name: 'find-bypass' });
+
+      await expect(
+        unprotected.find(acting('ada'), theirs.id),
+      ).resolves.toBeNull();
+      await expect(unprotected.find(acting('bob'), theirs.id)).resolves.toEqual(
+        theirs,
+      );
+    });
+  });
+
+  describe('update', () => {
+    /** The stored row and the activity and outbox events for an initiative, oldest first. */
+    async function stored(id: string) {
+      const [row] = await query<Record<string, unknown>>(
+        'select name, status, start_date::text, due_date::text, owner_membership_id, updated_at from initiatives where id = $1',
+        [id],
+      );
+      const activity = await query<{
+        type: string;
+        actor_membership_id: string;
+        payload: Record<string, unknown>;
+      }>(
+        'select type, actor_membership_id, payload from activity_events where subject_id = $1 order by created_at, id',
+        [id],
+      );
+      const outbox = await query<{
+        type: string;
+        payload: Record<string, unknown>;
+      }>(
+        "select type, payload from outbox_events where payload->>'initiativeId' = $1 order by created_at, id",
+        [id],
+      );
+
+      return { row: row!, activity, outbox };
+    }
+
+    /** Puts updated_at far in the past, so a write shows as a newer value. */
+    async function ageUpdatedAt(id: string): Promise<void> {
+      await query(
+        "update initiatives set updated_at = '2020-01-01T00:00:00Z' where id = $1",
+        [id],
+      );
+    }
+
+    it('changes the fields sent, leaves the rest, and records the old and new values', async () => {
+      const initiative = await created('ada', {
+        name: 'Roadmap',
+        startDate: '2026-01-05',
+        dueDate: '2026-03-01',
+        ownerUserId: ids.ben,
+      });
+
+      await ageUpdatedAt(initiative.id);
+
+      const result = await repository.update(acting('ada'), initiative.id, {
+        name: 'Roadmap v2',
+        status: 'active',
+        dueDate: '2026-04-01',
+      });
+
+      expect(result).toMatchObject({
+        ok: true,
+        initiative: {
+          id: initiative.id,
+          name: 'Roadmap v2',
+          status: 'active',
+          startDate: '2026-01-05',
+          dueDate: '2026-04-01',
+          ownerUserId: ids.ben,
+        },
+      });
+      expect(
+        result.ok && result.initiative.updatedAt > new Date('2021-01-01'),
+      ).toBe(true);
+
+      const after = await stored(initiative.id);
+
+      expect(after.row).toMatchObject({
+        name: 'Roadmap v2',
+        status: 'active',
+        start_date: '2026-01-05',
+        due_date: '2026-04-01',
+      });
+      expect(after.row.updated_at).toEqual(
+        result.ok ? result.initiative.updatedAt : null,
+      );
+      expect(after.activity.map((event) => event.type)).toEqual([
+        'initiative.created',
+        'initiative.updated',
+      ]);
+      expect(after.activity[1]).toEqual({
+        type: 'initiative.updated',
+        actor_membership_id: await membershipId(ids.acme, ids.ada),
+        payload: {
+          changes: {
+            name: { from: 'Roadmap', to: 'Roadmap v2' },
+            status: { from: 'planned', to: 'active' },
+            dueDate: { from: '2026-03-01', to: '2026-04-01' },
+          },
+        },
+      });
+      expect(after.outbox[1]).toEqual({
+        type: 'initiative.updated',
+        payload: {
+          initiativeId: initiative.id,
+          changedFields: ['name', 'status', 'dueDate'],
+        },
+      });
+    });
+
+    it('clears dates and the owner with null, and moves the owner to another active member', async () => {
+      const initiative = await created('ada', {
+        name: 'Clearable',
+        startDate: '2026-01-05',
+        dueDate: '2026-03-01',
+        ownerUserId: ids.ben,
+      });
+
+      await expect(
+        repository.update(acting('ada'), initiative.id, {
+          startDate: null,
+          dueDate: null,
+          ownerUserId: null,
+        }),
+      ).resolves.toMatchObject({
+        ok: true,
+        initiative: { startDate: null, dueDate: null, ownerUserId: null },
+      });
+      expect((await stored(initiative.id)).row.owner_membership_id).toBeNull();
+
+      await expect(
+        repository.update(acting('ben'), initiative.id, {
+          ownerUserId: ids.ada,
+        }),
+      ).resolves.toMatchObject({
+        ok: true,
+        initiative: { ownerUserId: ids.ada },
+      });
+
+      const after = await stored(initiative.id);
+
+      expect(after.row.owner_membership_id).toBe(
+        await membershipId(ids.acme, ids.ada),
+      );
+      expect(after.activity[2]).toMatchObject({
+        actor_membership_id: await membershipId(ids.acme, ids.ben),
+        payload: { changes: { ownerUserId: { from: null, to: ids.ada } } },
+      });
+    });
+
+    it('checks a date against the one already stored, and writes nothing when it fails', async () => {
+      const initiative = await created('ada', {
+        name: 'Merged dates',
+        startDate: '2026-05-10',
+        dueDate: '2026-05-20',
+      });
+      const before = await stored(initiative.id);
+
+      for (const changes of [
+        { dueDate: '2026-05-09' },
+        { startDate: '2026-05-21' },
+      ]) {
+        await expect(
+          repository.update(acting('ada'), initiative.id, changes),
+        ).resolves.toEqual({
+          ok: false,
+          reason: 'invalid',
+          problems: ['dates_out_of_order'],
+        });
+      }
+
+      expect(await stored(initiative.id)).toEqual(before);
+    });
+
+    it.each([
+      ['a user that does not exist', () => randomUUID()],
+      ["a member of another organization's", () => ids.cat],
+      ['a member who was removed', () => ids.gone],
+    ])('refuses %s as the new owner and changes nothing', async (_, pick) => {
+      const initiative = await created('ada', { name: `Owner for ${_}` });
+      const before = await stored(initiative.id);
+
+      await expect(
+        repository.update(acting('ada'), initiative.id, {
+          ownerUserId: pick(),
+          startDate: '2026-02-02',
+          dueDate: '2026-02-01',
+        }),
+      ).resolves.toEqual({
+        ok: false,
+        reason: 'invalid',
+        problems: ['owner_not_active_member', 'dates_out_of_order'],
+      });
+      expect(await stored(initiative.id)).toEqual(before);
+    });
+
+    it('does not check an owner who is not being changed, so a removed owner does not block edits', async () => {
+      const dan = await createUser('dan');
+
+      await join(ids.acme, dan, 'contributor');
+
+      const initiative = await created('ada', {
+        name: 'Dan owns this',
+        ownerUserId: dan,
+      });
+
+      await query(
+        'update memberships set removed_at = now() where organization_id = $1 and user_id = $2',
+        [ids.acme, dan],
+      );
+
+      await expect(
+        repository.update(acting('ada'), initiative.id, {
+          name: 'Still editable',
+          ownerUserId: dan,
+        }),
+      ).resolves.toMatchObject({
+        ok: true,
+        initiative: { name: 'Still editable', ownerUserId: dan },
+      });
+      // Naming him as the new owner of a different initiative is refused.
+      const other = await created('ada', { name: 'Not Dan' });
+
+      await expect(
+        repository.update(acting('ada'), other.id, { ownerUserId: dan }),
+      ).resolves.toMatchObject({ ok: false, reason: 'invalid' });
+    });
+
+    it('writes nothing and records no event when no value changes', async () => {
+      const initiative = await created('ada', {
+        name: 'Unchanged',
+        startDate: '2026-01-01',
+      });
+
+      await ageUpdatedAt(initiative.id);
+
+      const before = await stored(initiative.id);
+      const result = await repository.update(acting('ada'), initiative.id, {
+        name: 'Unchanged',
+        status: 'planned',
+        startDate: '2026-01-01',
+        dueDate: null,
+        ownerUserId: null,
+      });
+
+      expect(result).toMatchObject({
+        ok: true,
+        initiative: { name: 'Unchanged', updatedAt: before.row.updated_at },
+      });
+      expect(await stored(initiative.id)).toEqual(before);
+    });
+
+    it("answers not_found for another organization's initiative and for an unknown id, and changes nothing", async () => {
+      const theirs = await created('bob', { name: 'update-theirs' });
+      const before = await stored(theirs.id);
+
+      await expect(
+        repository.update(acting('ada'), theirs.id, { name: 'Hijacked' }),
+      ).resolves.toEqual({ ok: false, reason: 'not_found' });
+      await expect(
+        repository.update(acting('ada'), randomUUID(), { name: 'Nothing' }),
+      ).resolves.toEqual({ ok: false, reason: 'not_found' });
+      expect(await stored(theirs.id)).toEqual(before);
+    });
+
+    it('filters by organization in its own query, with row-level security out of the way', async () => {
+      const unprotected = createInitiativeRepository(owner.db);
+      const theirs = await created('bob', { name: 'update-bypass' });
+      const before = await stored(theirs.id);
+
+      await expect(
+        unprotected.update(acting('ada'), theirs.id, { name: 'Hijacked' }),
+      ).resolves.toEqual({ ok: false, reason: 'not_found' });
+      expect(await stored(theirs.id)).toEqual(before);
+    });
+
+    it('refuses a member who was removed, and changes nothing', async () => {
+      const initiative = await created('ada', { name: 'Removed actor' });
+      const before = await stored(initiative.id);
+
+      await expect(
+        repository.update(acting('gone'), initiative.id, { name: 'Nope' }),
+      ).resolves.toEqual({ ok: false, reason: 'not_a_member' });
+      expect(await stored(initiative.id)).toEqual(before);
+    });
+
+    it('leaves the initiative unchanged when the activity row cannot be written', async () => {
+      const initiative = await created('ada', { name: 'Keeps its name' });
+      const before = await stored(initiative.id);
+
+      await query(`create function refuse_activity() returns trigger
+        language plpgsql as $$ begin raise exception 'refused'; end $$`);
+      await query(
+        'create trigger refuse_activity before insert on activity_events for each row execute function refuse_activity()',
+      );
+
+      try {
+        await expect(
+          repository.update(acting('ada'), initiative.id, { name: 'Renamed' }),
+        ).rejects.toThrow();
+      } finally {
+        await query('drop trigger refuse_activity on activity_events');
+        await query('drop function refuse_activity()');
+      }
+
+      expect(await stored(initiative.id)).toEqual(before);
+    });
+
+    it('runs edits to one initiative one after the other, each recording what it replaced', async () => {
+      const initiative = await created('ada', { name: 'Original' });
+      // Another transaction holds the row; the update must wait for it and
+      // then read what it left, not what was there when the update began.
+      const external = await owner.pool.connect();
+
+      try {
+        await external.query('begin');
+        await external.query(
+          'select 1 from initiatives where id = $1 for update',
+          [initiative.id],
+        );
+
+        const pending = repository.update(acting('ada'), initiative.id, {
+          name: 'Edited',
+        });
+
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await external.query(
+          "update initiatives set name = 'External' where id = $1",
+          [initiative.id],
+        );
+        await external.query('commit');
+        await expect(pending).resolves.toMatchObject({ ok: true });
+      } finally {
+        external.release();
+      }
+
+      const after = await stored(initiative.id);
+
+      expect(after.row.name).toBe('Edited');
+      expect(after.activity.at(-1)?.payload).toEqual({
+        changes: { name: { from: 'External', to: 'Edited' } },
+      });
+    });
+  });
+
   describe('list', () => {
     /** Every initiative of an organization, read a page at a time. */
     async function readAll(
