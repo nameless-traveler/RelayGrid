@@ -28,7 +28,7 @@ A test that cannot fail proves nothing ([`WORKFLOW.md`](../../../../docs/agent-c
    node .agents/skills/verification/break-check/scripts/break-check.mjs breaks.json --command "pnpm vitest run apps/web"
    ```
 
-3. It runs the command once on the unbroken code (it must pass, or nothing is proven), checks every break before running any, then applies each, runs the command, restores the file (also on Ctrl-C), and prints `CAUGHT` or `MISSED`. Exit code 1 if any break was missed.
+3. It runs the command once on the unbroken code (it must pass, or nothing is proven), checks every break before running any, then applies each, runs the command, restores the file (also on Ctrl-C), and prints `CAUGHT` (with the first failing test line) or `MISSED`. Exit code 1 if any break was missed. Read the line: a `CAUGHT` that says `no failing test line` may be a crash or a missing tool, not a test.
 
 4. A `MISSED` means one of two things. Either a test is missing or too weak: fix the test and rerun. Or the break changes no behavior (an equivalent break, such as code that a later line overrides): say so and do not count it.
 
