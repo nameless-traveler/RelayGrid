@@ -1,6 +1,8 @@
 import { membershipRoles, type MembershipRole } from '@relaygrid/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { encodeCursor } from '../http/pagination.js';
+
 import {
   createTenantWorld,
   pathsInRouteTable,
@@ -40,6 +42,11 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
     url: '/v1/orgs/:orgSlug/initiatives',
     allowedRoles: ['owner', 'operator'],
     payload: { name: 'Matrix initiative' },
+  },
+  {
+    method: 'GET',
+    url: '/v1/orgs/:orgSlug/activity',
+    allowedRoles: membershipRoles,
   },
   {
     method: 'GET',
@@ -718,6 +725,147 @@ describe('tenant isolation (real database, real routes)', () => {
 
           expect(response.statusCode).toBe(400);
         }
+      });
+    });
+
+    describe('activity', () => {
+      const activityUrl = '/v1/orgs/acme/activity';
+      const neverExisted = '99999999-9999-4999-8999-999999999999';
+
+      interface Feed {
+        items: {
+          id: string;
+          type: string;
+          subjectId: string;
+          actorUserId: string;
+          payload: unknown;
+        }[];
+        nextCursor: string | null;
+      }
+
+      const feedOf = (response: { json(): unknown }) => response.json() as Feed;
+
+      it('shows every role the same newest-first feed, with who did what', async () => {
+        const created = await world.request('oli', {
+          method: 'POST',
+          url: '/v1/orgs/acme/initiatives',
+          payload: { name: 'Feed subject' },
+        });
+        const { id } = (created.json() as { initiative: { id: string } })
+          .initiative;
+
+        await world.request('ada', {
+          method: 'PATCH',
+          url: `/v1/orgs/acme/initiatives/${id}`,
+          payload: { status: 'active' },
+        });
+
+        const bodies = new Set<string>();
+
+        for (const as of ['ada', 'oli', 'con', 'vic']) {
+          const response = await world.request(as, {
+            url: `${activityUrl}?subjectId=${id}`,
+          });
+
+          expect(response.statusCode).toBe(200);
+          bodies.add(response.body);
+        }
+
+        expect(bodies.size).toBe(1);
+
+        const { items } = feedOf(
+          await world.request('vic', { url: `${activityUrl}?subjectId=${id}` }),
+        );
+
+        expect(items.map((item) => [item.type, item.actorUserId])).toEqual([
+          ['initiative.updated', world.user('ada').id],
+          ['initiative.created', world.user('oli').id],
+        ]);
+        expect(items[0]!.payload).toEqual({
+          changes: { status: { from: 'planned', to: 'active' } },
+        });
+      });
+
+      it("matches nothing for another organization's subject, exactly as for one that never existed", async () => {
+        const foreign = await world.request('ada', {
+          url: `${activityUrl}?subjectType=initiative&subjectId=${seeded.bolt}`,
+        });
+        const never = await world.request('ada', {
+          url: `${activityUrl}?subjectType=initiative&subjectId=${neverExisted}`,
+        });
+
+        expect(foreign.statusCode).toBe(200);
+        expect(foreign.json()).toEqual({ items: [], nextCursor: null });
+        expect(foreign.body).toBe(never.body);
+      });
+
+      it('pages through the feed without repeats, and a cursor from Bolt never reaches Bolt', async () => {
+        for (const name of ['Bolt page one', 'Bolt page two']) {
+          await world.request('bob', {
+            method: 'POST',
+            url: '/v1/orgs/bolt/initiatives',
+            payload: { name },
+          });
+        }
+
+        const seen: string[] = [];
+        let cursor: string | null = null;
+
+        do {
+          const response: TestResponse = await world.request('ada', {
+            url: `${activityUrl}?limit=2${cursor ? `&cursor=${cursor}` : ''}`,
+          });
+          const page = feedOf(response);
+
+          seen.push(...page.items.map((item) => item.id));
+          cursor = page.nextCursor;
+        } while (cursor);
+
+        expect(seen.length).toBeGreaterThan(4);
+        expect(new Set(seen).size).toBe(seen.length);
+
+        // Bob's cursor from Bolt, used on Acme, still lists only Acme's events.
+        const bolt = await world.request('bob', {
+          url: '/v1/orgs/bolt/activity?limit=1',
+        });
+        const { nextCursor } = feedOf(bolt);
+        const resumed = await world.request('ada', {
+          url: `${activityUrl}?cursor=${nextCursor}`,
+        });
+
+        expect(nextCursor).toEqual(expect.any(String));
+        expect(resumed.statusCode).toBe(200);
+
+        for (const marker of [
+          'Bolt secret plan',
+          'Bolt page one',
+          'Bolt page two',
+          world.bolt.id,
+        ]) {
+          expect(resumed.body).not.toContain(marker);
+        }
+      });
+
+      it.each([
+        ['a subject type with capitals', 'subjectType=Initiative'],
+        ['a subject type with a NUL', 'subjectType=a%00b'],
+        ['a subject id that is not a uuid', 'subjectId=not-an-id'],
+        ['a cursor that is not a cursor', 'cursor=not-a-cursor'],
+        [
+          'a cursor with a fractional time',
+          `cursor=${encodeCursor([1.5, neverExisted])}`,
+        ],
+        [
+          'a cursor with an id that is not a uuid',
+          `cursor=${encodeCursor([1, 'x'])}`,
+        ],
+        ['a limit over the maximum', 'limit=1000'],
+      ])('answers 400 for %s', async (_, query) => {
+        const response = await world.request('ada', {
+          url: `${activityUrl}?${query}`,
+        });
+
+        expect(response.statusCode).toBe(400);
       });
     });
 

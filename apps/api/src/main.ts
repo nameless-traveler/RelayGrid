@@ -1,6 +1,7 @@
 import {
   checkDatabase,
   createDatabase,
+  createActivityRepository,
   createInitiativeRepository,
   createOrganizationRepository,
 } from '@relaygrid/db';
@@ -37,6 +38,7 @@ async function main(): Promise<void> {
     webBaseURL: configuration.WEB_BASE_URL,
   });
   const server = createApiServer({
+    activity: createActivityRepository(database.db),
     auth,
     initiatives: createInitiativeRepository(database.db),
     logger,

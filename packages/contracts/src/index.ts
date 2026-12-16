@@ -1,4 +1,5 @@
 export * from './errors.js';
+export * from './activity.js';
 export * from './initiatives.js';
 export * from './me.js';
 export * from './organizations.js';

@@ -1,0 +1,96 @@
+import { and, desc, eq, sql } from 'drizzle-orm';
+
+import type { Database } from '../client.js';
+import { withContext } from '../context.js';
+import type { EventContext } from '../outbox.js';
+import { activityEvents, memberships } from '../schema.js';
+
+/** An activity event as seen by a member of its organization. */
+export interface ActivityEvent {
+  readonly id: string;
+  readonly type: string;
+  readonly subjectType: string;
+  readonly subjectId: string;
+  /** The user behind the acting membership, which stays after the member is removed. */
+  readonly actorUserId: string;
+  readonly payload: Record<string, unknown>;
+  readonly createdAt: Date;
+}
+
+/**
+ * An event with its exact time in microseconds since the epoch. A JavaScript
+ * `Date` keeps milliseconds only, and the database stamps events with
+ * microseconds, so a cursor made from `createdAt` could skip or repeat rows.
+ */
+export interface ActivityRow extends ActivityEvent {
+  readonly createdAtMicros: number;
+}
+
+export type ActivityContext = EventContext;
+
+export interface ActivityListing {
+  readonly limit: number;
+  /** The `[createdAtMicros, id]` of the last event already seen. */
+  readonly after?: readonly [createdAtMicros: number, id: string] | null;
+  readonly subjectType?: string | undefined;
+  readonly subjectId?: string | undefined;
+}
+
+export interface ActivityRepository {
+  /**
+   * The events of the context's organization, newest first, ordered by time
+   * and then id. `after` resumes after an event; the filters narrow by subject.
+   * Events are written by the repositories that change things, in the same
+   * transaction as the change, so this only reads.
+   */
+  list(
+    context: ActivityContext,
+    listing: ActivityListing,
+  ): Promise<readonly ActivityRow[]>;
+}
+
+export function createActivityRepository(db: Database): ActivityRepository {
+  return {
+    list(context, { limit, after, subjectType, subjectId }) {
+      return withContext(db, context, (tx) =>
+        tx
+          .select({
+            id: activityEvents.id,
+            type: activityEvents.type,
+            subjectType: activityEvents.subjectType,
+            subjectId: activityEvents.subjectId,
+            actorUserId: memberships.userId,
+            payload: activityEvents.payload,
+            createdAt: activityEvents.createdAt,
+            createdAtMicros:
+              sql<string>`(extract(epoch from ${activityEvents.createdAt}) * 1000000)::bigint`.mapWith(
+                Number,
+              ),
+          })
+          .from(activityEvents)
+          .innerJoin(
+            memberships,
+            and(
+              eq(memberships.organizationId, activityEvents.organizationId),
+              eq(memberships.id, activityEvents.actorMembershipId),
+            ),
+          )
+          .where(
+            and(
+              eq(activityEvents.organizationId, context.organizationId),
+              subjectType
+                ? eq(activityEvents.subjectType, subjectType)
+                : undefined,
+              subjectId ? eq(activityEvents.subjectId, subjectId) : undefined,
+              after
+                ? // Exact in whole microseconds: a bigint times an interval is not rounded.
+                  sql`(${activityEvents.createdAt}, ${activityEvents.id}) < (timestamptz 'epoch' + ${after[0]}::bigint * interval '1 microsecond', ${after[1]}::uuid)`
+                : undefined,
+            ),
+          )
+          .orderBy(desc(activityEvents.createdAt), desc(activityEvents.id))
+          .limit(limit),
+      );
+    },
+  };
+}

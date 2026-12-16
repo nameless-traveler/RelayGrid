@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import {
+  activityEventSchema,
+  activityFilterQuerySchema,
+  activityQuerySchema,
   createInitiativeBodySchema,
   createOrganizationBodySchema,
   defaultPageSize,
@@ -267,6 +270,49 @@ describe('createInitiativeBodySchema', () => {
         createInitiativeBodySchema.safeParse({ name: 'x', ...extra }).success,
       ).toBe(false);
     }
+  });
+});
+
+describe('activity schemas', () => {
+  const subjectId = '22222222-2222-4222-8222-222222222222';
+
+  it('takes the page query and both filters, each optional', () => {
+    expect(activityQuerySchema.parse({})).toEqual({ limit: defaultPageSize });
+    expect(
+      activityQuerySchema.parse({
+        limit: '5',
+        subjectType: 'initiative',
+        subjectId,
+      }),
+    ).toEqual({ limit: 5, subjectType: 'initiative', subjectId });
+  });
+
+  it.each([
+    ['capitals', { subjectType: 'Initiative' }],
+    ['a dash', { subjectType: 'a-b' }],
+    ['a leading digit', { subjectType: '1a' }],
+    ['more than 50 characters', { subjectType: 'a'.repeat(51) }],
+    ['a NUL', { subjectType: 'a\u0000b' }],
+    ['an id that is not a uuid', { subjectId: 'abc' }],
+  ])('refuses %s in a filter', (_, filter) => {
+    expect(activityFilterQuerySchema.safeParse(filter).success).toBe(false);
+  });
+
+  it('describes an event, with any object as its payload', () => {
+    const event = {
+      id: subjectId,
+      type: 'initiative.updated',
+      subjectType: 'initiative',
+      subjectId,
+      actorUserId: subjectId,
+      payload: { changes: { name: { from: 'a', to: 'b' } } },
+      createdAt: '2026-12-01T10:00:00.000Z',
+    };
+
+    expect(activityEventSchema.safeParse(event).success).toBe(true);
+    expect(
+      activityEventSchema.safeParse({ ...event, payload: 'text' }).success,
+    ).toBe(false);
   });
 });
 

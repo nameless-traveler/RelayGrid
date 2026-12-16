@@ -10,6 +10,7 @@ import Fastify, { LogController } from 'fastify';
 import { registerAuth } from './auth/plugin.js';
 import type { AuthPort } from './auth/port.js';
 import { registerErrorHandling } from './http/error-handler.js';
+import type { ActivityService } from './activity/port.js';
 import type { InitiativeService } from './initiatives/port.js';
 import type { OrganizationService } from './organizations/port.js';
 import { registerOrganizationRoutes } from './organizations/routes.js';
@@ -24,6 +25,8 @@ export interface ApiServerOptions {
   auth?: AuthPort;
   /** Enables the organization routes; needs `auth` for the session guard. */
   organizations?: OrganizationService;
+  /** Adds the activity route inside the organization routes. */
+  activity?: ActivityService;
   /** Adds the initiative routes inside the organization routes. */
   initiatives?: InitiativeService;
 }
@@ -38,6 +41,7 @@ function getCorrelationId(header: string | string[] | undefined): string {
 
 export function createApiServer({
   auth,
+  activity,
   initiatives,
   logger,
   organizations,
@@ -67,6 +71,7 @@ export function createApiServer({
 
     if (organizations) {
       registerOrganizationRoutes(server, {
+        activity,
         initiatives,
         organizations,
         requireSession,
