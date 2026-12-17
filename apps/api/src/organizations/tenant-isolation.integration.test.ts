@@ -46,7 +46,7 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
   {
     method: 'GET',
     url: '/v1/orgs/:orgSlug/activity',
-    allowedRoles: membershipRoles,
+    allowedRoles: ['owner', 'operator'],
   },
   {
     method: 'GET',
@@ -370,6 +370,89 @@ describe('tenant isolation (real database, real routes)', () => {
           (item) => item.name,
         );
       }
+
+      it('hides who owns an initiative from contributors and viewers, unless it is themselves', async () => {
+        const make = async (name: string, ownerUserId?: string) => {
+          const response = await world.request('ada', {
+            method: 'POST',
+            url: initiativesUrl,
+            payload: ownerUserId ? { name, ownerUserId } : { name },
+          });
+
+          return (response.json() as { initiative: { id: string } }).initiative
+            .id;
+        };
+        const ids = {
+          con: await make('Privacy owned by con', world.user('con').id),
+          oli: await make('Privacy owned by oli', world.user('oli').id),
+          nobody: await make('Privacy owned by nobody'),
+        };
+
+        interface Row {
+          id: string;
+          ownerUserId: string | null;
+        }
+        const ownersSeenBy = async (as: string) => {
+          const listed = await world.request(as, {
+            url: `${initiativesUrl}?limit=100`,
+          });
+          const rows = (listed.json() as { items: Row[] }).items;
+          const one = async (id: string) => {
+            const response = await world.request(as, {
+              url: `${initiativesUrl}/${id}`,
+            });
+
+            return {
+              listed: rows.find((row) => row.id === id)?.ownerUserId,
+              one: (response.json() as { initiative: Row }).initiative
+                .ownerUserId,
+              body: response.body + listed.body,
+            };
+          };
+
+          return {
+            con: await one(ids.con),
+            oli: await one(ids.oli),
+            nobody: await one(ids.nobody),
+          };
+        };
+
+        for (const as of ['ada', 'oli']) {
+          const seen = await ownersSeenBy(as);
+
+          expect([seen.con.listed, seen.con.one]).toEqual([
+            world.user('con').id,
+            world.user('con').id,
+          ]);
+          expect([seen.oli.listed, seen.oli.one]).toEqual([
+            world.user('oli').id,
+            world.user('oli').id,
+          ]);
+          expect([seen.nobody.listed, seen.nobody.one]).toEqual([null, null]);
+        }
+
+        const contributor = await ownersSeenBy('con');
+
+        expect([contributor.con.listed, contributor.con.one]).toEqual([
+          world.user('con').id,
+          world.user('con').id,
+        ]);
+        expect([contributor.oli.listed, contributor.oli.one]).toEqual([
+          null,
+          null,
+        ]);
+        expect(contributor.oli.body).not.toContain(world.user('oli').id);
+
+        const viewer = await ownersSeenBy('vic');
+
+        for (const row of [viewer.con, viewer.oli, viewer.nobody]) {
+          expect([row.listed, row.one]).toEqual([null, null]);
+        }
+
+        for (const id of [world.user('con').id, world.user('oli').id]) {
+          expect(viewer.con.body + viewer.oli.body).not.toContain(id);
+        }
+      });
 
       it('creates an initiative that every role can list, in its organization only', async () => {
         const created = await world.request('oli', {
@@ -745,7 +828,7 @@ describe('tenant isolation (real database, real routes)', () => {
 
       const feedOf = (response: { json(): unknown }) => response.json() as Feed;
 
-      it('shows every role the same newest-first feed, with who did what', async () => {
+      it('shows owners and operators the same newest-first feed, with who did what', async () => {
         const created = await world.request('oli', {
           method: 'POST',
           url: '/v1/orgs/acme/initiatives',
@@ -762,7 +845,7 @@ describe('tenant isolation (real database, real routes)', () => {
 
         const bodies = new Set<string>();
 
-        for (const as of ['ada', 'oli', 'con', 'vic']) {
+        for (const as of ['ada', 'oli']) {
           const response = await world.request(as, {
             url: `${activityUrl}?subjectId=${id}`,
           });
@@ -774,7 +857,7 @@ describe('tenant isolation (real database, real routes)', () => {
         expect(bodies.size).toBe(1);
 
         const { items } = feedOf(
-          await world.request('vic', { url: `${activityUrl}?subjectId=${id}` }),
+          await world.request('oli', { url: `${activityUrl}?subjectId=${id}` }),
         );
 
         expect(items.map((item) => [item.type, item.actorUserId])).toEqual([
@@ -784,6 +867,26 @@ describe('tenant isolation (real database, real routes)', () => {
         expect(items[0]!.payload).toEqual({
           changes: { status: { from: 'planned', to: 'active' } },
         });
+      });
+
+      it('keeps the feed from contributors and viewers, who must not learn what colleagues do', async () => {
+        const created = await world.request('oli', {
+          method: 'POST',
+          url: '/v1/orgs/acme/initiatives',
+          payload: { name: 'Private to operators' },
+        });
+        const { id } = (created.json() as { initiative: { id: string } })
+          .initiative;
+
+        for (const as of ['con', 'vic']) {
+          const response = await world.request(as, {
+            url: `${activityUrl}?subjectId=${id}`,
+          });
+
+          expect(response.statusCode).toBe(403);
+          expect(response.body).not.toContain(id);
+          expect(response.body).not.toContain(world.user('oli').id);
+        }
       });
 
       it("matches nothing for another organization's subject, exactly as for one that never existed", async () => {
