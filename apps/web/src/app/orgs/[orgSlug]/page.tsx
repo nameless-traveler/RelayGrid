@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import NextLink from 'next/link';
 
 import { fetchOrganization } from '../../../organizations';
 import { requireUser } from '../../../session';
@@ -22,6 +23,14 @@ export default async function OrganizationPage({ params }: Props) {
     <main>
       <h1>{organization.name}</h1>
       <p>Your role: {organization.role}.</p>
+      <nav aria-label="Organization">
+        <NextLink
+          className="rg-link"
+          href={`/orgs/${organization.slug}/initiatives`}
+        >
+          Initiatives
+        </NextLink>
+      </nav>
     </main>
   );
 }
