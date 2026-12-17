@@ -8,6 +8,8 @@ import type { ActivityService } from '../activity/port.js';
 import { registerActivityRoutes } from '../activity/routes.js';
 import type { InitiativeService } from '../initiatives/port.js';
 import { registerInitiativeRoutes } from '../initiatives/routes.js';
+import type { WorkstreamService } from '../workstreams/port.js';
+import { registerWorkstreamRoutes } from '../workstreams/routes.js';
 import type { ApiFastifyInstance } from '../types.js';
 
 import {
@@ -25,6 +27,7 @@ export interface OrganizationRoutesOptions {
   /** Enables the initiative routes under `/v1/orgs/:orgSlug`. */
   readonly activity?: ActivityService | undefined;
   readonly initiatives?: InitiativeService | undefined;
+  readonly workstreams?: WorkstreamService | undefined;
   /** Rejects requests without a session; sets `request.authSession`. */
   readonly requireSession: SessionGuard;
 }
@@ -41,6 +44,7 @@ export function registerOrganizationRoutes(
     initiatives,
     organizations,
     requireSession,
+    workstreams,
   }: OrganizationRoutesOptions,
 ): void {
   server.decorateRequest('tenant', null);
@@ -106,6 +110,10 @@ export function registerOrganizationRoutes(
 
       if (initiatives) {
         registerInitiativeRoutes(scope, { initiatives });
+      }
+
+      if (workstreams) {
+        registerWorkstreamRoutes(scope, { workstreams });
       }
 
       if (activity) {

@@ -20,6 +20,10 @@ import {
   pageSchema,
   reservedSlugs,
   updateInitiativeBodySchema,
+  workstreamSchema,
+  createWorkstreamBodySchema,
+  maxInitiativeNameLength,
+  maxWorkstreamNameLength,
 } from './index.js';
 
 const id = '11111111-1111-4111-8111-111111111111';
@@ -386,5 +390,79 @@ describe('initiativeSchema', () => {
     expect(
       initiativeSchema.safeParse({ ...initiative, ...change }).success,
     ).toBe(false);
+  });
+});
+
+describe('createWorkstreamBodySchema', () => {
+  it('takes a trimmed name and an optional owner', () => {
+    expect(createWorkstreamBodySchema.parse({ name: '  Docks  ' })).toEqual({
+      name: 'Docks',
+    });
+    expect(
+      createWorkstreamBodySchema.parse({ name: 'Docks', ownerUserId: id }),
+    ).toEqual({ name: 'Docks', ownerUserId: id });
+    expect(
+      createWorkstreamBodySchema.parse({ name: 'Docks', ownerUserId: null }),
+    ).toEqual({ name: 'Docks', ownerUserId: null });
+  });
+
+  it('keeps the name rules of an initiative', () => {
+    expect(maxWorkstreamNameLength).toBe(maxInitiativeNameLength);
+
+    for (const name of [
+      '',
+      '   ',
+      'a\nb',
+      'a\u0000b',
+      'x'.repeat(maxWorkstreamNameLength + 1),
+    ]) {
+      expect(createWorkstreamBodySchema.safeParse({ name }).success).toBe(
+        false,
+      );
+    }
+
+    expect(
+      createWorkstreamBodySchema.safeParse({
+        name: 'x'.repeat(maxWorkstreamNameLength),
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ['a missing name', {}],
+    ['an owner that is not an id', { name: 'x', ownerUserId: 'ada' }],
+    ['an id chosen by the client', { name: 'x', id }],
+    ['an initiative chosen in the body', { name: 'x', initiativeId: id }],
+    ['an organization chosen in the body', { name: 'x', organizationId: id }],
+  ])('refuses %s', (_, body) => {
+    expect(createWorkstreamBodySchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('workstreamSchema', () => {
+  const workstream = {
+    id,
+    initiativeId: id,
+    name: 'Docks',
+    ownerUserId: null,
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+  };
+
+  it('accepts a workstream with and without an owner', () => {
+    expect(workstreamSchema.safeParse(workstream).success).toBe(true);
+    expect(
+      workstreamSchema.safeParse({ ...workstream, ownerUserId: id }).success,
+    ).toBe(true);
+  });
+
+  it('needs every field, so a response cannot silently drop one', () => {
+    for (const field of Object.keys(workstream)) {
+      const rest = Object.fromEntries(
+        Object.entries(workstream).filter(([key]) => key !== field),
+      );
+
+      expect(workstreamSchema.safeParse(rest).success).toBe(false);
+    }
   });
 });

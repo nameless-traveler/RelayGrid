@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, or, sql } from 'drizzle-orm';
 
 import type { Database } from '../client.js';
 import { withContext, type Transaction } from '../context.js';
@@ -11,6 +11,8 @@ import {
   memberships,
   type InitiativeStatus,
 } from '../schema.js';
+
+import { findActiveMembershipId } from './active-membership.js';
 
 /** An initiative as seen by a member of its organization. */
 export interface Initiative {
@@ -124,27 +126,6 @@ export function datesOrdered(
   dueDate: string | null,
 ): boolean {
   return startDate === null || dueDate === null || startDate <= dueDate;
-}
-
-/** The id of the user's active membership in the organization, if any. */
-async function findActiveMembershipId(
-  tx: Transaction,
-  organizationId: string,
-  userId: string,
-): Promise<string | null> {
-  const [found] = await tx
-    .select({ id: memberships.id })
-    .from(memberships)
-    .where(
-      and(
-        eq(memberships.organizationId, organizationId),
-        eq(memberships.userId, userId),
-        isNull(memberships.removedAt),
-      ),
-    )
-    .limit(1);
-
-  return found?.id ?? null;
 }
 
 /** An initiative with its owner's user id, from the owner's membership. */

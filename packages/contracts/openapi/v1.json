@@ -25,6 +25,10 @@
       "description": "Delivery initiatives of an organization."
     },
     {
+      "name": "Workstreams",
+      "description": "Streams of work inside an initiative."
+    },
+    {
       "name": "Activity",
       "description": "The append-only record of what members did."
     }
@@ -532,6 +536,146 @@
         }
       }
     },
+    "/v1/orgs/{orgSlug}/initiatives/{initiativeId}/workstreams": {
+      "get": {
+        "operationId": "listWorkstreams",
+        "summary": "List the workstreams of an initiative",
+        "description": "Ordered by name, then id. Every member of the organization may list them, but only owners and operators see who owns each one; anyone else sees an owner only on a workstream they own.",
+        "tags": [
+          "Workstreams"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/InitiativeId"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many items to return, at most 100.",
+            "schema": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The `nextCursor` of the previous page. Treat it as opaque.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of workstreams.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkstreamPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createWorkstream",
+        "summary": "Create a workstream in an initiative",
+        "description": "Owners and operators only. The server chooses the id. The creation is recorded as an activity event for the caller.",
+        "tags": [
+          "Workstreams"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/InitiativeId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkstreamRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new workstream.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkstreamResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/v1/orgs/{orgSlug}/activity": {
       "get": {
         "operationId": "listActivity",
@@ -772,6 +916,33 @@
           "slug"
         ]
       },
+      "CreateWorkstreamRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Shown in lists and headings."
+          },
+          "ownerUserId": {
+            "description": "The `userId` of an active member of the organization who owns the workstream.",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
       "ErrorBody": {
         "type": "object",
         "properties": {
@@ -871,7 +1042,7 @@
                 "type": "null"
               }
             ],
-            "description": "The `userId` of the owner, or null when nobody owns it yet."
+            "description": "The `userId` of the owner, or null when nobody owns it yet. Owners and operators see every owner; anyone else sees it only on an initiative they own, and null on the rest."
           },
           "createdAt": {
             "type": "string",
@@ -1123,6 +1294,83 @@
           "id",
           "email",
           "name"
+        ]
+      },
+      "Workstream": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "initiativeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ownerUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `userId` of the owner, or null when nobody owns it yet. Owners and operators see every owner; anyone else sees it only on a workstream they own, and null on the rest."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "initiativeId",
+          "name",
+          "ownerUserId",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "WorkstreamPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Workstream"
+            }
+          },
+          "nextCursor": {
+            "description": "Pass it back as `cursor` for the next page; null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "WorkstreamResponse": {
+        "type": "object",
+        "properties": {
+          "workstream": {
+            "$ref": "#/components/schemas/Workstream"
+          }
+        },
+        "required": [
+          "workstream"
         ]
       }
     },

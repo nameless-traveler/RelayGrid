@@ -17,6 +17,11 @@ import {
   organizationSlugSchema,
 } from './organizations.js';
 import { pageQuerySchema } from './pagination.js';
+import {
+  createWorkstreamBodySchema,
+  workstreamPageSchema,
+  workstreamResponseSchema,
+} from './workstreams.js';
 
 /**
  * The OpenAPI 3.1 document for `/v1`, built from the schemas in this package.
@@ -367,6 +372,47 @@ const operations: readonly OperationSpec[] = [
   },
   {
     method: 'get',
+    path: '/v1/orgs/{orgSlug}/initiatives/{initiativeId}/workstreams',
+    operationId: 'listWorkstreams',
+    summary: 'List the workstreams of an initiative',
+    description:
+      'Ordered by name, then id. Every member of the organization may list them, but only owners and operators see who owns each one; anyone else sees an owner only on a workstream they own.',
+    tag: 'Workstreams',
+    pathParameters: ['orgSlug', 'initiativeId'],
+    paginated: true,
+    success: {
+      status: '200',
+      description: 'One page of workstreams.',
+      schema: workstreamPageSchema,
+    },
+    errors: ['ValidationFailed', 'Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'post',
+    path: '/v1/orgs/{orgSlug}/initiatives/{initiativeId}/workstreams',
+    operationId: 'createWorkstream',
+    summary: 'Create a workstream in an initiative',
+    description:
+      'Owners and operators only. The server chooses the id. The creation is recorded as an activity event for the caller.',
+    tag: 'Workstreams',
+    pathParameters: ['orgSlug', 'initiativeId'],
+    requestBody: createWorkstreamBodySchema,
+    success: {
+      status: '201',
+      description: 'The new workstream.',
+      schema: workstreamResponseSchema,
+    },
+    errors: [
+      'ValidationFailed',
+      'Unauthenticated',
+      'Forbidden',
+      'NotFound',
+      'PayloadTooLarge',
+      'UnsupportedMediaType',
+    ],
+  },
+  {
+    method: 'get',
     path: '/v1/orgs/{orgSlug}/activity',
     operationId: 'listActivity',
     summary: 'List the activity of an organization',
@@ -519,6 +565,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
       {
         name: 'Initiatives',
         description: 'Delivery initiatives of an organization.',
+      },
+      {
+        name: 'Workstreams',
+        description: 'Streams of work inside an initiative.',
       },
       {
         name: 'Activity',

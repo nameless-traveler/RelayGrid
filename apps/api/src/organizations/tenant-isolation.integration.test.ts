@@ -54,6 +54,17 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
     allowedRoles: membershipRoles,
   },
   {
+    method: 'GET',
+    url: '/v1/orgs/:orgSlug/initiatives/:initiativeId/workstreams',
+    allowedRoles: membershipRoles,
+  },
+  {
+    method: 'POST',
+    url: '/v1/orgs/:orgSlug/initiatives/:initiativeId/workstreams',
+    allowedRoles: ['owner', 'operator'],
+    payload: { name: 'Matrix workstream' },
+  },
+  {
     method: 'PATCH',
     url: '/v1/orgs/:orgSlug/initiatives/:initiativeId',
     allowedRoles: ['owner', 'operator'],
@@ -808,6 +819,263 @@ describe('tenant isolation (real database, real routes)', () => {
 
           expect(response.statusCode).toBe(400);
         }
+      });
+    });
+
+    describe('workstreams', () => {
+      const urlOf = (slug: 'acme' | 'bolt', initiativeId: string) =>
+        `/v1/orgs/${slug}/initiatives/${initiativeId}/workstreams`;
+      const neverExisted = '99999999-9999-4999-8999-999999999999';
+
+      interface Row {
+        id: string;
+        initiativeId: string;
+        name: string;
+        ownerUserId: string | null;
+      }
+
+      const listAs = async (as: string, query = '') => {
+        const response = await world.request(as, {
+          url: `${urlOf('acme', seeded.acme)}?limit=100${query}`,
+        });
+
+        return {
+          response,
+          rows: (response.json() as { items: Row[] }).items,
+        };
+      };
+
+      async function createAs(as: string, payload: Record<string, unknown>) {
+        const response = await world.request(as, {
+          method: 'POST',
+          url: urlOf('acme', seeded.acme),
+          payload,
+        });
+
+        expect(response.statusCode).toBe(201);
+
+        return (response.json() as { workstream: Row }).workstream;
+      }
+
+      async function countNamed(name: string): Promise<number> {
+        const { rows } = await world.database.owner.pool.query<{
+          count: string;
+        }>('select count(*) from workstreams where name = $1', [name]);
+
+        return Number(rows[0]!.count);
+      }
+
+      it('creates a workstream in the initiative, records who did it, and lists it to every role', async () => {
+        const created = await createAs('oli', {
+          name: 'Dock scheduling',
+          ownerUserId: world.user('con').id,
+        });
+
+        expect(created).toMatchObject({
+          initiativeId: seeded.acme,
+          name: 'Dock scheduling',
+          ownerUserId: world.user('con').id,
+        });
+
+        const { rows: events } = await world.database.owner.pool.query<{
+          type: string;
+          actor: string;
+          payload: unknown;
+        }>(
+          `select e.type, m.user_id as actor, e.payload
+             from activity_events e join memberships m on m.id = e.actor_membership_id
+            where e.organization_id = $1 and e.subject_id = $2`,
+          [world.acme.id, created.id],
+        );
+
+        expect(events).toEqual([
+          {
+            type: 'workstream.created',
+            actor: world.user('oli').id,
+            payload: {
+              name: 'Dock scheduling',
+              initiativeId: seeded.acme,
+              ownerUserId: world.user('con').id,
+            },
+          },
+        ]);
+
+        for (const as of ['ada', 'oli', 'con', 'vic']) {
+          expect((await listAs(as)).rows.map((row) => row.name)).toContain(
+            'Dock scheduling',
+          );
+        }
+
+        const bolt = await world.request('bob', {
+          url: urlOf('bolt', seeded.bolt),
+        });
+
+        expect(bolt.body).not.toContain('Dock scheduling');
+      });
+
+      it('hides who owns a workstream from contributors and viewers, unless it is themselves', async () => {
+        const made = {
+          con: await createAs('ada', {
+            name: 'Privacy ws con',
+            ownerUserId: world.user('con').id,
+          }),
+          oli: await createAs('ada', {
+            name: 'Privacy ws oli',
+            ownerUserId: world.user('oli').id,
+          }),
+          nobody: await createAs('ada', { name: 'Privacy ws nobody' }),
+        };
+        const ownersSeenBy = async (as: string) => {
+          const { response, rows } = await listAs(as);
+          const owner = (id: string) =>
+            rows.find((row) => row.id === id)?.ownerUserId;
+
+          return {
+            con: owner(made.con.id),
+            oli: owner(made.oli.id),
+            nobody: owner(made.nobody.id),
+            body: response.body,
+          };
+        };
+
+        for (const as of ['ada', 'oli']) {
+          const seen = await ownersSeenBy(as);
+
+          expect([seen.con, seen.oli, seen.nobody]).toEqual([
+            world.user('con').id,
+            world.user('oli').id,
+            null,
+          ]);
+        }
+
+        const contributor = await ownersSeenBy('con');
+
+        expect([contributor.con, contributor.oli, contributor.nobody]).toEqual([
+          world.user('con').id,
+          null,
+          null,
+        ]);
+        expect(contributor.body).not.toContain(world.user('oli').id);
+
+        const viewer = await ownersSeenBy('vic');
+
+        expect([viewer.con, viewer.oli, viewer.nobody]).toEqual([
+          null,
+          null,
+          null,
+        ]);
+        expect(viewer.body).not.toContain(world.user('con').id);
+        expect(viewer.body).not.toContain(world.user('oli').id);
+      });
+
+      it('pages through one initiative, in name order, without repeats or gaps', async () => {
+        const second = (
+          await world.request('ada', {
+            method: 'POST',
+            url: '/v1/orgs/acme/initiatives',
+            payload: { name: 'Second initiative' },
+          })
+        ).json() as { initiative: { id: string } };
+
+        for (const name of ['page-b', 'page-a', 'page-c', 'page-b']) {
+          await createAs('ada', { name });
+        }
+
+        await world.request('ada', {
+          method: 'POST',
+          url: urlOf('acme', second.initiative.id),
+          payload: { name: 'page-elsewhere' },
+        });
+
+        const seen: Row[] = [];
+        let cursor: string | null = null;
+
+        do {
+          const response: TestResponse = await world.request('vic', {
+            url: `${urlOf('acme', seeded.acme)}?limit=2${cursor ? `&cursor=${cursor}` : ''}`,
+          });
+          const page = response.json() as {
+            items: Row[];
+            nextCursor: string | null;
+          };
+
+          seen.push(...page.items);
+          cursor = page.nextCursor;
+        } while (cursor);
+
+        const pages = seen.filter((row) => row.name.startsWith('page-'));
+
+        expect(pages.map((row) => row.name)).toEqual([
+          'page-a',
+          'page-b',
+          'page-b',
+          'page-c',
+        ]);
+        expect(new Set(seen.map((row) => row.id)).size).toBe(seen.length);
+        expect(seen.every((row) => row.initiativeId === seeded.acme)).toBe(
+          true,
+        );
+      });
+
+      it("answers 404 for another organization's initiative and for one that never existed, and writes nothing", async () => {
+        const before = await countNamed('Wrong initiative');
+
+        for (const initiativeId of [seeded.bolt, neverExisted, 'not-an-id']) {
+          const post = await world.request('ada', {
+            method: 'POST',
+            url: urlOf('acme', initiativeId),
+            payload: { name: 'Wrong initiative' },
+          });
+          const list = await world.request('ada', {
+            url: urlOf('acme', initiativeId),
+          });
+
+          expect(post.statusCode).toBe(404);
+          expect(list.statusCode).toBe(404);
+        }
+
+        const foreign = await world.request('ada', {
+          url: urlOf('acme', seeded.bolt),
+        });
+        const never = await world.request('ada', {
+          url: urlOf('acme', neverExisted),
+        });
+
+        expect(withoutCorrelationId(foreign)).toEqual(
+          withoutCorrelationId(never),
+        );
+        expect(await countNamed('Wrong initiative')).toBe(before);
+
+        // An id that is no id is a 404 before the body is looked at.
+        const unreadBody = await world.request('ada', {
+          method: 'POST',
+          url: urlOf('acme', 'not-an-id'),
+          payload: {},
+        });
+
+        expect(unreadBody.statusCode).toBe(404);
+      });
+
+      it('refuses an owner who is removed, or who belongs to another organization', async () => {
+        for (const ownerUserId of [
+          world.user('gone').id,
+          world.user('bob').id,
+        ]) {
+          const response = await world.request('ada', {
+            method: 'POST',
+            url: urlOf('acme', seeded.acme),
+            payload: { name: 'Bad owner ws', ownerUserId },
+          });
+
+          expect(response.statusCode).toBe(400);
+          expect(response.json()).toMatchObject({
+            error: {
+              fields: [{ path: 'ownerUserId', code: 'not_active_member' }],
+            },
+          });
+        }
+
+        expect(await countNamed('Bad owner ws')).toBe(0);
       });
     });
 

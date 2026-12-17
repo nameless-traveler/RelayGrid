@@ -1,6 +1,7 @@
 import {
   createActivityRepository,
   createInitiativeRepository,
+  createWorkstreamRepository,
   createOrganizationRepository,
   memberships,
   users,
@@ -93,6 +94,7 @@ export async function createTenantWorld(): Promise<TenantWorld> {
     auth,
     initiatives: createInitiativeRepository(db),
     organizations,
+    workstreams: createWorkstreamRepository(db),
   });
 
   try {

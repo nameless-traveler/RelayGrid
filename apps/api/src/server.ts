@@ -14,6 +14,7 @@ import type { ActivityService } from './activity/port.js';
 import type { InitiativeService } from './initiatives/port.js';
 import type { OrganizationService } from './organizations/port.js';
 import { registerOrganizationRoutes } from './organizations/routes.js';
+import type { WorkstreamService } from './workstreams/port.js';
 
 const safeCorrelationId = /^[a-zA-Z0-9._:-]{1,128}$/;
 
@@ -29,6 +30,8 @@ export interface ApiServerOptions {
   activity?: ActivityService;
   /** Adds the initiative routes inside the organization routes. */
   initiatives?: InitiativeService;
+  /** Adds the workstream routes inside the organization routes. */
+  workstreams?: WorkstreamService;
 }
 
 function getCorrelationId(header: string | string[] | undefined): string {
@@ -46,6 +49,7 @@ export function createApiServer({
   logger,
   organizations,
   readinessChecks = [],
+  workstreams,
 }: ApiServerOptions) {
   const server = Fastify({
     genReqId: (request) => getCorrelationId(request.headers['x-request-id']),
@@ -75,6 +79,7 @@ export function createApiServer({
         initiatives,
         organizations,
         requireSession,
+        workstreams,
       });
     }
   }
