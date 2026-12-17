@@ -14,6 +14,12 @@ export type {
   NewInitiative,
 } from './initiatives/port.js';
 export type {
+  CreateWorkstreamResult,
+  NewWorkstream,
+  Workstream,
+  WorkstreamService,
+} from './workstreams/port.js';
+export type {
   CreateOrganizationInput,
   CreateOrganizationResult,
   OrganizationService,

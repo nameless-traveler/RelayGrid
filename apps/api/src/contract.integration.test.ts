@@ -13,6 +13,8 @@ import {
   organizationMemberPageSchema,
   organizationResponseSchema,
   updateInitiativeBodySchema,
+  workstreamPageSchema,
+  workstreamResponseSchema,
 } from '@relaygrid/contracts';
 import {
   activitySubjectTypePattern as databaseSubjectTypePattern,
@@ -253,6 +255,86 @@ describe('API responses match @relaygrid/contracts', () => {
       }),
       403,
     );
+  });
+
+  it('describes the workstream routes, a page of workstreams, and their errors', async () => {
+    const initiative = initiativeResponseSchema.parse(
+      (
+        await world.request('ada', {
+          method: 'POST',
+          url: `/v1/orgs/${world.acme.slug}/initiatives`,
+          payload: { name: 'Contract workstreams' },
+        })
+      ).json(),
+    ).initiative;
+    const base = `/v1/orgs/${world.acme.slug}/initiatives/${initiative.id}/workstreams`;
+
+    for (const name of ['Contract ws one', 'Contract ws two']) {
+      const created = await world.request('oli', {
+        method: 'POST',
+        url: base,
+        payload: { name, ownerUserId: world.user('con').id },
+      });
+
+      expectContract(workstreamResponseSchema, created, 201);
+      expect(workstreamResponseSchema.parse(created.json()).workstream).toEqual(
+        expect.objectContaining({
+          initiativeId: initiative.id,
+          name,
+          ownerUserId: world.user('con').id,
+        }),
+      );
+    }
+
+    const first = await world.request('vic', { url: `${base}?limit=1` });
+
+    expectContract(workstreamPageSchema, first, 200);
+
+    const { items, nextCursor } = workstreamPageSchema.parse(first.json());
+
+    expect(items).toHaveLength(1);
+    expect(items[0]!.ownerUserId).toBeNull();
+    expect(nextCursor).toEqual(expect.any(String));
+    expectContract(
+      workstreamPageSchema,
+      await world.request('con', {
+        url: `${base}?limit=100&cursor=${nextCursor}`,
+      }),
+      200,
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('ada', {
+        url: `/v1/orgs/${world.acme.slug}/initiatives/99999999-9999-4999-8999-999999999999/workstreams`,
+      }),
+      404,
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('vic', {
+        method: 'POST',
+        url: base,
+        payload: { name: 'Nope' },
+      }),
+      403,
+    );
+
+    const bad = await world.request('ada', {
+      method: 'POST',
+      url: base,
+      payload: { name: ' ', ownerUserId: world.user('bob').id },
+    });
+    const badOwner = await world.request('ada', {
+      method: 'POST',
+      url: base,
+      payload: { name: 'Valid name', ownerUserId: world.user('bob').id },
+    });
+
+    expectContract(errorBodySchema, bad, 400);
+    expectContract(errorBodySchema, badOwner, 400);
+    expect(errorBodySchema.parse(badOwner.json()).error.fields).toEqual([
+      { path: 'ownerUserId', code: 'not_active_member' },
+    ]);
   });
 
   it.each([

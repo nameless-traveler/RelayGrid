@@ -7,6 +7,7 @@ import type { ActivityService } from './activity/port.js';
 import type { InitiativeService } from './initiatives/port.js';
 import type { OrganizationService } from './organizations/port.js';
 import { createApiServer } from './server.js';
+import type { WorkstreamService } from './workstreams/port.js';
 import { pathsInRouteTable } from './testing/route-table.js';
 
 /**
@@ -27,6 +28,7 @@ describe('OpenAPI document and the API routes', () => {
     activity: {} as ActivityService,
     initiatives: {} as InitiativeService,
     organizations: {} as OrganizationService,
+    workstreams: {} as WorkstreamService,
   });
 
   beforeAll(async () => {

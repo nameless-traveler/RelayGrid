@@ -122,7 +122,9 @@ export const initiativeSchema = z
     ownerUserId: z
       .uuid()
       .nullable()
-      .describe('The `userId` of the owner, or null when nobody owns it yet.'),
+      .describe(
+        'The `userId` of the owner, or null when nobody owns it yet. Owners and operators see every owner; anyone else sees it only on an initiative they own, and null on the rest.',
+      ),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
   })

@@ -4,6 +4,7 @@ import {
   createActivityRepository,
   createInitiativeRepository,
   createOrganizationRepository,
+  createWorkstreamRepository,
 } from '@relaygrid/db';
 import { createLogger } from '@relaygrid/observability';
 
@@ -46,6 +47,7 @@ async function main(): Promise<void> {
     readinessChecks: [
       { name: 'postgres', check: () => checkDatabase(database) },
     ],
+    workstreams: createWorkstreamRepository(database.db),
   });
 
   server.addHook('onClose', () => database.close());

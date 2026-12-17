@@ -12,8 +12,10 @@ import {
   type FieldIssue,
 } from '../http/errors.js';
 import { buildPage, parsePage } from '../http/pagination.js';
+import { readIdParam } from '../http/params.js';
 import { parseRequest } from '../http/validation.js';
 import { getTenant, requireRole } from '../organizations/context.js';
+import { maskOwner } from '../organizations/privacy.js';
 
 import type {
   CreateInitiativeResult,
@@ -41,39 +43,9 @@ function contextOf(request: FastifyRequest) {
   return { userId: member.userId, organizationId: organization.id };
 }
 
-/**
- * The `:initiativeId` of the path. A value that is not an id cannot name an
- * initiative, so it is a 404, not a database error.
- */
+/** The `:initiativeId` of the path; one that is not an id is a 404. */
 function readInitiativeId(request: FastifyRequest): string {
-  const { initiativeId } = request.params as { initiativeId?: unknown };
-  const parsed = uuid.safeParse(initiativeId);
-
-  if (!parsed.success) {
-    throw notFound('Initiative not found.');
-  }
-
-  return parsed.data;
-}
-
-/**
- * Owners and operators see who owns every initiative. A contributor or viewer
- * sees an owner only when it is themselves: who else has which work is not
- * theirs to know.
- */
-function maskOwner<T extends { readonly ownerUserId: string | null }>(
-  request: FastifyRequest,
-  initiative: T,
-): T {
-  const { member } = getTenant(request);
-
-  if (member.role === 'owner' || member.role === 'operator') {
-    return initiative;
-  }
-
-  return initiative.ownerUserId === member.userId
-    ? initiative
-    : { ...initiative, ownerUserId: null };
+  return readIdParam(request, 'initiativeId', 'Initiative not found.');
 }
 
 /** The error a refused create or update turns into. */

@@ -92,10 +92,12 @@ describe('the OpenAPI document', () => {
       'GET /v1/orgs/:orgSlug/activity',
       'GET /v1/orgs/:orgSlug/initiatives',
       'GET /v1/orgs/:orgSlug/initiatives/:initiativeId',
+      'GET /v1/orgs/:orgSlug/initiatives/:initiativeId/workstreams',
       'GET /v1/orgs/:orgSlug/members',
       'PATCH /v1/orgs/:orgSlug/initiatives/:initiativeId',
       'POST /v1/orgs',
       'POST /v1/orgs/:orgSlug/initiatives',
+      'POST /v1/orgs/:orgSlug/initiatives/:initiativeId/workstreams',
     ]);
   });
 

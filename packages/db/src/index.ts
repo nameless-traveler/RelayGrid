@@ -54,5 +54,15 @@ export {
   type OrganizationRepository,
   type OrganizationSummary,
 } from './repositories/organizations.js';
+export {
+  createWorkstreamRepository,
+  type CreateWorkstreamResult,
+  type NewWorkstream,
+  type Workstream,
+  type WorkstreamContext,
+  type WorkstreamPage,
+  type WorkstreamProblem,
+  type WorkstreamRepository,
+} from './repositories/workstreams.js';
 export * from './schema.js';
 export * as schema from './schema.js';

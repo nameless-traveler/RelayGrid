@@ -1,0 +1,234 @@
+import { randomUUID } from 'node:crypto';
+
+import { and, asc, eq, gt, or } from 'drizzle-orm';
+
+import type { Database } from '../client.js';
+import { withContext, type Transaction } from '../context.js';
+import { withOutbox, type EventContext } from '../outbox.js';
+import {
+  activityEvents,
+  initiatives,
+  memberships,
+  workstreams,
+} from '../schema.js';
+
+import { findActiveMembershipId } from './active-membership.js';
+
+/** A workstream as seen by a member of its organization. */
+export interface Workstream {
+  readonly id: string;
+  readonly initiativeId: string;
+  readonly name: string;
+  /** The user behind the owner's membership, or null when nobody owns it. */
+  readonly ownerUserId: string | null;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+/** Who is acting and for which organization (the row-level security context). */
+export type WorkstreamContext = EventContext;
+
+export interface NewWorkstream {
+  readonly name: string;
+  readonly ownerUserId?: string | null | undefined;
+}
+
+/** Something wrong with the values, which a form shows next to the input. */
+export type WorkstreamProblem = 'owner_not_active_member';
+
+export type CreateWorkstreamResult =
+  | { readonly ok: true; readonly workstream: Workstream }
+  | {
+      readonly ok: false;
+      readonly reason: 'invalid';
+      readonly problems: readonly WorkstreamProblem[];
+    }
+  // There is no such initiative in the organization (or it is another's).
+  | { readonly ok: false; readonly reason: 'not_found' }
+  // The caller stopped being an active member after the request was checked.
+  | { readonly ok: false; readonly reason: 'not_a_member' };
+
+/** Where to start and how many rows to read in a workstream listing. */
+export interface WorkstreamPage {
+  readonly limit: number;
+  /** The `[name, id]` of the last workstream already seen. */
+  readonly after?: readonly [name: string, id: string] | null;
+}
+
+export interface WorkstreamRepository {
+  /**
+   * Creates a workstream inside an initiative of the context's organization.
+   * The id is generated here, never taken from the caller. The workstream, its
+   * `activity_events` row (as the caller's own membership) and its outbox
+   * event commit together. The caller must already have been checked as an
+   * active member with a role that may write (the route's guards).
+   */
+  create(
+    context: WorkstreamContext,
+    initiativeId: string,
+    input: NewWorkstream,
+  ): Promise<CreateWorkstreamResult>;
+  /**
+   * Lists the workstreams of one initiative ordered by name, then id, which is
+   * a total order. Returns at most `limit` rows after the key `[name, id]`
+   * when `after` is given, or null when the context's organization has no
+   * such initiative.
+   */
+  list(
+    context: WorkstreamContext,
+    initiativeId: string,
+    page: WorkstreamPage,
+  ): Promise<readonly Workstream[] | null>;
+}
+
+/** Whether the organization has an initiative with this id. */
+async function initiativeExists(
+  tx: Transaction,
+  organizationId: string,
+  initiativeId: string,
+): Promise<boolean> {
+  const [found] = await tx
+    .select({ id: initiatives.id })
+    .from(initiatives)
+    .where(
+      and(
+        eq(initiatives.organizationId, organizationId),
+        eq(initiatives.id, initiativeId),
+      ),
+    )
+    .limit(1);
+
+  return found !== undefined;
+}
+
+/** A workstream with its owner's user id, from the owner's membership. */
+function selectWorkstreams(tx: Transaction) {
+  return tx
+    .select({
+      id: workstreams.id,
+      initiativeId: workstreams.initiativeId,
+      name: workstreams.name,
+      ownerUserId: memberships.userId,
+      createdAt: workstreams.createdAt,
+      updatedAt: workstreams.updatedAt,
+    })
+    .from(workstreams)
+    .leftJoin(
+      memberships,
+      and(
+        eq(memberships.organizationId, workstreams.organizationId),
+        eq(memberships.id, workstreams.ownerMembershipId),
+      ),
+    );
+}
+
+/**
+ * Workstream data access. Every query runs through `withContext` or
+ * `withOutbox`, so row-level security applies as the restricted runtime role
+ * (ADR 0004). The domain rules the database cannot see live here: a named
+ * owner must be an _active_ member, and the caller is recorded as the actor.
+ */
+export function createWorkstreamRepository(db: Database): WorkstreamRepository {
+  return {
+    async create(context, initiativeId, input) {
+      const id = randomUUID();
+      const { organizationId } = context;
+
+      return withOutbox<CreateWorkstreamResult>(
+        db,
+        context,
+        async (tx, events) => {
+          const actorMembershipId = await findActiveMembershipId(
+            tx,
+            organizationId,
+            context.userId,
+          );
+
+          if (!actorMembershipId) {
+            return { ok: false, reason: 'not_a_member' };
+          }
+
+          if (!(await initiativeExists(tx, organizationId, initiativeId))) {
+            return { ok: false, reason: 'not_found' };
+          }
+
+          const ownerUserId = input.ownerUserId ?? null;
+          const ownerMembershipId = ownerUserId
+            ? await findActiveMembershipId(tx, organizationId, ownerUserId)
+            : null;
+
+          if (ownerUserId && !ownerMembershipId) {
+            return {
+              ok: false,
+              reason: 'invalid',
+              problems: ['owner_not_active_member'],
+            };
+          }
+
+          const [row] = await tx
+            .insert(workstreams)
+            .values({
+              id,
+              organizationId,
+              initiativeId,
+              name: input.name,
+              ownerMembershipId,
+            })
+            .returning();
+          const workstream: Workstream = {
+            id,
+            initiativeId,
+            name: row!.name,
+            ownerUserId,
+            createdAt: row!.createdAt,
+            updatedAt: row!.updatedAt,
+          };
+
+          await tx.insert(activityEvents).values({
+            organizationId,
+            actorMembershipId,
+            subjectType: 'workstream',
+            subjectId: id,
+            type: 'workstream.created',
+            payload: { name: workstream.name, initiativeId, ownerUserId },
+          });
+          events.record({
+            type: 'workstream.created',
+            payload: { workstreamId: id, initiativeId },
+          });
+
+          return { ok: true, workstream };
+        },
+      );
+    },
+
+    list(context, initiativeId, { limit, after }) {
+      const { organizationId } = context;
+
+      return withContext(db, context, async (tx) => {
+        if (!(await initiativeExists(tx, organizationId, initiativeId))) {
+          return null;
+        }
+
+        return selectWorkstreams(tx)
+          .where(
+            and(
+              eq(workstreams.organizationId, organizationId),
+              eq(workstreams.initiativeId, initiativeId),
+              after
+                ? or(
+                    gt(workstreams.name, after[0]),
+                    and(
+                      eq(workstreams.name, after[0]),
+                      gt(workstreams.id, after[1]),
+                    ),
+                  )
+                : undefined,
+            ),
+          )
+          .orderBy(asc(workstreams.name), asc(workstreams.id))
+          .limit(limit);
+      });
+    },
+  };
+}
