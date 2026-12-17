@@ -52,3 +52,39 @@ form .rg-field {
 .app-header p {
   margin: 0;
 }
+
+/* The initiative list: one bordered row each, wrapping on a narrow screen. */
+.initiative-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rg-space-3);
+  margin: 0 0 var(--rg-space-6);
+  padding: 0;
+  list-style: none;
+}
+
+.initiative-list li {
+  padding: var(--rg-space-3) var(--rg-space-4);
+  border: 1px solid var(--rg-color-border);
+  border-radius: var(--rg-radius);
+}
+
+.initiative-list p {
+  margin: 0;
+}
+
+.initiative-name {
+  font-weight: 600;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rg-space-2) var(--rg-space-6);
+}
+
+nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--rg-target-min);
+}

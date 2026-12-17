@@ -36,6 +36,7 @@ describe('OrganizationPage', () => {
     expect(organizations.fetchOrganization).toHaveBeenCalledWith('acme');
     expect(html).toContain('<h1>Acme</h1>');
     expect(html).toContain('Your role: operator.');
+    expect(html).toContain('href="/orgs/acme/initiatives"');
   });
 
   it('puts the organization’s name in the page title', async () => {
