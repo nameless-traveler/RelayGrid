@@ -22,6 +22,7 @@ import {
   updateInitiativeBodySchema,
   workstreamSchema,
   createWorkstreamBodySchema,
+  updateWorkstreamBodySchema,
   maxInitiativeNameLength,
   maxWorkstreamNameLength,
 } from './index.js';
@@ -464,5 +465,37 @@ describe('workstreamSchema', () => {
 
       expect(workstreamSchema.safeParse(rest).success).toBe(false);
     }
+  });
+});
+
+describe('updateWorkstreamBodySchema', () => {
+  it('takes any one of the fields, trimmed, and null to clear the owner', () => {
+    expect(updateWorkstreamBodySchema.parse({ name: '  Quays  ' })).toEqual({
+      name: 'Quays',
+    });
+    expect(updateWorkstreamBodySchema.parse({ ownerUserId: id })).toEqual({
+      ownerUserId: id,
+    });
+    expect(updateWorkstreamBodySchema.parse({ ownerUserId: null })).toEqual({
+      ownerUserId: null,
+    });
+  });
+
+  it.each([
+    ['an empty body', {}],
+    ['a blank name', { name: ' ' }],
+    ['a name with a control character', { name: 'a\u0000b' }],
+    ['an owner that is not an id', { ownerUserId: 'ada' }],
+    ['a move to another initiative', { initiativeId: id }],
+    ['an id', { id }],
+    ['an organization', { organizationId: id }],
+  ])('refuses %s', (_, body) => {
+    expect(updateWorkstreamBodySchema.safeParse(body).success).toBe(false);
+  });
+
+  it('gives a body with only an unknown key one issue, not two', () => {
+    const result = updateWorkstreamBodySchema.safeParse({ initiativeId: id });
+
+    expect(result.success ? [] : result.error.issues).toHaveLength(1);
   });
 });

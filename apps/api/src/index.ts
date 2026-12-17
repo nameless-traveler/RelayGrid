@@ -16,7 +16,9 @@ export type {
 export type {
   CreateWorkstreamResult,
   NewWorkstream,
+  UpdateWorkstreamResult,
   Workstream,
+  WorkstreamChanges,
   WorkstreamService,
 } from './workstreams/port.js';
 export type {

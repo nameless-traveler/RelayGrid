@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, asc, eq, gt, or } from 'drizzle-orm';
+import { and, asc, eq, gt, or, sql } from 'drizzle-orm';
 
 import type { Database } from '../client.js';
 import { withContext, type Transaction } from '../context.js';
@@ -48,6 +48,24 @@ export type CreateWorkstreamResult =
   // The caller stopped being an active member after the request was checked.
   | { readonly ok: false; readonly reason: 'not_a_member' };
 
+/** What an update may change. A field left out stays; null clears the owner. */
+export interface WorkstreamChanges {
+  readonly name?: string | undefined;
+  readonly ownerUserId?: string | null | undefined;
+}
+
+export type UpdateWorkstreamResult =
+  | { readonly ok: true; readonly workstream: Workstream }
+  | {
+      readonly ok: false;
+      readonly reason: 'invalid';
+      readonly problems: readonly WorkstreamProblem[];
+    }
+  // There is no such workstream in that initiative of the organization.
+  | { readonly ok: false; readonly reason: 'not_found' }
+  // The caller stopped being an active member after the request was checked.
+  | { readonly ok: false; readonly reason: 'not_a_member' };
+
 /** Where to start and how many rows to read in a workstream listing. */
 export interface WorkstreamPage {
   readonly limit: number;
@@ -68,6 +86,32 @@ export interface WorkstreamRepository {
     initiativeId: string,
     input: NewWorkstream,
   ): Promise<CreateWorkstreamResult>;
+  /**
+   * One workstream of an initiative of the context's organization, or null if
+   * there is none: no such id, another organization's, or one that belongs to
+   * a different initiative than the one asked for.
+   */
+  find(
+    context: WorkstreamContext,
+    initiativeId: string,
+    id: string,
+  ): Promise<Workstream | null>;
+  /**
+   * Changes a workstream. The row is locked first, so two edits run one after
+   * the other and each activity event's old values are the ones that edit
+   * replaced. When no value would change, nothing is written and no event is
+   * recorded. Otherwise the workstream, its `workstream.updated` activity row
+   * (`{ changes: { field: { from, to } } }`) and its outbox event commit
+   * together. A named owner must be an active member; an owner who is not
+   * being changed is not checked again. A workstream never moves to another
+   * initiative.
+   */
+  update(
+    context: WorkstreamContext,
+    initiativeId: string,
+    id: string,
+    changes: WorkstreamChanges,
+  ): Promise<UpdateWorkstreamResult>;
   /**
    * Lists the workstreams of one initiative ordered by name, then id, which is
    * a total order. Returns at most `limit` rows after the key `[name, id]`
@@ -198,6 +242,134 @@ export function createWorkstreamRepository(db: Database): WorkstreamRepository {
           });
 
           return { ok: true, workstream };
+        },
+      );
+    },
+
+    async find(context, initiativeId, id) {
+      const [found] = await withContext(db, context, (tx) =>
+        selectWorkstreams(tx)
+          .where(
+            and(
+              eq(workstreams.organizationId, context.organizationId),
+              eq(workstreams.initiativeId, initiativeId),
+              eq(workstreams.id, id),
+            ),
+          )
+          .limit(1),
+      );
+
+      return found ?? null;
+    },
+
+    update(context, initiativeId, id, changes) {
+      const { organizationId } = context;
+
+      return withOutbox<UpdateWorkstreamResult>(
+        db,
+        context,
+        async (tx, events) => {
+          const actorMembershipId = await findActiveMembershipId(
+            tx,
+            organizationId,
+            context.userId,
+          );
+
+          if (!actorMembershipId) {
+            return { ok: false, reason: 'not_a_member' };
+          }
+
+          const [current] = await selectWorkstreams(tx)
+            .where(
+              and(
+                eq(workstreams.organizationId, organizationId),
+                eq(workstreams.initiativeId, initiativeId),
+                eq(workstreams.id, id),
+              ),
+            )
+            .for('update', { of: workstreams });
+
+          if (!current) {
+            return { ok: false, reason: 'not_found' };
+          }
+
+          const next = {
+            name: changes.name ?? current.name,
+            ownerUserId:
+              changes.ownerUserId !== undefined
+                ? changes.ownerUserId
+                : current.ownerUserId,
+          };
+          const changed: Partial<
+            Record<keyof typeof next, { from: unknown; to: unknown }>
+          > = {};
+
+          for (const field of Object.keys(next) as (keyof typeof next)[]) {
+            if (next[field] !== current[field]) {
+              changed[field] = { from: current[field], to: next[field] };
+            }
+          }
+
+          if (Object.keys(changed).length === 0) {
+            return { ok: true, workstream: current };
+          }
+
+          let ownerMembershipId: string | null | undefined;
+
+          if (changed.ownerUserId) {
+            ownerMembershipId = next.ownerUserId
+              ? await findActiveMembershipId(
+                  tx,
+                  organizationId,
+                  next.ownerUserId,
+                )
+              : null;
+
+            if (next.ownerUserId && !ownerMembershipId) {
+              return {
+                ok: false,
+                reason: 'invalid',
+                problems: ['owner_not_active_member'],
+              };
+            }
+          }
+
+          const [row] = await tx
+            .update(workstreams)
+            .set({
+              ...(changed.name ? { name: next.name } : {}),
+              ...(ownerMembershipId !== undefined ? { ownerMembershipId } : {}),
+              updatedAt: sql`now()`,
+            })
+            .where(
+              and(
+                eq(workstreams.organizationId, organizationId),
+                eq(workstreams.id, id),
+              ),
+            )
+            .returning({ updatedAt: workstreams.updatedAt });
+
+          await tx.insert(activityEvents).values({
+            organizationId,
+            actorMembershipId,
+            subjectType: 'workstream',
+            subjectId: id,
+            type: 'workstream.updated',
+            payload: { changes: changed },
+          });
+          events.record({
+            type: 'workstream.updated',
+            payload: {
+              workstreamId: id,
+              initiativeId,
+              changedFields: Object.keys(changed),
+            },
+          });
+
+          return {
+            ok: true,
+            workstream: { ...current, ...next, updatedAt: row!.updatedAt },
+          };
         },
       );
     },

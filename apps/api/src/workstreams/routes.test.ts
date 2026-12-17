@@ -41,6 +41,7 @@ const docks: Workstream = {
 };
 
 const url = `/v1/orgs/acme/initiatives/${initiativeId}/workstreams`;
+const oneUrl = `${url}/${docks.id}`;
 const context = { userId: 'user-1', organizationId: acme.id };
 
 // The test session's user id is not a uuid, so read the raw body here.
@@ -49,8 +50,16 @@ const ownersOf = (response: { json(): unknown }) =>
     (item) => item.ownerUserId,
   );
 
+const ownerOf = (response: { json(): unknown }) =>
+  (response.json() as { workstream: { ownerUserId: string | null } }).workstream
+    .ownerUserId;
+
 function createFakeWorkstreams(overrides: Partial<WorkstreamService> = {}) {
   return {
+    find: vi.fn<WorkstreamService['find']>(() => Promise.resolve(docks)),
+    update: vi.fn<WorkstreamService['update']>(() =>
+      Promise.resolve({ ok: true, workstream: docks }),
+    ),
     create: vi.fn<WorkstreamService['create']>(() =>
       Promise.resolve({ ok: true, workstream: docks }),
     ),
@@ -420,6 +429,278 @@ describe('workstream routes', () => {
 
       expect(response.statusCode).toBe(400);
       expect(workstreams.list).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('GET /initiatives/:initiativeId/workstreams/:workstreamId', () => {
+    it.each(['owner', 'operator', 'contributor', 'viewer'] as const)(
+      'lets a %s read one',
+      async (role) => {
+        const workstreams = createFakeWorkstreams();
+        const response = await createServer(workstreams, { role }).inject({
+          method: 'GET',
+          url: oneUrl,
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect(workstreamResponseSchema.parse(response.json())).toMatchObject({
+          workstream: { id: docks.id, initiativeId, name: 'Docks' },
+        });
+        expect(workstreams.find).toHaveBeenCalledExactlyOnceWith(
+          context,
+          initiativeId,
+          docks.id,
+        );
+      },
+    );
+
+    describe('who owns it', () => {
+      const read = (role: MembershipRole, ownerUserId: string | null) =>
+        createServer(
+          createFakeWorkstreams({
+            find: vi.fn(() => Promise.resolve({ ...docks, ownerUserId })),
+          }),
+          { role },
+        ).inject({ method: 'GET', url: oneUrl });
+
+      it.each(['owner', 'operator'] as const)(
+        'shows an %s the owner, whoever it is',
+        async (role) => {
+          expect(ownerOf(await read(role, colleague))).toBe(colleague);
+        },
+      );
+
+      it.each(['contributor', 'viewer'] as const)(
+        'shows a %s the owner only when it is themselves',
+        async (role) => {
+          const theirs = await read(role, colleague);
+
+          expect(ownerOf(await read(role, 'user-1'))).toBe('user-1');
+          expect(ownerOf(theirs)).toBeNull();
+          expect(theirs.body).not.toContain(colleague);
+          expect(ownerOf(await read(role, null))).toBeNull();
+        },
+      );
+    });
+
+    it('answers 404 when there is no such workstream in the initiative', async () => {
+      const response = await createServer(
+        createFakeWorkstreams({ find: vi.fn(() => Promise.resolve(null)) }),
+      ).inject({ method: 'GET', url: oneUrl });
+
+      expect(response.statusCode).toBe(404);
+    });
+
+    it.each([
+      [
+        'an initiative id that is not an id',
+        `/v1/orgs/acme/initiatives/x/workstreams/${docks.id}`,
+      ],
+      ['a workstream id that is not an id', `${url}/not-an-id`],
+      ['a workstream id with a NUL', `${url}/x%00y`],
+    ])('answers 404 for %s without calling the service', async (_, path) => {
+      const workstreams = createFakeWorkstreams();
+      const response = await createServer(workstreams).inject({
+        method: 'GET',
+        url: path,
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(workstreams.find).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 to a non-member without calling the service', async () => {
+      const workstreams = createFakeWorkstreams();
+      const response = await createServer(workstreams, {
+        member: false,
+      }).inject({ method: 'GET', url: oneUrl });
+
+      expect(response.statusCode).toBe(404);
+      expect(workstreams.find).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('PATCH /initiatives/:initiativeId/workstreams/:workstreamId', () => {
+    it('changes only what was sent, in the URL initiative, for the caller, and answers 200', async () => {
+      const renamed = { ...docks, name: 'Quays' };
+      const workstreams = createFakeWorkstreams({
+        update: vi.fn(() => Promise.resolve({ ok: true, workstream: renamed })),
+      });
+      const response = await createServer(workstreams).inject({
+        method: 'PATCH',
+        url: oneUrl,
+        payload: { name: '  Quays  ' },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(workstreamResponseSchema.parse(response.json())).toMatchObject({
+        workstream: { id: docks.id, name: 'Quays' },
+      });
+      // The name arrives trimmed, and a field that was not sent is not there.
+      expect(workstreams.update).toHaveBeenCalledExactlyOnceWith(
+        context,
+        initiativeId,
+        docks.id,
+        { name: 'Quays' },
+      );
+    });
+
+    it('passes null through to clear the owner, and an owner id to set one', async () => {
+      const workstreams = createFakeWorkstreams();
+      const server = createServer(workstreams);
+
+      await server.inject({
+        method: 'PATCH',
+        url: oneUrl,
+        payload: { ownerUserId: null },
+      });
+      await server.inject({
+        method: 'PATCH',
+        url: oneUrl,
+        payload: { ownerUserId: colleague },
+      });
+
+      expect(workstreams.update).toHaveBeenNthCalledWith(
+        1,
+        context,
+        initiativeId,
+        docks.id,
+        { ownerUserId: null },
+      );
+      expect(workstreams.update).toHaveBeenNthCalledWith(
+        2,
+        context,
+        initiativeId,
+        docks.id,
+        { ownerUserId: colleague },
+      );
+    });
+
+    it('lets an operator change', async () => {
+      const response = await createServer(createFakeWorkstreams(), {
+        role: 'operator',
+      }).inject({ method: 'PATCH', url: oneUrl, payload: { name: 'x' } });
+
+      expect(response.statusCode).toBe(200);
+    });
+
+    it.each(['contributor', 'viewer'] as const)(
+      'answers 403 to a %s without calling the service',
+      async (role) => {
+        const workstreams = createFakeWorkstreams();
+        const response = await createServer(workstreams, { role }).inject({
+          method: 'PATCH',
+          url: oneUrl,
+          payload: { name: 'x' },
+        });
+
+        expect(response.statusCode).toBe(403);
+        expect(workstreams.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['an empty body', {}, { path: '$', code: 'invalid' }],
+      ['a blank name', { name: '   ' }, { path: 'name', code: 'too_small' }],
+      [
+        'a name with a NUL',
+        { name: 'a\u0000b' },
+        { path: 'name', code: 'invalid' },
+      ],
+      [
+        'an owner that is not an id',
+        { ownerUserId: 'ada' },
+        { path: 'ownerUserId', code: 'invalid_format' },
+      ],
+      [
+        'a move to another initiative',
+        { initiativeId },
+        { path: '$', code: 'unrecognized_keys' },
+      ],
+      [
+        'an id in the body',
+        { id: docks.id },
+        { path: '$', code: 'unrecognized_keys' },
+      ],
+    ])('answers 400 with the field for %s', async (_, payload, field) => {
+      const workstreams = createFakeWorkstreams();
+      const response = await createServer(workstreams).inject({
+        method: 'PATCH',
+        url: oneUrl,
+        payload,
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({
+        error: { code: 'validation_failed', fields: [field] },
+      });
+      expect(workstreams.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'an initiative id that is not an id',
+        `/v1/orgs/acme/initiatives/x/workstreams/${docks.id}`,
+      ],
+      ['a workstream id that is not an id', `${url}/not-an-id`],
+    ])('answers 404 for %s, before reading the body', async (_, path) => {
+      const workstreams = createFakeWorkstreams();
+      const response = await createServer(workstreams).inject({
+        method: 'PATCH',
+        url: path,
+        payload: {},
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(workstreams.update).not.toHaveBeenCalled();
+    });
+
+    it('shows the problem the service found, at its own field', async () => {
+      const workstreams = createFakeWorkstreams({
+        update: vi.fn(() =>
+          Promise.resolve({
+            ok: false as const,
+            reason: 'invalid' as const,
+            problems: ['owner_not_active_member'] as const,
+          }),
+        ),
+      });
+      const response = await createServer(workstreams).inject({
+        method: 'PATCH',
+        url: oneUrl,
+        payload: { ownerUserId: colleague },
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({
+        error: {
+          code: 'validation_failed',
+          fields: [{ path: 'ownerUserId', code: 'not_active_member' }],
+        },
+      });
+    });
+
+    it.each([
+      ['there is no such workstream', 'not_found'],
+      ['the caller stopped being a member meanwhile', 'not_a_member'],
+    ] as const)('answers 404 when %s', async (_, reason) => {
+      const response = await createServer(
+        createFakeWorkstreams({
+          update: vi.fn(() => Promise.resolve({ ok: false as const, reason })),
+        }),
+      ).inject({ method: 'PATCH', url: oneUrl, payload: { name: 'x' } });
+
+      expect(response.statusCode).toBe(404);
+    });
+
+    it('answers 404 to a non-member without calling the service', async () => {
+      const workstreams = createFakeWorkstreams();
+      const response = await createServer(workstreams, {
+        member: false,
+      }).inject({ method: 'PATCH', url: oneUrl, payload: { name: 'x' } });
+
+      expect(response.statusCode).toBe(404);
+      expect(workstreams.update).not.toHaveBeenCalled();
     });
   });
 });

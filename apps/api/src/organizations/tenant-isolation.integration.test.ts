@@ -65,6 +65,18 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
     payload: { name: 'Matrix workstream' },
   },
   {
+    method: 'GET',
+    url: '/v1/orgs/:orgSlug/initiatives/:initiativeId/workstreams/:workstreamId',
+    allowedRoles: membershipRoles,
+  },
+  {
+    method: 'PATCH',
+    url: '/v1/orgs/:orgSlug/initiatives/:initiativeId/workstreams/:workstreamId',
+    allowedRoles: ['owner', 'operator'],
+    // Not a rename: the markers below look for the seeded names.
+    payload: { ownerUserId: null },
+  },
+  {
     method: 'PATCH',
     url: '/v1/orgs/:orgSlug/initiatives/:initiativeId',
     allowedRoles: ['owner', 'operator'],
@@ -77,6 +89,11 @@ describe('tenant isolation (real database, real routes)', () => {
   let world: TenantWorld;
   /** The id of the initiative each organization was seeded with. */
   const seeded: Record<'acme' | 'bolt', string> = { acme: '', bolt: '' };
+  /** The id of the workstream each organization's seeded initiative holds. */
+  const seededWorkstream: Record<'acme' | 'bolt', string> = {
+    acme: '',
+    bolt: '',
+  };
 
   beforeAll(async () => {
     world = await createTenantWorld();
@@ -96,6 +113,19 @@ describe('tenant isolation (real database, real routes)', () => {
       seeded[slug] = (
         response.json() as { initiative: { id: string } }
       ).initiative.id;
+
+      const workstream = await world.request(as, {
+        method: 'POST',
+        url: `/v1/orgs/${slug}/initiatives/${seeded[slug]}/workstreams`,
+        payload: {
+          name: `${slug === 'acme' ? 'Acme' : 'Bolt'} secret workstream`,
+        },
+      });
+
+      expect(workstream.statusCode).toBe(201);
+      seededWorkstream[slug] = (
+        workstream.json() as { workstream: { id: string } }
+      ).workstream.id;
     }
   });
 
@@ -112,12 +142,15 @@ describe('tenant isolation (real database, real routes)', () => {
     // Each organization is asked for its own initiative; a slug that is no
     // organization gets Acme's id, which it must not be able to use.
     const initiativeId = slug === 'bolt' ? seeded.bolt : seeded.acme;
+    const workstreamId =
+      slug === 'bolt' ? seededWorkstream.bolt : seededWorkstream.acme;
 
     return world.request(as, {
       method: spec.method,
       url: `${spec.url
         .replace(':orgSlug', slug)
-        .replace(':initiativeId', initiativeId)}${extra.query ?? ''}`,
+        .replace(':initiativeId', initiativeId)
+        .replace(':workstreamId', workstreamId)}${extra.query ?? ''}`,
       ...(spec.method === 'GET'
         ? {}
         : { payload: extra.payload ?? spec.payload ?? {} }),
@@ -153,8 +186,14 @@ describe('tenant isolation (real database, real routes)', () => {
           world.acme.id,
           ...['ada', 'oli', 'con', 'vic'].map((name) => world.user(name).email),
           'Acme secret plan',
+          'Acme secret workstream',
         ]
-      : [world.bolt.id, world.user('bob').email, 'Bolt secret plan'];
+      : [
+          world.bolt.id,
+          world.user('bob').email,
+          'Bolt secret plan',
+          'Bolt secret workstream',
+        ];
   }
 
   describe('route coverage', () => {
@@ -864,6 +903,231 @@ describe('tenant isolation (real database, real routes)', () => {
 
         return Number(rows[0]!.count);
       }
+
+      const oneOf = (slug: 'acme' | 'bolt', initiativeId: string, id: string) =>
+        `${urlOf(slug, initiativeId)}/${id}`;
+
+      it('shows one workstream to every role, hiding its owner from contributors and viewers unless it is theirs', async () => {
+        const mine = await createAs('ada', {
+          name: 'One owned by con',
+          ownerUserId: world.user('con').id,
+        });
+        const theirs = await createAs('ada', {
+          name: 'One owned by oli',
+          ownerUserId: world.user('oli').id,
+        });
+        const ownerSeenBy = async (as: string, id: string) => {
+          const response = await world.request(as, {
+            url: oneOf('acme', seeded.acme, id),
+          });
+
+          expect(response.statusCode).toBe(200);
+
+          return {
+            owner: (response.json() as { workstream: Row }).workstream
+              .ownerUserId,
+            body: response.body,
+          };
+        };
+
+        for (const as of ['ada', 'oli']) {
+          expect((await ownerSeenBy(as, theirs.id)).owner).toBe(
+            world.user('oli').id,
+          );
+        }
+
+        expect((await ownerSeenBy('con', mine.id)).owner).toBe(
+          world.user('con').id,
+        );
+
+        for (const as of ['con', 'vic']) {
+          const seen = await ownerSeenBy(as, theirs.id);
+
+          expect(seen.owner).toBeNull();
+          expect(seen.body).not.toContain(world.user('oli').id);
+        }
+
+        expect((await ownerSeenBy('vic', mine.id)).owner).toBeNull();
+      });
+
+      it('changes a workstream, records who did it, and shows the change to every role', async () => {
+        const made = await createAs('ada', { name: 'Change me' });
+        const response = await world.request('oli', {
+          method: 'PATCH',
+          url: oneOf('acme', seeded.acme, made.id),
+          payload: { name: 'Changed', ownerUserId: world.user('con').id },
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect(
+          (response.json() as { workstream: Row }).workstream,
+        ).toMatchObject({
+          id: made.id,
+          initiativeId: seeded.acme,
+          name: 'Changed',
+          ownerUserId: world.user('con').id,
+        });
+
+        const { rows: events } = await world.database.owner.pool.query<{
+          actor: string;
+          payload: unknown;
+        }>(
+          `select m.user_id as actor, e.payload
+             from activity_events e join memberships m on m.id = e.actor_membership_id
+            where e.organization_id = $1 and e.subject_id = $2 and e.type = 'workstream.updated'`,
+          [world.acme.id, made.id],
+        );
+
+        expect(events).toEqual([
+          {
+            actor: world.user('oli').id,
+            payload: {
+              changes: {
+                name: { from: 'Change me', to: 'Changed' },
+                ownerUserId: { from: null, to: world.user('con').id },
+              },
+            },
+          },
+        ]);
+
+        for (const as of ['ada', 'oli', 'con', 'vic']) {
+          const read = await world.request(as, {
+            url: oneOf('acme', seeded.acme, made.id),
+          });
+
+          expect((read.json() as { workstream: Row }).workstream.name).toBe(
+            'Changed',
+          );
+        }
+
+        // A change the contributor owns shows their own id and nothing else.
+        const asCon = await world.request('con', {
+          url: oneOf('acme', seeded.acme, made.id),
+        });
+
+        expect(
+          (asCon.json() as { workstream: Row }).workstream.ownerUserId,
+        ).toBe(world.user('con').id);
+      });
+
+      it('writes nothing when nothing would change', async () => {
+        const made = await createAs('ada', {
+          name: 'Stays as it is',
+          ownerUserId: world.user('oli').id,
+        });
+        const count = async () =>
+          (
+            await world.database.owner.pool.query<{ count: string }>(
+              'select count(*) from activity_events where subject_id = $1',
+              [made.id],
+            )
+          ).rows[0]!.count;
+        const before = await count();
+        const response = await world.request('ada', {
+          method: 'PATCH',
+          url: oneOf('acme', seeded.acme, made.id),
+          payload: {
+            name: 'Stays as it is',
+            ownerUserId: world.user('oli').id,
+          },
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect(await count()).toBe(before);
+      });
+
+      it("answers 404 for another organization's workstream, for one under another initiative, and for one that never existed, and changes nothing", async () => {
+        const nameOf = async (id: string) =>
+          (
+            await world.database.owner.pool.query<{ name: string }>(
+              'select name from workstreams where id = $1',
+              [id],
+            )
+          ).rows[0]!.name;
+        const second = (
+          await world.request('ada', {
+            method: 'POST',
+            url: '/v1/orgs/acme/initiatives',
+            payload: { name: 'Initiative for the wrong path' },
+          })
+        ).json() as { initiative: { id: string } };
+        const never = await world.request('ada', {
+          url: oneOf('acme', seeded.acme, neverExisted),
+        });
+
+        for (const [initiativeId, id] of [
+          [seeded.bolt, seededWorkstream.bolt],
+          [seeded.acme, seededWorkstream.bolt],
+          [second.initiative.id, seededWorkstream.acme],
+          [seeded.acme, neverExisted],
+        ] as const) {
+          const read = await world.request('ada', {
+            url: oneOf('acme', initiativeId, id),
+          });
+          const patch = await world.request('ada', {
+            method: 'PATCH',
+            url: oneOf('acme', initiativeId, id),
+            payload: { name: 'Hijacked' },
+          });
+
+          expect(read.statusCode).toBe(404);
+          expect(patch.statusCode).toBe(404);
+          expect(read.body).not.toContain('Bolt secret workstream');
+        }
+
+        const foreign = await world.request('ada', {
+          url: oneOf('acme', seeded.bolt, seededWorkstream.bolt),
+        });
+
+        expect(withoutCorrelationId(foreign)).toEqual(
+          withoutCorrelationId(never),
+        );
+        expect(await nameOf(seededWorkstream.bolt)).toBe(
+          'Bolt secret workstream',
+        );
+        expect(await nameOf(seededWorkstream.acme)).toBe(
+          'Acme secret workstream',
+        );
+
+        // An id that is no id is a 404 before the body is looked at.
+        for (const path of [
+          oneOf('acme', 'not-an-id', seededWorkstream.acme),
+          oneOf('acme', seeded.acme, 'not-an-id'),
+        ]) {
+          const unreadBody = await world.request('ada', {
+            method: 'PATCH',
+            url: path,
+            payload: {},
+          });
+
+          expect(unreadBody.statusCode).toBe(404);
+        }
+      });
+
+      it('refuses an owner who is removed, or who belongs to another organization, when changing one', async () => {
+        const made = await createAs('ada', { name: 'Owner stays' });
+
+        for (const ownerUserId of [
+          world.user('gone').id,
+          world.user('bob').id,
+        ]) {
+          const response = await world.request('ada', {
+            method: 'PATCH',
+            url: oneOf('acme', seeded.acme, made.id),
+            payload: { name: 'Not applied', ownerUserId },
+          });
+
+          expect(response.statusCode).toBe(400);
+          expect(response.json()).toMatchObject({
+            error: {
+              fields: [{ path: 'ownerUserId', code: 'not_active_member' }],
+            },
+          });
+        }
+
+        expect(await countNamed('Not applied')).toBe(0);
+        expect(await countNamed('Owner stays')).toBe(1);
+      });
 
       it('creates a workstream in the initiative, records who did it, and lists it to every role', async () => {
         const created = await createAs('oli', {

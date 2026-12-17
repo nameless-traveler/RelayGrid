@@ -19,6 +19,7 @@ import {
 import { pageQuerySchema } from './pagination.js';
 import {
   createWorkstreamBodySchema,
+  updateWorkstreamBodySchema,
   workstreamPageSchema,
   workstreamResponseSchema,
 } from './workstreams.js';
@@ -413,6 +414,46 @@ const operations: readonly OperationSpec[] = [
   },
   {
     method: 'get',
+    path: '/v1/orgs/{orgSlug}/initiatives/{initiativeId}/workstreams/{workstreamId}',
+    operationId: 'getWorkstream',
+    summary: 'Get a workstream',
+    description:
+      'Every member of the organization may read it, but only owners and operators see who owns it; anyone else sees the owner only on a workstream they own. A workstream that belongs to a different initiative than the one in the path is a `404`.',
+    tag: 'Workstreams',
+    pathParameters: ['orgSlug', 'initiativeId', 'workstreamId'],
+    success: {
+      status: '200',
+      description: 'The workstream.',
+      schema: workstreamResponseSchema,
+    },
+    errors: ['Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'patch',
+    path: '/v1/orgs/{orgSlug}/initiatives/{initiativeId}/workstreams/{workstreamId}',
+    operationId: 'updateWorkstream',
+    summary: 'Change a workstream',
+    description:
+      'Owners and operators only. Send only the fields that change; `null` clears the owner. When nothing would change, nothing is written. Each change is recorded as an activity event for the caller. A workstream never moves to another initiative.',
+    tag: 'Workstreams',
+    pathParameters: ['orgSlug', 'initiativeId', 'workstreamId'],
+    requestBody: updateWorkstreamBodySchema,
+    success: {
+      status: '200',
+      description: 'The workstream after the change.',
+      schema: workstreamResponseSchema,
+    },
+    errors: [
+      'ValidationFailed',
+      'Unauthenticated',
+      'Forbidden',
+      'NotFound',
+      'PayloadTooLarge',
+      'UnsupportedMediaType',
+    ],
+  },
+  {
+    method: 'get',
     path: '/v1/orgs/{orgSlug}/activity',
     operationId: 'listActivity',
     summary: 'List the activity of an organization',
@@ -445,6 +486,14 @@ const pathParameters: Record<string, JsonObject> = {
     required: true,
     description:
       "The initiative's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
+    schema: tidy(z.toJSONSchema(z.uuid(), jsonSchemaOptions)),
+  },
+  workstreamId: {
+    name: 'workstreamId',
+    in: 'path',
+    required: true,
+    description:
+      "The workstream's id. One that does not exist in this initiative, or is not an id at all, is a `404`.",
     schema: tidy(z.toJSONSchema(z.uuid(), jsonSchemaOptions)),
   },
 };
