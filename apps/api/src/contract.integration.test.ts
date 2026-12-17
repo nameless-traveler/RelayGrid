@@ -13,6 +13,7 @@ import {
   organizationMemberPageSchema,
   organizationResponseSchema,
   updateInitiativeBodySchema,
+  updateWorkstreamBodySchema,
   workstreamPageSchema,
   workstreamResponseSchema,
 } from '@relaygrid/contracts';
@@ -335,6 +336,61 @@ describe('API responses match @relaygrid/contracts', () => {
     expect(errorBodySchema.parse(badOwner.json()).error.fields).toEqual([
       { path: 'ownerUserId', code: 'not_active_member' },
     ]);
+
+    // One workstream: read by a viewer, changed by an operator.
+    const one = `${base}/${items[0]!.id}`;
+    const changes = { name: 'Contract ws renamed', ownerUserId: null };
+
+    expect(updateWorkstreamBodySchema.safeParse(changes).success).toBe(true);
+    expectContract(
+      workstreamResponseSchema,
+      await world.request('vic', { url: one }),
+      200,
+    );
+
+    const patched = await world.request('oli', {
+      method: 'PATCH',
+      url: one,
+      payload: changes,
+    });
+
+    expectContract(workstreamResponseSchema, patched, 200);
+    expect(workstreamResponseSchema.parse(patched.json()).workstream).toEqual(
+      expect.objectContaining({
+        id: items[0]!.id,
+        initiativeId: initiative.id,
+        name: 'Contract ws renamed',
+        ownerUserId: null,
+      }),
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('ada', { url: `${base}/${initiative.id}` }),
+      404,
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('vic', {
+        method: 'PATCH',
+        url: one,
+        payload: changes,
+      }),
+      403,
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('ada', { method: 'PATCH', url: one, payload: {} }),
+      400,
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('ada', {
+        method: 'PATCH',
+        url: one,
+        payload: { ownerUserId: world.user('bob').id },
+      }),
+      400,
+    );
   });
 
   it.each([

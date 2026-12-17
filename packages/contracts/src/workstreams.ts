@@ -31,6 +31,29 @@ export const createWorkstreamBodySchema = z
   })
   .meta({ id: 'CreateWorkstreamRequest' });
 
+/**
+ * `PATCH .../workstreams/{workstreamId}`: only the fields to change. A field
+ * left out stays; `null` clears the owner. The initiative never changes, so it
+ * is not accepted here.
+ */
+export const updateWorkstreamBodySchema = z
+  .strictObject({
+    name: workstreamNameSchema.optional(),
+    ownerUserId: z
+      .uuid()
+      .nullable()
+      .optional()
+      .describe(
+        'The `userId` of an active member of the organization, or null for no owner.',
+      ),
+  })
+  .refine((body) => Object.keys(body).length > 0, {
+    message: 'Send at least one field to change.',
+    // A body with only an unknown key has its own issue; do not add a second.
+    when: (payload) => payload.issues.length === 0,
+  })
+  .meta({ id: 'UpdateWorkstreamRequest' });
+
 /** A workstream as seen by a member of its organization. */
 export const workstreamSchema = z
   .object({
@@ -48,7 +71,7 @@ export const workstreamSchema = z
   })
   .meta({ id: 'Workstream' });
 
-/** `POST` of a workstream. */
+/** `GET` and `PATCH` of one workstream, and `POST` of a new one. */
 export const workstreamResponseSchema = z
   .object({ workstream: workstreamSchema })
   .meta({ id: 'WorkstreamResponse' });
@@ -59,4 +82,5 @@ export const workstreamPageSchema = pageSchema(workstreamSchema).meta({
 });
 
 export type CreateWorkstreamBody = z.infer<typeof createWorkstreamBodySchema>;
+export type UpdateWorkstreamBody = z.infer<typeof updateWorkstreamBodySchema>;
 export type WorkstreamResponse = z.infer<typeof workstreamResponseSchema>;

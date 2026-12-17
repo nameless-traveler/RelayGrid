@@ -676,6 +676,126 @@
         }
       }
     },
+    "/v1/orgs/{orgSlug}/initiatives/{initiativeId}/workstreams/{workstreamId}": {
+      "get": {
+        "operationId": "getWorkstream",
+        "summary": "Get a workstream",
+        "description": "Every member of the organization may read it, but only owners and operators see who owns it; anyone else sees the owner only on a workstream they own. A workstream that belongs to a different initiative than the one in the path is a `404`.",
+        "tags": [
+          "Workstreams"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/InitiativeId"
+          },
+          {
+            "$ref": "#/components/parameters/WorkstreamId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The workstream.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkstreamResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateWorkstream",
+        "summary": "Change a workstream",
+        "description": "Owners and operators only. Send only the fields that change; `null` clears the owner. When nothing would change, nothing is written. Each change is recorded as an activity event for the caller. A workstream never moves to another initiative.",
+        "tags": [
+          "Workstreams"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/InitiativeId"
+          },
+          {
+            "$ref": "#/components/parameters/WorkstreamId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkstreamRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The workstream after the change.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkstreamResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/v1/orgs/{orgSlug}/activity": {
       "get": {
         "operationId": "listActivity",
@@ -1275,6 +1395,29 @@
         },
         "additionalProperties": false
       },
+      "UpdateWorkstreamRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "ownerUserId": {
+            "description": "The `userId` of an active member of the organization, or null for no owner.",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "User": {
         "type": "object",
         "properties": {
@@ -1400,6 +1543,16 @@
         "in": "path",
         "required": true,
         "description": "The initiative's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "WorkstreamId": {
+        "name": "workstreamId",
+        "in": "path",
+        "required": true,
+        "description": "The workstream's id. One that does not exist in this initiative, or is not an id at all, is a `404`.",
         "schema": {
           "type": "string",
           "format": "uuid"

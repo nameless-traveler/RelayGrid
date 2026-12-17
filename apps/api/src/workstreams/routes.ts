@@ -1,4 +1,7 @@
-import { createWorkstreamBodySchema } from '@relaygrid/contracts';
+import {
+  createWorkstreamBodySchema,
+  updateWorkstreamBodySchema,
+} from '@relaygrid/contracts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
@@ -16,6 +19,7 @@ import { maskOwner } from '../organizations/privacy.js';
 
 import type {
   CreateWorkstreamResult,
+  UpdateWorkstreamResult,
   WorkstreamProblem,
   WorkstreamService,
 } from './port.js';
@@ -43,15 +47,27 @@ function readInitiativeId(request: FastifyRequest): string {
   return readIdParam(request, 'initiativeId', 'Initiative not found.');
 }
 
-/** The error a refused create turns into. */
+/** The `:workstreamId` of the path; one that is not an id is a 404. */
+function readWorkstreamId(request: FastifyRequest): string {
+  return readIdParam(request, 'workstreamId', 'Workstream not found.');
+}
+
+/**
+ * The error a refused create or update turns into. `missing` says what a
+ * `not_found` means: the initiative when creating, the workstream otherwise.
+ */
 function refusal(
-  result: Extract<CreateWorkstreamResult, { ok: false }>,
+  result: Extract<
+    CreateWorkstreamResult | UpdateWorkstreamResult,
+    { ok: false }
+  >,
+  missing: string,
 ): ApiError {
   switch (result.reason) {
     case 'not_a_member':
       return notFound('Organization not found.');
     case 'not_found':
-      return notFound('Initiative not found.');
+      return notFound(missing);
     case 'invalid':
       return validationFailed(
         result.problems.map((problem) => problemFields[problem]),
@@ -84,7 +100,7 @@ export function registerWorkstreamRoutes(
       );
 
       if (!result.ok) {
-        throw refusal(result);
+        throw refusal(result, 'Initiative not found.');
       }
 
       // The caller is an owner or operator, who sees every owner.
@@ -118,4 +134,44 @@ export function registerWorkstreamRoutes(
       nextCursor: page.nextCursor,
     };
   });
+  scope.get(
+    '/initiatives/:initiativeId/workstreams/:workstreamId',
+    async (request) => {
+      const workstream = await workstreams.find(
+        contextOf(request),
+        readInitiativeId(request),
+        readWorkstreamId(request),
+      );
+
+      if (!workstream) {
+        throw notFound('Workstream not found.');
+      }
+
+      return { workstream: maskOwner(request, workstream) };
+    },
+  );
+
+  scope.patch(
+    '/initiatives/:initiativeId/workstreams/:workstreamId',
+    { preHandler: requireRole('owner', 'operator') },
+    async (request) => {
+      // Both ids first: one that is not an id is a 404 before the body is read.
+      const initiativeId = readInitiativeId(request);
+      const id = readWorkstreamId(request);
+      const changes = parseRequest(updateWorkstreamBodySchema, request.body);
+      const result = await workstreams.update(
+        contextOf(request),
+        initiativeId,
+        id,
+        changes,
+      );
+
+      if (!result.ok) {
+        throw refusal(result, 'Workstream not found.');
+      }
+
+      // The caller is an owner or operator, who sees every owner.
+      return { workstream: result.workstream };
+    },
+  );
 }
