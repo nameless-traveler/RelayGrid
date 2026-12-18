@@ -3,7 +3,14 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { Button, FormError, Link, TextField, VisuallyHidden } from './index.js';
+import {
+  Button,
+  FormError,
+  Link,
+  SelectField,
+  TextField,
+  VisuallyHidden,
+} from './index.js';
 
 afterEach(cleanup);
 
@@ -119,6 +126,54 @@ describe('TextField', () => {
 
     expect(screen.getByLabelText('Email').id).toBe('email');
     expect(screen.getByRole('alert').id).toBe('email-error');
+  });
+});
+
+describe('SelectField', () => {
+  const options = (
+    <>
+      <option value="a">Alpha</option>
+      <option value="b">Beta</option>
+    </>
+  );
+
+  it('is a labelled select that can be tabbed to and chosen from, and has no error markup while valid', async () => {
+    const user = userEvent.setup();
+    render(<SelectField label="Status">{options}</SelectField>);
+
+    const select = screen.getByLabelText('Status') as HTMLSelectElement;
+    expect(select.tagName).toBe('SELECT');
+    expect(select.className).toBe('rg-input');
+    expect(select.getAttribute('aria-invalid')).toBeNull();
+    expect(select.getAttribute('aria-describedby')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    await user.tab();
+    expect(document.activeElement).toBe(select);
+    // jsdom has no type-ahead, so the keys themselves are left to the browser test.
+    await user.selectOptions(select, 'b');
+    expect(select.value).toBe('b');
+  });
+
+  it('ties an error to its select, keeps a description the caller gave, and uses the caller id', () => {
+    render(
+      <SelectField
+        id="status"
+        label="Status"
+        aria-describedby="hint"
+        error="Choose one."
+      >
+        {options}
+      </SelectField>,
+    );
+
+    const select = screen.getByLabelText('Status');
+    const alert = screen.getByRole('alert');
+    expect(select.id).toBe('status');
+    expect(alert.id).toBe('status-error');
+    expect(select.getAttribute('aria-invalid')).toBe('true');
+    expect(select.getAttribute('aria-describedby')).toBe('hint status-error');
+    expect(alert.textContent).toBe('Choose one.');
   });
 });
 

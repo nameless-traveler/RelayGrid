@@ -142,3 +142,80 @@ test('a member reads the initiatives page by page, with the keyboard alone and o
     await expect(page).toHaveTitle('Page not found · Relaygrid');
   });
 });
+
+test('an owner creates an initiative with the keyboard alone, and a mistake is explained next to its field', async ({
+  page,
+}) => {
+  const slug = `new-${run}`;
+  const email = `new-${run}@example.com`;
+
+  await test.step('sign in, create an organization, and reach the form from the list', async () => {
+    await requestSignInLink(page, email);
+    await openSignInLink(page, email);
+    await createOrganization(page, `New ${run}`, slug);
+    await page.goto(`/orgs/${slug}/initiatives`);
+
+    await tabTo(page, page.getByRole('link', { name: 'New initiative' }));
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`/orgs/${slug}/initiatives/new`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'New initiative',
+    );
+    await expect(page).toHaveTitle('New initiative · Relaygrid');
+    await expectAccessible(page);
+  });
+
+  await test.step('submitting nothing explains the name and leaves focus on it', async () => {
+    await page.getByRole('button', { name: 'Create initiative' }).click();
+    await expect(page.locator('.rg-form-error')).toHaveText(
+      'Enter a name for the initiative.',
+    );
+    await expect(page.getByLabel('Name')).toBeFocused();
+    await expect(page.getByLabel('Name')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    await expectAccessible(page);
+  });
+
+  await test.step('the keyboard fills the name and chooses a status, and a due date before the start is explained at the due date', async () => {
+    await page.keyboard.type('Dock upgrade');
+    await page.keyboard.press('Tab');
+    await expect(page.getByLabel('Status')).toBeFocused();
+    await page.keyboard.type('Act');
+    await expect(page.getByLabel('Status')).toHaveValue('active');
+
+    await page.getByLabel('Start date (optional)').fill('2026-02-01');
+    await page.getByLabel('Due date (optional)').fill('2026-01-31');
+    await page.keyboard.press('Enter');
+
+    await expect(page.locator('.rg-form-error')).toHaveText(
+      'The due date cannot be before the start date.',
+    );
+    await expect(page.getByLabel('Due date (optional)')).toBeFocused();
+    await expectAccessible(page);
+  });
+
+  await test.step('the form and its messages fit a screen 320 pixels wide', async () => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expectNoSidewaysScroll(page);
+    await expectAccessible(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+  });
+
+  await test.step('fixing the date and pressing Enter creates it and opens the list with it', async () => {
+    await page.getByLabel('Due date (optional)').fill('2026-03-01');
+    await page.keyboard.press('Enter');
+
+    await expect(page).toHaveURL(`/orgs/${slug}/initiatives`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Initiatives',
+    );
+    await expect(page.getByRole('listitem')).toHaveCount(1);
+    await expect(page.getByRole('listitem')).toContainText('Dock upgrade');
+    await expect(page.getByRole('listitem')).toContainText(
+      'Active · Starts 2026-02-01 · Due 2026-03-01',
+    );
+    await expectAccessible(page);
+  });
+});
