@@ -8,9 +8,15 @@ const initiatives = vi.hoisted(() => ({
   cursorFromSearch: vi.fn(),
 }));
 
+const members = vi.hoisted(() => ({ fetchMembers: vi.fn() }));
+
 vi.mock('../../../../session', () => session);
 vi.mock('../../../../organizations', () => organizations);
 vi.mock('../../../../initiatives', () => initiatives);
+vi.mock('../../../../members', async () => ({
+  ...(await vi.importActual<object>('../../../../members')),
+  fetchMembers: members.fetchMembers,
+}));
 
 import InitiativesPage, { generateMetadata } from './page';
 
@@ -21,6 +27,7 @@ const user = {
   email: 'v@example.com',
   name: 'V',
 };
+const eve = '5a1c0e4d-2b7f-4f0e-8a58-0c3f9d2b6e77';
 const page = {
   items: [
     {
@@ -31,6 +38,14 @@ const page = {
       dueDate: null,
       ownerUserId: user.id,
     },
+    {
+      id: 'i2',
+      name: 'Yard rebuild',
+      status: 'planned',
+      startDate: null,
+      dueDate: null,
+      ownerUserId: eve,
+    },
   ],
   nextCursor: null,
 };
@@ -40,6 +55,7 @@ afterEach(() => {
   organizations.fetchOrganization.mockReset();
   initiatives.fetchInitiativePage.mockReset();
   initiatives.cursorFromSearch.mockReset();
+  members.fetchMembers.mockReset();
 });
 
 describe('InitiativesPage', () => {
@@ -72,6 +88,7 @@ describe('InitiativesPage', () => {
     expect(html).toContain('Dock upgrade');
     expect(html).toContain('Owned by you');
     expect(html).toContain('href="/orgs/acme"');
+    expect(html).toContain('href="/orgs/acme/initiatives/i1"');
   });
 
   it.each([
@@ -84,6 +101,7 @@ describe('InitiativesPage', () => {
     organizations.fetchOrganization.mockResolvedValue({ ...acme, role });
     initiatives.cursorFromSearch.mockReturnValue(undefined);
     initiatives.fetchInitiativePage.mockResolvedValue(page);
+    members.fetchMembers.mockResolvedValue([]);
 
     const html = renderToStaticMarkup(
       await InitiativesPage({ params, searchParams: Promise.resolve({}) }),
@@ -92,6 +110,32 @@ describe('InitiativesPage', () => {
     expect(html.includes('href="/orgs/acme/initiatives/new"')).toBe(offered);
     expect(html.includes('New initiative')).toBe(offered);
   });
+
+  it.each([
+    ['owner', true],
+    ['operator', true],
+    ['contributor', false],
+    ['viewer', false],
+  ])(
+    'names another owner to a %s only if they may read the members: %s',
+    async (role, named) => {
+      session.requireUser.mockResolvedValue(user);
+      organizations.fetchOrganization.mockResolvedValue({ ...acme, role });
+      initiatives.cursorFromSearch.mockReturnValue(undefined);
+      initiatives.fetchInitiativePage.mockResolvedValue(page);
+      members.fetchMembers.mockResolvedValue([
+        { userId: eve, name: 'Eve', email: 'eve@example.com', role: 'viewer' },
+      ]);
+
+      const html = renderToStaticMarkup(
+        await InitiativesPage({ params, searchParams: Promise.resolve({}) }),
+      );
+
+      expect(html.includes('Owner: Eve')).toBe(named);
+      expect(members.fetchMembers).toHaveBeenCalledTimes(named ? 1 : 0);
+      expect(html).toContain('Owned by you');
+    },
+  );
 
   it('puts the organization’s name in the page title', async () => {
     organizations.fetchOrganization.mockResolvedValue(acme);

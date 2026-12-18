@@ -242,8 +242,12 @@ describe('an answer that is not a success', () => {
   });
 
   it.each([
-    [403, 'not_allowed', 'Only owners and operators can create initiatives.'],
-    [404, 'not_found', 'This organization is not available to you.'],
+    [403, 'not_allowed', 'Only owners and operators can make this change.'],
+    [
+      404,
+      'not_found',
+      'We could not find this. It may have been removed, or you may no longer be a member.',
+    ],
     [
       429,
       'too_many_requests',
@@ -252,7 +256,7 @@ describe('an answer that is not a success', () => {
     [
       503,
       'unavailable',
-      'We could not create the initiative. Check your connection and try again.',
+      'We could not save this. Check your connection and try again.',
     ],
   ])(
     'says so, in our words, on a %i, and focuses the message',
@@ -283,7 +287,7 @@ describe('an answer that is not a success', () => {
     await user.type(nameField(), 'Dock upgrade');
     await user.click(submit());
     expect((await screen.findByRole('alert')).textContent).toContain(
-      'We could not create the initiative',
+      'We could not save this',
     );
 
     await user.click(submit());

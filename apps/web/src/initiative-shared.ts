@@ -34,7 +34,12 @@ export function newHref(slug: string): string {
   return `${listHref(slug)}/new`;
 }
 
-/** The API lets only owners and operators create initiatives; the page offers it to no one else. */
-export function canCreateInitiatives(role: string): boolean {
+/** The page of one initiative. */
+export function detailHref(slug: string, initiativeId: string): string {
+  return `${listHref(slug)}/${encodeURIComponent(initiativeId)}`;
+}
+
+/** The API lets only owners and operators create and change initiatives; the pages offer it to no one else. */
+export function canManageInitiatives(role: string): boolean {
   return role === 'owner' || role === 'operator';
 }

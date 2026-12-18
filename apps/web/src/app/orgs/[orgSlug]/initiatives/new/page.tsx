@@ -3,7 +3,7 @@ import NextLink from 'next/link';
 import { notFound } from 'next/navigation';
 
 import {
-  canCreateInitiatives,
+  canManageInitiatives,
   listHref,
 } from '../../../../../initiative-shared';
 import { fetchOrganization } from '../../../../../organizations';
@@ -25,7 +25,7 @@ export default async function NewInitiativePage({ params }: Props) {
   const organization = await fetchOrganization(orgSlug);
 
   // The API refuses anyone else, so the form is not offered to them.
-  if (!canCreateInitiatives(organization.role)) {
+  if (!canManageInitiatives(organization.role)) {
     notFound();
   }
 

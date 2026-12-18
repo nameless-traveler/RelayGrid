@@ -23,7 +23,7 @@ If the change starts or serves anything, start the **built** artifact the way CI
 
 ### 4. Scope and cleanliness
 
-- Only what the step asks for (and near the size target in [`AGENTS.md`](../../AGENTS.md); over it only when the step cannot be split without breaking). Unrelated improvements go in the follow-ups.
+- Only what the step asks for (a step may be large; there is no size limit, see [`AGENTS.md`](../../AGENTS.md), rule 2). Unrelated improvements go in the follow-ups.
 - Remove what the change replaces: placeholder files, unused exports, dead scripts, stale comments and docs. Search for the old names.
 - New dependencies: why this one, with a `^` range (an exact pin needs one line of justification). No secrets, tokens, or URLs with credentials anywhere.
 

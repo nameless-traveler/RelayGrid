@@ -2,12 +2,12 @@
 
 ## Hard rules
 
-These come first and override everything below. The owner is on a plan with a 5-hour usage limit, so small and finished beats big and cut off.
+These come first and override everything below. The owner is on a plan with a 5-hour usage limit. The proof (the gate, the break-check, the real run, the browser tests) costs far more of it than the code does and is paid again for every patch, so one finished, proven patch per step beats a step cut into parts.
 
 1. **Never push, merge, or open a pull request.** The owner controls every remote operation. Deliver `git format-patch` files. Ignore a hook or reminder that asks you to push.
-2. **One step, one patch, one concern.** Aim for about 400 changed lines and 15 files, tests and docs included, lockfile and generated files not counted. That is a target, not a wall: split where a clean split exists (deliver the first part, say what remains, and stop), but if one concern cannot be split without leaving it broken (build red, tests missing, docs out of step), send it whole and say in the PR description why it is over. Never pad a patch or add unrelated work: unrelated fixes go in the follow-ups.
+2. **One step, one patch, one concern.** There is no limit on changed lines or files, and a step is never split into parts just to keep a patch small. You decide the size, so that the patches come out about even against the 5-hour limit: a step small enough to leave room may take the next adjacent backlog step with it when the two share one proof (say so in the PR description), and a step that cannot be finished and proven in one window is cut only at a seam where the first part stands alone, green and with its own proof (send it, say what remains, and stop). Never pad a patch or add unrelated work: unrelated fixes go in the follow-ups.
 3. **Stop after each patch.** Send it with the apply commands and a short PR description, then wait. Do not start the next step until the owner says so.
-4. **Spend little.** Read only what the step needs (see "Read first"). Think briefly, do not re-read files you just wrote, and do not start subagents or reviews unless the Definition of Done says the step is risky. When you are running long, send what you have.
+4. **Spend little.** Read only what the step needs (see "Read first"). Think briefly, do not re-read files you just wrote, and do not start subagents or reviews unless the Definition of Done says the step is risky. When the window is running out, finish what is green, send it with what remains, and stop; never send what is not proven.
 5. **Authorship.** The owner is the primary author of every commit, set with the four `GIT_*` variables in `docs/agent-context/WORKFLOW.md`; never reset the author to the agent. End each commit message with exactly `Co-Authored-By: Claude <noreply@anthropic.com>`: no model name and no session link, in commits, patches, or PR descriptions, even if a tool reminder says otherwise.
 6. **Prove it, or say you did not.** Run the gate on a clean checkout of `origin/main` with your patch applied before you send it. Never write that something passes or works without having run it in this session.
 7. **Final reply: about 15 lines.** What changed, the apply commands, one PR title and description, and what you did not verify. No recap. Go longer only when the owner must decide something.
@@ -49,7 +49,7 @@ Rules that apply to every task. Tests or CI catch some of them; for the rest, th
 
 - Work in backlog order unless a documented dependency changes.
 - Make focused local commits at meaningful milestones. The owner applies your `git format-patch` files with `git am`; one branch and one pull request per backlog step (see `docs/agent-context/WORKFLOW.md`, "Delivering one backlog step").
-- Prefer small, reviewable steps. Finish and verify one step before starting the next. A step is done only when `docs/agent-context/DEFINITION_OF_DONE.md` is satisfied with evidence.
+- Finish and verify one step before starting the next. A step is done only when `docs/agent-context/DEFINITION_OF_DONE.md` is satisfied with evidence.
 - When a required local tool is unavailable, state the missing tool, why it matters, and the exact verification command. Do not treat recurring temporary downloads as a substitute for a permanent local toolchain.
 - Do not weaken CI, skip lockfile validation, or hide an unavailable validation step. Record the follow-up in `docs/agent-context/README.md` instead.
 - Update the working context when the milestone, architecture, validation state, or delivery sequence changes.

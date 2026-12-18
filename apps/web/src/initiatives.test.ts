@@ -14,7 +14,11 @@ vi.mock('next/navigation', () => ({
   },
 }));
 
-import { cursorFromSearch, fetchInitiativePage } from './initiatives';
+import {
+  cursorFromSearch,
+  fetchInitiative,
+  fetchInitiativePage,
+} from './initiatives';
 
 const initiative = {
   id: '3f6b2c1e-8f5a-4d52-9a0e-5d3f0b7c9a11',
@@ -124,5 +128,56 @@ describe('fetchInitiativePage', () => {
 
     apiAnswers(200, { items: 'no' });
     await expect(fetchInitiativePage('acme')).rejects.toThrow();
+  });
+});
+
+describe('fetchInitiative', () => {
+  it('returns the initiative GET /v1/orgs/:slug/initiatives/:id gives', async () => {
+    const fetchMock = apiAnswers(200, { initiative });
+
+    expect(await fetchInitiative('acme', initiative.id)).toEqual(initiative);
+    expect(calledUrl(fetchMock)).toBe(
+      `http://127.0.0.1:4000/v1/orgs/acme/initiatives/${initiative.id}`,
+    );
+  });
+
+  it('encodes the slug and the id', async () => {
+    const fetchMock = apiAnswers(200, { initiative });
+
+    await fetchInitiative('a b', 'x/y');
+
+    expect(calledUrl(fetchMock)).toBe(
+      'http://127.0.0.1:4000/v1/orgs/a%20b/initiatives/x%2Fy',
+    );
+  });
+
+  it('sends a visitor with no cookie, or a refused session, to sign-in', async () => {
+    visitor.cookie = '';
+    await expect(fetchInitiative('acme', initiative.id)).rejects.toThrow(
+      'redirect:/sign-in',
+    );
+
+    visitor.cookie = 'session=gone';
+    apiAnswers(401, { error: { code: 'unauthorized' } });
+    await expect(fetchInitiative('acme', initiative.id)).rejects.toThrow(
+      'redirect:/sign-in',
+    );
+  });
+
+  it('shows the not-found page for an initiative or organization the visitor cannot see', async () => {
+    apiAnswers(404, { error: { code: 'not_found' } });
+    await expect(fetchInitiative('acme', initiative.id)).rejects.toThrow(
+      'not-found',
+    );
+  });
+
+  it('throws on any other answer, and on a body that is not an initiative', async () => {
+    apiAnswers(503, { error: { code: 'unavailable' } });
+    await expect(fetchInitiative('acme', initiative.id)).rejects.toThrow(
+      'The API answered 503',
+    );
+
+    apiAnswers(200, { initiative: 'no' });
+    await expect(fetchInitiative('acme', initiative.id)).rejects.toThrow();
   });
 });
