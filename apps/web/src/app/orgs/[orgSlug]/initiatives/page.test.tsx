@@ -74,6 +74,25 @@ describe('InitiativesPage', () => {
     expect(html).toContain('href="/orgs/acme"');
   });
 
+  it.each([
+    ['owner', true],
+    ['operator', true],
+    ['contributor', false],
+    ['viewer', false],
+  ])('offers a %s the create page: %s', async (role, offered) => {
+    session.requireUser.mockResolvedValue(user);
+    organizations.fetchOrganization.mockResolvedValue({ ...acme, role });
+    initiatives.cursorFromSearch.mockReturnValue(undefined);
+    initiatives.fetchInitiativePage.mockResolvedValue(page);
+
+    const html = renderToStaticMarkup(
+      await InitiativesPage({ params, searchParams: Promise.resolve({}) }),
+    );
+
+    expect(html.includes('href="/orgs/acme/initiatives/new"')).toBe(offered);
+    expect(html.includes('New initiative')).toBe(offered);
+  });
+
   it('puts the organization’s name in the page title', async () => {
     organizations.fetchOrganization.mockResolvedValue(acme);
 

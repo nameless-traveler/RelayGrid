@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import NextLink from 'next/link';
 
 import { cursorFromSearch, fetchInitiativePage } from '../../../../initiatives';
+import { canCreateInitiatives, newHref } from '../../../../initiative-shared';
 import { fetchOrganization } from '../../../../organizations';
 import { requireUser } from '../../../../session';
 
@@ -37,6 +38,13 @@ export default async function InitiativesPage({ params, searchParams }: Props) {
         </NextLink>
       </p>
       <h1>Initiatives</h1>
+      {canCreateInitiatives(organization.role) ? (
+        <p>
+          <NextLink className="rg-link" href={newHref(organization.slug)}>
+            New initiative
+          </NextLink>
+        </p>
+      ) : null}
       <InitiativeList
         slug={organization.slug}
         userId={user.id}

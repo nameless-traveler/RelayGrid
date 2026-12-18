@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { InitiativeList, listHref, statusLabel } from './initiative-list';
+import { InitiativeList } from './initiative-list';
 
 afterEach(cleanup);
 
@@ -41,25 +41,6 @@ function show(
 function row(name: string) {
   return screen.getByText(name).closest('li') as HTMLElement;
 }
-
-describe('statusLabel', () => {
-  it('says each status in words', () => {
-    expect(
-      (['planned', 'active', 'on_hold', 'completed', 'cancelled'] as const).map(
-        statusLabel,
-      ),
-    ).toEqual(['Planned', 'Active', 'On hold', 'Completed', 'Cancelled']);
-  });
-});
-
-describe('listHref', () => {
-  it('is the list, with the cursor encoded after the first page', () => {
-    expect(listHref('acme')).toBe('/orgs/acme/initiatives');
-    expect(listHref('acme', 'a+b=')).toBe(
-      '/orgs/acme/initiatives?after=a%2Bb%3D',
-    );
-  });
-});
 
 describe('InitiativeList', () => {
   it('shows each initiative with its status and dates in a list', () => {

@@ -83,3 +83,44 @@ export function TextField({
     </div>
   );
 }
+
+interface SelectFieldProps extends ComponentPropsWithRef<'select'> {
+  label: ReactNode;
+  /** Shown under the select, linked to it, and marks the select invalid. */
+  error?: string | undefined;
+}
+
+/** A native select, so the keyboard and screen readers work as they always do. Pass `<option>`s as children. */
+export function SelectField({
+  label,
+  error,
+  id,
+  className,
+  children,
+  'aria-describedby': describedBy,
+  ...props
+}: SelectFieldProps) {
+  const generatedId = useId();
+  const selectId = id ?? generatedId;
+  const errorId = `${selectId}-error`;
+
+  return (
+    <div className="rg-field">
+      <Label.Root className="rg-label" htmlFor={selectId}>
+        {label}
+      </Label.Root>
+      <select
+        id={selectId}
+        className={classNames('rg-input', className)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={
+          classNames(describedBy, error ? errorId : undefined) || undefined
+        }
+        {...props}
+      >
+        {children}
+      </select>
+      {error ? <FormError id={errorId}>{error}</FormError> : null}
+    </div>
+  );
+}

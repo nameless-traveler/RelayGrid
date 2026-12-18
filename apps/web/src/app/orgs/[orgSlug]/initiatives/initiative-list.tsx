@@ -1,29 +1,9 @@
 import NextLink from 'next/link';
 
 import type { InitiativePage } from '../../../../initiatives';
+import { listHref, statusLabel } from '../../../../initiative-shared';
 
 type Initiative = InitiativePage['items'][number];
-
-const statusLabels: Record<Initiative['status'], string> = {
-  planned: 'Planned',
-  active: 'Active',
-  on_hold: 'On hold',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
-};
-
-export function statusLabel(status: Initiative['status']): string {
-  return statusLabels[status];
-}
-
-/** The address of a page of the list: the first page has no cursor. */
-export function listHref(slug: string, cursor?: string): string {
-  const base = `/orgs/${encodeURIComponent(slug)}/initiatives`;
-
-  return cursor === undefined
-    ? base
-    : `${base}?after=${encodeURIComponent(cursor)}`;
-}
 
 function Schedule({
   startDate,
