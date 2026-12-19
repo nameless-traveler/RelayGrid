@@ -153,6 +153,7 @@ test('an owner creates an initiative, then opens and changes it, with the keyboa
     await requestSignInLink(page, email);
     await openSignInLink(page, email);
     await createOrganization(page, `New ${run}`, slug);
+    await expect(page).toHaveURL(`/orgs/${slug}`);
     await page.goto(`/orgs/${slug}/initiatives`);
 
     await tabTo(page, page.getByRole('link', { name: 'New initiative' }));
@@ -348,16 +349,25 @@ test('an owner adds a workstream to an initiative, opens it, and changes it, wit
   let initiativeUrl = '';
   let initiativeId = '';
 
+  // Makes an initiative through the API, as the signed-in member, and says
+  // what the API answered if it did not create one.
+  const madeInitiative = async (name: string) => {
+    const response = await page.request.post(`/v1/orgs/${slug}/initiatives`, {
+      data: { name },
+    });
+    expect(response.status(), await response.text()).toBe(201);
+    return ((await response.json()) as { initiative: { id: string } })
+      .initiative.id;
+  };
+
   await test.step('sign in, make an initiative, and see that it has no workstreams', async () => {
     await requestSignInLink(page, email);
     await openSignInLink(page, email);
     await createOrganization(page, `Streams ${run}`, slug);
+    // The organization must exist before the API is used for it.
+    await expect(page).toHaveURL(`/orgs/${slug}`);
 
-    const made = await page.request.post(`/v1/orgs/${slug}/initiatives`, {
-      data: { name: 'Dock upgrade' },
-    });
-    initiativeId = ((await made.json()) as { initiative: { id: string } })
-      .initiative.id;
+    initiativeId = await madeInitiative('Dock upgrade');
     initiativeUrl = `/orgs/${slug}/initiatives/${initiativeId}`;
     await page.goto(initiativeUrl);
 
@@ -449,11 +459,7 @@ test('an owner adds a workstream to an initiative, opens it, and changes it, wit
   });
 
   await test.step('a workstream that is not this initiative’s is a not-found page', async () => {
-    const other = await page.request.post(`/v1/orgs/${slug}/initiatives`, {
-      data: { name: 'Yard rebuild' },
-    });
-    const otherId = ((await other.json()) as { initiative: { id: string } })
-      .initiative.id;
+    const otherId = await madeInitiative('Yard rebuild');
     const response = await page.goto(
       `/orgs/${slug}/initiatives/${otherId}/workstreams/00000000-0000-4000-8000-000000000000`,
     );
