@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import NextLink from 'next/link';
 
 import { cursorFromSearch, fetchInitiativePage } from '../../../../initiatives';
-import { canCreateInitiatives, newHref } from '../../../../initiative-shared';
+import { fetchMembers, ownerNamesOf } from '../../../../members';
+import { canManageInitiatives, newHref } from '../../../../initiative-shared';
 import { fetchOrganization } from '../../../../organizations';
 import { requireUser } from '../../../../session';
 
@@ -29,6 +30,10 @@ export default async function InitiativesPage({ params, searchParams }: Props) {
   const organization = await fetchOrganization(orgSlug);
   const cursor = cursorFromSearch((await searchParams).after);
   const page = await fetchInitiativePage(orgSlug, cursor);
+  // Only owners and operators may read the members, so only they see names.
+  const ownerNames = canManageInitiatives(organization.role)
+    ? ownerNamesOf(await fetchMembers(orgSlug))
+    : undefined;
 
   return (
     <main>
@@ -38,7 +43,7 @@ export default async function InitiativesPage({ params, searchParams }: Props) {
         </NextLink>
       </p>
       <h1>Initiatives</h1>
-      {canCreateInitiatives(organization.role) ? (
+      {canManageInitiatives(organization.role) ? (
         <p>
           <NextLink className="rg-link" href={newHref(organization.slug)}>
             New initiative
@@ -50,6 +55,7 @@ export default async function InitiativesPage({ params, searchParams }: Props) {
         userId={user.id}
         page={page}
         cursor={cursor}
+        ownerNames={ownerNames}
       />
     </main>
   );

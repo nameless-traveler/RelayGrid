@@ -17,12 +17,13 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { listHref, statusOptions } from '../../../../../initiative-shared';
 
 import {
-  checkInitiative,
   failureText,
   outcomeFromResponse,
   type Failure,
   type FieldProblems,
-} from './create-initiative';
+} from '../../../../../initiative-form';
+
+import { checkInitiative } from './create-initiative';
 
 /**
  * Creates an initiative through the web origin (ADR 0009). Field problems sit
@@ -94,9 +95,9 @@ export function CreateInitiativeForm({ slug }: { slug: string }) {
           body: JSON.stringify(checked.value),
         },
       );
-      const outcome = await outcomeFromResponse(response);
+      const outcome = await outcomeFromResponse(response, 201);
 
-      if (outcome.kind === 'created') {
+      if (outcome.kind === 'saved') {
         setCreated(checked.value.name);
         router.replace(listHref(slug));
       } else if (outcome.kind === 'signed_out') {

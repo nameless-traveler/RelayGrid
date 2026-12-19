@@ -83,8 +83,22 @@ nav {
   gap: var(--rg-space-2) var(--rg-space-6);
 }
 
-nav a {
+nav a,
+.initiative-name a {
   display: inline-flex;
   align-items: center;
   min-height: var(--rg-target-min);
+}
+
+/* One initiative, read only: a term and its value on each line, wrapping on a narrow screen. */
+.initiative-facts {
+  margin: 0 0 var(--rg-space-6);
+}
+
+.initiative-facts dt {
+  font-weight: 600;
+}
+
+.initiative-facts dd {
+  margin: 0 0 var(--rg-space-3);
 }

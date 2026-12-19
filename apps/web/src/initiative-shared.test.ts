@@ -2,7 +2,8 @@ import { initiativeStatuses } from '@relaygrid/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
-  canCreateInitiatives,
+  canManageInitiatives,
+  detailHref,
   listHref,
   newHref,
   statusLabel,
@@ -38,11 +39,20 @@ describe('listHref and newHref', () => {
   });
 });
 
-describe('canCreateInitiatives', () => {
-  it('is for owners and operators only, as the API is', () => {
+describe('detailHref', () => {
+  it('is the list address and the initiative id, both encoded', () => {
+    expect(detailHref('acme', 'abc-123')).toBe(
+      '/orgs/acme/initiatives/abc-123',
+    );
+    expect(detailHref('a b', 'x/y')).toBe('/orgs/a%20b/initiatives/x%2Fy');
+  });
+});
+
+describe('canManageInitiatives', () => {
+  it('is for owners and operators only, as the API is for creating and changing', () => {
     expect(
       ['owner', 'operator', 'contributor', 'viewer', ''].map(
-        canCreateInitiatives,
+        canManageInitiatives,
       ),
     ).toEqual([true, true, false, false, false]);
   });

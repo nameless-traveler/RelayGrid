@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { InitiativeList } from './initiative-list';
+import { InitiativeList, ownerText } from './initiative-list';
 
 afterEach(cleanup);
 
@@ -27,6 +27,7 @@ function show(
   items: unknown[],
   nextCursor: string | null = null,
   cursor?: string,
+  ownerNames?: Record<string, string>,
 ) {
   return render(
     <InitiativeList
@@ -34,6 +35,7 @@ function show(
       userId={me}
       page={{ items: items as never[], nextCursor }}
       cursor={cursor}
+      ownerNames={ownerNames}
     />,
   );
 }
@@ -94,6 +96,43 @@ describe('InitiativeList', () => {
     expect(document.body.textContent).not.toContain(someoneElse);
   });
 
+  it('links each name to the initiative’s own page, with the id encoded', () => {
+    show([
+      initiative({ id: 'i1', name: 'Dock upgrade' }),
+      initiative({ id: 'a/b', name: 'Yard rebuild' }),
+    ]);
+
+    expect(
+      screen.getByRole('link', { name: 'Dock upgrade' }).getAttribute('href'),
+    ).toBe('/orgs/acme/initiatives/i1');
+    expect(
+      screen.getByRole('link', { name: 'Yard rebuild' }).getAttribute('href'),
+    ).toBe('/orgs/acme/initiatives/a%2Fb');
+  });
+
+  it('names another owner when it is given names, and "Former member" when the name is not among them', () => {
+    show(
+      [
+        initiative({ name: 'Mine', ownerUserId: me }),
+        initiative({ name: 'Theirs', ownerUserId: someoneElse }),
+        initiative({
+          name: 'Gone',
+          ownerUserId: 'f0f0f0f0-0000-4000-8000-000000000000',
+        }),
+        initiative({ name: 'Nobody’s', ownerUserId: null }),
+      ],
+      null,
+      undefined,
+      { [me]: 'Me', [someoneElse]: 'Eve' },
+    );
+
+    expect(row('Mine').textContent).toContain('Owned by you');
+    expect(row('Mine').textContent).not.toContain('Owner: Me');
+    expect(row('Theirs').textContent).toContain('Owner: Eve');
+    expect(row('Gone').textContent).toContain('Owner: Former member');
+    expect(row('Nobody’s').textContent).not.toContain('Owner');
+  });
+
   it('says so when there is nothing to list, and has no page links when it all fits', () => {
     show([]);
 
@@ -135,5 +174,21 @@ describe('InitiativeList', () => {
 
     expect(screen.getByText('There are no more initiatives.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'First page' })).toBeTruthy();
+  });
+});
+
+describe('ownerText', () => {
+  it('is nothing without an owner, and "Owned by you" for the visitor, names or not', () => {
+    expect(ownerText(null, me, { [me]: 'Me' })).toBeNull();
+    expect(ownerText(me, me, undefined)).toBe(' · Owned by you');
+    expect(ownerText(me, me, { [me]: 'Me' })).toBe(' · Owned by you');
+  });
+
+  it('is nothing for another owner unless names were given', () => {
+    expect(ownerText(someoneElse, me, undefined)).toBeNull();
+    expect(ownerText(someoneElse, me, { [someoneElse]: 'Eve' })).toBe(
+      ' · Owner: Eve',
+    );
+    expect(ownerText(someoneElse, me, {})).toBe(' · Owner: Former member');
   });
 });

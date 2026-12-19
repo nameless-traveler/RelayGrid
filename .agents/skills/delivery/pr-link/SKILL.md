@@ -10,7 +10,7 @@ The owner asked for the description as **one clickable link**, not a block of te
 1. Write the description to a file **outside the repository**, with the sections of [`.github/pull_request_template.md`](../../../../.github/pull_request_template.md) in order: What changed, How it was verified, Not verified, Decisions for the owner, Follow-ups found (not the Checklist, which is the owner's).
    - "Not verified" lists only what CI does not cover. The owner checks that CI is green before opening the pull request.
    - No model name, no session link, no "Generated with" line ([`AGENTS.md`](../../../../AGENTS.md), rule 5).
-   - Say in "What changed" why a patch is over the size target, if it is.
+   - If a patch carries more than one backlog step, or is the first part of a step that could not fit one window, say which and why in "What changed".
 
 2. From the repository root:
 

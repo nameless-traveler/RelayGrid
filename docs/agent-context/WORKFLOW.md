@@ -5,7 +5,7 @@ How a coding agent delivers work in this repository. [`AGENTS.md`](../../AGENTS.
 ## The owner and how they work
 
 - The owner (GitHub `nameless-traveler`) is the primary author of every commit, applies patches themselves, pushes, opens the pull requests, and squash-merges after CI is green. An agent never pushes or merges.
-- The owner is on a plan with a 5-hour usage limit. **Split work into small steps, finish one at a time, avoid long deliberation, and send the patch after each piece** so a cut-off run loses nothing. The size target is in the Hard rules; if a step will not fit, split it where it splits cleanly, send the first part and stop (a step that cannot be split without breaking goes whole, with the reason in the PR description).
+- The owner is on a plan with a 5-hour usage limit. **Finish one step at a time, avoid long deliberation, and send the patch when the step is proven.** Proof is most of the cost, so a step is not cut into parts to keep it small; the Hard rules say how a patch is sized and when a step that will not fit one window may be cut.
 - Sequencing is delegated: once told "choose the better alternative", weigh the options, pick one, and say why in a line. Decisions that involve accounts, credentials, cost, or visual identity belong to the owner: ask once, as one question with options and a recommendation, and do the unblocked work meanwhile.
 - [ADR 0007](../adr/0007-standard-api-error-body-and-cursor-pagination.md) and [ADR 0008](../adr/0008-outbox-table-relay-access-and-retention.md) were accepted by the agent on that delegated authority. The owner may change them.
 - Replies are short: what changed, what the owner must do next (the exact commands), and the next step. No recap of the work.

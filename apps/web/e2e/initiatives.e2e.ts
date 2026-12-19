@@ -143,7 +143,7 @@ test('a member reads the initiatives page by page, with the keyboard alone and o
   });
 });
 
-test('an owner creates an initiative with the keyboard alone, and a mistake is explained next to its field', async ({
+test('an owner creates an initiative, then opens and changes it, with the keyboard alone, and a mistake is explained next to its field', async ({
   page,
 }) => {
   const slug = `new-${run}`;
@@ -217,5 +217,125 @@ test('an owner creates an initiative with the keyboard alone, and a mistake is e
       'Active · Starts 2026-02-01 · Due 2026-03-01',
     );
     await expectAccessible(page);
+  });
+
+  let detailUrl = '';
+
+  await test.step('the name in the list opens the initiative, reached by the keyboard', async () => {
+    await tabTo(page, page.getByRole('link', { name: 'Dock upgrade' }));
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(
+      new RegExp(`/orgs/${slug}/initiatives/[0-9a-f-]{36}$`),
+    );
+    detailUrl = page.url();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Dock upgrade',
+    );
+    await expect(page).toHaveTitle(`Dock upgrade · New ${run} · Relaygrid`);
+    await expect(page.getByLabel('Status')).toHaveValue('active');
+    await expect(page.getByLabel('Start date (optional)')).toHaveValue(
+      '2026-02-01',
+    );
+    await expect(page.getByLabel('Due date (optional)')).toHaveValue(
+      '2026-03-01',
+    );
+    await expect(page.getByLabel('Owner')).toHaveValue('');
+    await expectAccessible(page);
+  });
+
+  await test.step('saving with nothing changed says so, without a request', async () => {
+    let sent = 0;
+    page.on('request', (request) => {
+      if (request.method() === 'PATCH') sent++;
+    });
+
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByRole('status')).toHaveText(
+      'There is nothing to change.',
+    );
+    await expect(page.getByRole('status')).toBeFocused();
+    expect(sent).toBe(0);
+  });
+
+  await test.step('a due date before the start is explained at the due date', async () => {
+    await page.getByLabel('Due date (optional)').fill('2026-01-31');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+
+    await expect(page.locator('.rg-form-error')).toHaveText(
+      'The due date cannot be before the start date.',
+    );
+    await expect(page.getByLabel('Due date (optional)')).toBeFocused();
+    await expectAccessible(page);
+  });
+
+  await test.step('the keyboard changes the name, the status and the owner, and the Save button saves them', async () => {
+    await page.getByLabel('Due date (optional)').fill('2026-03-01');
+    await page.getByLabel('Name').focus();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('Dock rebuild');
+    await page.keyboard.press('Tab');
+    await expect(page.getByLabel('Status')).toBeFocused();
+    await page.keyboard.type('Comp');
+    await expect(page.getByLabel('Status')).toHaveValue('completed');
+    await page.getByLabel('Owner').focus();
+    await page
+      .getByLabel('Owner')
+      .selectOption({ label: `${email} (${email})` });
+    // Enter does not submit from a list of choices, so Tab to the button.
+    await page.keyboard.press('Tab');
+    await expect(
+      page.getByRole('button', { name: 'Save changes' }),
+    ).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByRole('status')).toHaveText('Saved.');
+    await expect(page.getByRole('status')).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Dock rebuild',
+    );
+    await expect(page).toHaveTitle(`Dock rebuild · New ${run} · Relaygrid`);
+    await expectAccessible(page);
+  });
+
+  await test.step('the page, reloaded, holds what was saved, and fits a screen 320 pixels wide', async () => {
+    await page.reload();
+    await expect(page.getByLabel('Name')).toHaveValue('Dock rebuild');
+    await expect(page.getByLabel('Status')).toHaveValue('completed');
+    await expect(page.getByLabel('Owner')).not.toHaveValue('');
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expectNoSidewaysScroll(page);
+    await expectAccessible(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+  });
+
+  await test.step('the way back leads to the list, which shows the change and the owner as "Owned by you"', async () => {
+    await tabTo(page, page.getByRole('link', { name: 'Initiatives' }));
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`/orgs/${slug}/initiatives`);
+    await expect(page.getByRole('listitem')).toContainText('Dock rebuild');
+    await expect(page.getByRole('listitem')).toContainText(
+      'Completed · Starts 2026-02-01 · Due 2026-03-01 · Owned by you',
+    );
+  });
+
+  await test.step('an id that is not an initiative here is a not-found page', async () => {
+    const response = await page.goto(
+      `/orgs/${slug}/initiatives/00000000-0000-4000-8000-000000000000`,
+    );
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Page not found',
+    );
+
+    const junk = await page.goto(`/orgs/${slug}/initiatives/junk`);
+    expect(junk?.status()).toBe(404);
+  });
+
+  await test.step('a signed-out visitor is sent to sign-in', async () => {
+    await page.goto(`/orgs/${slug}`);
+    await signOut(page);
+    await page.goto(detailUrl);
+    await expect(page).toHaveURL('/sign-in');
   });
 });
