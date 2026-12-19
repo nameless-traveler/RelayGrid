@@ -22,12 +22,15 @@ export interface FieldProblems {
 export type Failure =
   'too_many_requests' | 'not_allowed' | 'not_found' | 'unavailable';
 
-const nameTexts: Record<string, string> = {
-  too_small: 'Enter a name for the initiative.',
-  invalid_type: 'Enter a name for the initiative.',
+/** What a form is for: only the name's words differ between them. */
+export type Subject = 'initiative' | 'workstream';
+
+const nameTexts = (subject: Subject): Record<string, string> => ({
+  too_small: `Enter a name for the ${subject}.`,
+  invalid_type: `Enter a name for the ${subject}.`,
   too_big: `Use ${maxInitiativeNameLength} characters or fewer.`,
   invalid: 'Use one line of text, without control characters.',
-};
+});
 
 const dateText = `Enter a date from ${earliestInitiativeDate} to ${latestInitiativeDate}.`;
 
@@ -59,12 +62,14 @@ export function failureText(failure: Failure): string {
  */
 export function fieldProblemsFromIssues(
   issues: ReadonlyArray<{ path: string; code: string }>,
+  subject: Subject = 'initiative',
 ): FieldProblems {
   const problems: FieldProblems = {};
 
   for (const { path, code } of issues) {
     if (path === 'name' && problems.name === undefined) {
-      problems.name = nameTexts[code] ?? 'Check the name and try again.';
+      problems.name =
+        nameTexts(subject)[code] ?? 'Check the name and try again.';
     } else if (path === 'startDate' && problems.startDate === undefined) {
       problems.startDate = dateTexts[code] ?? 'Check the date and try again.';
     } else if (path === 'dueDate' && problems.dueDate === undefined) {
@@ -78,6 +83,24 @@ export function fieldProblemsFromIssues(
   }
 
   return problems;
+}
+
+/**
+ * The problems a contract schema found in the browser, worded like the API's
+ * `fields[]`. The API reports a refinement (a control character, a date range)
+ * as `invalid`, and so does this.
+ */
+export function problemsFromSchemaIssues(
+  issues: ReadonlyArray<{ path: ReadonlyArray<PropertyKey>; code: string }>,
+  subject: Subject = 'initiative',
+): FieldProblems {
+  return fieldProblemsFromIssues(
+    issues.map((issue) => ({
+      path: issue.path.map(String).join('.'),
+      code: issue.code === 'custom' ? 'invalid' : issue.code,
+    })),
+    subject,
+  );
 }
 
 export function hasProblems(problems: FieldProblems): boolean {
@@ -103,6 +126,7 @@ export type Outcome =
 export async function outcomeFromResponse(
   response: Response,
   savedStatus: 200 | 201,
+  subject: Subject = 'initiative',
 ): Promise<Outcome> {
   if (response.status === savedStatus) {
     return { kind: 'saved' };
@@ -123,7 +147,10 @@ export async function outcomeFromResponse(
       );
 
       if (body.success) {
-        const problems = fieldProblemsFromIssues(body.data.error.fields ?? []);
+        const problems = fieldProblemsFromIssues(
+          body.data.error.fields ?? [],
+          subject,
+        );
 
         if (hasProblems(problems)) {
           return { kind: 'fields', problems };

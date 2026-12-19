@@ -6,8 +6,10 @@ import {
   detailHref,
   listHref,
   newHref,
+  newWorkstreamHref,
   statusLabel,
   statusOptions,
+  workstreamHref,
 } from './initiative-shared';
 
 describe('statusLabel and statusOptions', () => {
@@ -45,6 +47,20 @@ describe('detailHref', () => {
       '/orgs/acme/initiatives/abc-123',
     );
     expect(detailHref('a b', 'x/y')).toBe('/orgs/a%20b/initiatives/x%2Fy');
+  });
+});
+
+describe('detailHref with a cursor, and the workstream addresses', () => {
+  it('name a later page of the workstreams, the create page, and one workstream, all encoded', () => {
+    expect(detailHref('acme', 'i1', 'a+b=')).toBe(
+      '/orgs/acme/initiatives/i1?after=a%2Bb%3D',
+    );
+    expect(newWorkstreamHref('a b', 'i1')).toBe(
+      '/orgs/a%20b/initiatives/i1/workstreams/new',
+    );
+    expect(workstreamHref('acme', 'i1', 'w/1')).toBe(
+      '/orgs/acme/initiatives/i1/workstreams/w%2F1',
+    );
   });
 });
 
