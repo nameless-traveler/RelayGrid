@@ -21,13 +21,9 @@ import {
   type FieldProblems,
 } from '../../../../../initiative-form';
 import { statusOptions } from '../../../../../initiative-shared';
+import { OwnerSelect, type OwnerChoice } from '../../../../../owner-select';
 
 import { checkChanges, type InitiativeValues } from './edit-initiative';
-
-export interface OwnerChoice {
-  userId: string;
-  label: string;
-}
 
 /**
  * Changes an initiative through the web origin (ADR 0009). Only what differs
@@ -60,17 +56,6 @@ export function EditInitiativeForm({
   const ownerInput = useRef<HTMLSelectElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
   const status = useRef<HTMLParagraphElement>(null);
-
-  // An owner who is no longer a member is still the owner until it is changed,
-  // so the form shows them rather than silently choosing "No owner".
-  const choices =
-    saved.ownerUserId === '' ||
-    members.some((member) => member.userId === saved.ownerUserId)
-      ? members
-      : [
-          ...members,
-          { userId: saved.ownerUserId, label: 'Former member (not active)' },
-        ];
 
   useEffect(() => {
     if (failure !== undefined) {
@@ -214,21 +199,14 @@ export function EditInitiativeForm({
         onChange={(event) => change('dueDate', event.target.value)}
         error={problems.dueDate}
       />
-      <SelectField
-        label="Owner"
-        name="ownerUserId"
-        ref={ownerInput}
+      <OwnerSelect
         value={values.ownerUserId}
-        onChange={(event) => change('ownerUserId', event.target.value)}
+        stored={saved.ownerUserId}
+        members={members}
         error={problems.ownerUserId}
-      >
-        <option value="">No owner</option>
-        {choices.map((member) => (
-          <option key={member.userId} value={member.userId}>
-            {member.label}
-          </option>
-        ))}
-      </SelectField>
+        selectRef={ownerInput}
+        onChange={(value) => change('ownerUserId', value)}
+      />
       {failure !== undefined ? (
         <FormError ref={alert} tabIndex={-1}>
           {failureText(failure)}

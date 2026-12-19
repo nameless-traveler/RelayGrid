@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { InitiativeList, ownerText } from './initiative-list';
+import { InitiativeList } from './initiative-list';
 
 afterEach(cleanup);
 
@@ -90,7 +90,7 @@ describe('InitiativeList', () => {
       initiative({ name: 'Nobody’s', ownerUserId: null }),
     ]);
 
-    expect(row('Mine').textContent).toContain('Owned by you');
+    expect(row('Mine').textContent).toContain(' · Owned by you');
     expect(row('Theirs').textContent).not.toContain('Owned');
     expect(row('Nobody’s').textContent).not.toContain('Owned');
     expect(document.body.textContent).not.toContain(someoneElse);
@@ -128,7 +128,7 @@ describe('InitiativeList', () => {
 
     expect(row('Mine').textContent).toContain('Owned by you');
     expect(row('Mine').textContent).not.toContain('Owner: Me');
-    expect(row('Theirs').textContent).toContain('Owner: Eve');
+    expect(row('Theirs').textContent).toContain(' · Owner: Eve');
     expect(row('Gone').textContent).toContain('Owner: Former member');
     expect(row('Nobody’s').textContent).not.toContain('Owner');
   });
@@ -174,21 +174,5 @@ describe('InitiativeList', () => {
 
     expect(screen.getByText('There are no more initiatives.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'First page' })).toBeTruthy();
-  });
-});
-
-describe('ownerText', () => {
-  it('is nothing without an owner, and "Owned by you" for the visitor, names or not', () => {
-    expect(ownerText(null, me, { [me]: 'Me' })).toBeNull();
-    expect(ownerText(me, me, undefined)).toBe(' · Owned by you');
-    expect(ownerText(me, me, { [me]: 'Me' })).toBe(' · Owned by you');
-  });
-
-  it('is nothing for another owner unless names were given', () => {
-    expect(ownerText(someoneElse, me, undefined)).toBeNull();
-    expect(ownerText(someoneElse, me, { [someoneElse]: 'Eve' })).toBe(
-      ' · Owner: Eve',
-    );
-    expect(ownerText(someoneElse, me, {})).toBe(' · Owner: Former member');
   });
 });

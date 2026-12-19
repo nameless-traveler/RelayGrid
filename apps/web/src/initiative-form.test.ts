@@ -6,6 +6,7 @@ import {
   firstProblem,
   hasProblems,
   outcomeFromResponse,
+  problemsFromSchemaIssues,
 } from './initiative-form';
 
 describe('fieldProblemsFromIssues', () => {
@@ -207,5 +208,57 @@ describe('failureText', () => {
       'We could not find this. It may have been removed, or you may no longer be a member.',
       'We could not save this. Check your connection and try again.',
     ]);
+  });
+});
+
+describe('the subject of a form', () => {
+  it('words the name problem for an initiative by default and for a workstream when asked', () => {
+    const issues = [{ path: 'name', code: 'too_small' }];
+
+    expect(fieldProblemsFromIssues(issues)).toEqual({
+      name: 'Enter a name for the initiative.',
+    });
+    expect(fieldProblemsFromIssues(issues, 'workstream')).toEqual({
+      name: 'Enter a name for the workstream.',
+    });
+  });
+
+  it('is carried through to what an API answer means', async () => {
+    const response = new Response(
+      JSON.stringify({
+        error: {
+          code: 'validation_failed',
+          message: 'x',
+          correlationId: 'c',
+          fields: [{ path: 'name', code: 'too_small' }],
+        },
+      }),
+      { status: 400 },
+    );
+
+    expect(await outcomeFromResponse(response, 201, 'workstream')).toEqual({
+      kind: 'fields',
+      problems: { name: 'Enter a name for the workstream.' },
+    });
+  });
+});
+
+describe('problemsFromSchemaIssues', () => {
+  it('joins the path and words a refinement (custom) as invalid', () => {
+    expect(
+      problemsFromSchemaIssues([
+        { path: ['name'], code: 'custom' },
+        { path: ['dueDate'], code: 'invalid_format' },
+      ]),
+    ).toEqual({
+      name: 'Use one line of text, without control characters.',
+      dueDate: 'Enter a date from 2000-01-01 to 2100-12-31.',
+    });
+    expect(
+      problemsFromSchemaIssues(
+        [{ path: ['name'], code: 'too_small' }],
+        'workstream',
+      ),
+    ).toEqual({ name: 'Enter a name for the workstream.' });
   });
 });

@@ -34,9 +34,30 @@ export function newHref(slug: string): string {
   return `${listHref(slug)}/new`;
 }
 
-/** The page of one initiative. */
-export function detailHref(slug: string, initiativeId: string): string {
-  return `${listHref(slug)}/${encodeURIComponent(initiativeId)}`;
+/** The page of one initiative, or of a later page of its workstreams (`?after=`). */
+export function detailHref(
+  slug: string,
+  initiativeId: string,
+  cursor?: string,
+): string {
+  const base = `${listHref(slug)}/${encodeURIComponent(initiativeId)}`;
+
+  return cursor === undefined
+    ? base
+    : `${base}?after=${encodeURIComponent(cursor)}`;
+}
+
+export function newWorkstreamHref(slug: string, initiativeId: string): string {
+  return `${detailHref(slug, initiativeId)}/workstreams/new`;
+}
+
+/** The page of one workstream of an initiative. */
+export function workstreamHref(
+  slug: string,
+  initiativeId: string,
+  workstreamId: string,
+): string {
+  return `${detailHref(slug, initiativeId)}/workstreams/${encodeURIComponent(workstreamId)}`;
 }
 
 /** The API lets only owners and operators create and change initiatives; the pages offer it to no one else. */

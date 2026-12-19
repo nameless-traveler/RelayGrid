@@ -153,6 +153,7 @@ test('an owner creates an initiative, then opens and changes it, with the keyboa
     await requestSignInLink(page, email);
     await openSignInLink(page, email);
     await createOrganization(page, `New ${run}`, slug);
+    await expect(page).toHaveURL(`/orgs/${slug}`);
     await page.goto(`/orgs/${slug}/initiatives`);
 
     await tabTo(page, page.getByRole('link', { name: 'New initiative' }));
@@ -336,6 +337,143 @@ test('an owner creates an initiative, then opens and changes it, with the keyboa
     await page.goto(`/orgs/${slug}`);
     await signOut(page);
     await page.goto(detailUrl);
+    await expect(page).toHaveURL('/sign-in');
+  });
+});
+
+test('an owner adds a workstream to an initiative, opens it, and changes it, with the keyboard alone', async ({
+  page,
+}) => {
+  const slug = `ws-${run}`;
+  const email = `ws-${run}@example.com`;
+  let initiativeUrl = '';
+  let initiativeId = '';
+
+  // Makes an initiative through the API, as the signed-in member, and says
+  // what the API answered if it did not create one.
+  const madeInitiative = async (name: string) => {
+    const response = await page.request.post(`/v1/orgs/${slug}/initiatives`, {
+      data: { name },
+    });
+    expect(response.status(), await response.text()).toBe(201);
+    return ((await response.json()) as { initiative: { id: string } })
+      .initiative.id;
+  };
+
+  await test.step('sign in, make an initiative, and see that it has no workstreams', async () => {
+    await requestSignInLink(page, email);
+    await openSignInLink(page, email);
+    await createOrganization(page, `Streams ${run}`, slug);
+    // The organization must exist before the API is used for it.
+    await expect(page).toHaveURL(`/orgs/${slug}`);
+
+    initiativeId = await madeInitiative('Dock upgrade');
+    initiativeUrl = `/orgs/${slug}/initiatives/${initiativeId}`;
+    await page.goto(initiativeUrl);
+
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Workstreams' }),
+    ).toBeVisible();
+    await expect(page.getByText('There are no workstreams yet.')).toBeVisible();
+    await expectAccessible(page);
+  });
+
+  await test.step('the link to add one is reached by the keyboard, and a blank name is explained', async () => {
+    // The initiative's own form comes first, so the link is a few presses on.
+    await tabTo(page, page.getByRole('link', { name: 'New workstream' }), 25);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`${initiativeUrl}/workstreams/new`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'New workstream',
+    );
+    await expect(page).toHaveTitle(`New workstream · Dock upgrade · Relaygrid`);
+
+    await page.getByRole('button', { name: 'Create workstream' }).click();
+    await expect(page.locator('.rg-form-error')).toHaveText(
+      'Enter a name for the workstream.',
+    );
+    await expect(page.getByLabel('Name')).toBeFocused();
+    await expectAccessible(page);
+  });
+
+  await test.step('a name and an owner create it, and the initiative lists it as "Owned by you"', async () => {
+    await page.getByLabel('Name').fill('Customs');
+    await page.getByLabel('Owner').focus();
+    await page
+      .getByLabel('Owner')
+      .selectOption({ label: `${email} (${email})` });
+    await page.keyboard.press('Tab');
+    await expect(
+      page.getByRole('button', { name: 'Create workstream' }),
+    ).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expect(page).toHaveURL(initiativeUrl);
+    await expect(page.getByRole('listitem')).toContainText('Customs');
+    await expect(page.getByRole('listitem')).toContainText('Owned by you');
+  });
+
+  await test.step('the name opens the workstream, and saving with nothing changed says so', async () => {
+    await tabTo(page, page.getByRole('link', { name: 'Customs' }), 25);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(
+      new RegExp(`${initiativeUrl}/workstreams/[0-9a-f-]{36}$`),
+    );
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Customs');
+    await expect(page).toHaveTitle('Customs · Dock upgrade · Relaygrid');
+    await expect(page.getByLabel('Owner')).not.toHaveValue('');
+    await expectAccessible(page);
+
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByRole('status')).toHaveText(
+      'There is nothing to change.',
+    );
+  });
+
+  await test.step('a new name is saved, the heading follows, and it fits 320 pixels', async () => {
+    await page.getByLabel('Name').fill('Customs clearance');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByRole('status')).toHaveText('Saved.');
+    await expect(page.getByRole('status')).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Customs clearance',
+    );
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expectNoSidewaysScroll(page);
+    await expectAccessible(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+  });
+
+  await test.step('the breadcrumb leads back to the initiative, which lists the new name', async () => {
+    await tabTo(
+      page,
+      page
+        .getByRole('navigation', { name: 'Breadcrumb' })
+        .getByRole('link', { name: 'Dock upgrade' }),
+    );
+    await page.keyboard.press('Enter');
+
+    await expect(page).toHaveURL(initiativeUrl);
+    await expect(page.getByRole('listitem')).toContainText('Customs clearance');
+  });
+
+  await test.step('a workstream that is not this initiative’s is a not-found page', async () => {
+    const otherId = await madeInitiative('Yard rebuild');
+    const response = await page.goto(
+      `/orgs/${slug}/initiatives/${otherId}/workstreams/00000000-0000-4000-8000-000000000000`,
+    );
+
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Page not found',
+    );
+  });
+
+  await test.step('a signed-out visitor is sent to sign-in', async () => {
+    await page.goto(`/orgs/${slug}`);
+    await signOut(page);
+    await page.goto(`${initiativeUrl}/workstreams/new`);
     await expect(page).toHaveURL('/sign-in');
   });
 });

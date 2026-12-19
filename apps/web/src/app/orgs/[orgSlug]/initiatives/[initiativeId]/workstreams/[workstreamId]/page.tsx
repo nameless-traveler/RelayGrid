@@ -1,0 +1,78 @@
+import type { Metadata } from 'next';
+import NextLink from 'next/link';
+
+import {
+  canManageInitiatives,
+  detailHref,
+  listHref,
+} from '../../../../../../../initiative-shared';
+import { fetchInitiative } from '../../../../../../../initiatives';
+import { fetchMembers, memberName } from '../../../../../../../members';
+import { fetchOrganization } from '../../../../../../../organizations';
+import { requireUser } from '../../../../../../../session';
+import { valuesOf } from '../../../../../../../workstream-form';
+import { fetchWorkstream } from '../../../../../../../workstreams';
+
+import { WorkstreamForm } from '../workstream-form';
+
+import { WorkstreamDetails } from './workstream-details';
+
+interface Props {
+  params: Promise<{
+    orgSlug: string;
+    initiativeId: string;
+    workstreamId: string;
+  }>;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { orgSlug, initiativeId, workstreamId } = await params;
+  const initiative = await fetchInitiative(orgSlug, initiativeId);
+  const workstream = await fetchWorkstream(orgSlug, initiativeId, workstreamId);
+
+  return { title: `${workstream.name} · ${initiative.name}` };
+}
+
+export default async function WorkstreamPage({ params }: Props) {
+  // A layout does not run again when the visitor moves between its pages.
+  const user = await requireUser();
+
+  const { orgSlug, initiativeId, workstreamId } = await params;
+  const organization = await fetchOrganization(orgSlug);
+  const initiative = await fetchInitiative(orgSlug, initiativeId);
+  const workstream = await fetchWorkstream(orgSlug, initiativeId, workstreamId);
+  // Only owners and operators may read the members (and change the workstream).
+  const members = canManageInitiatives(organization.role)
+    ? await fetchMembers(orgSlug)
+    : undefined;
+
+  return (
+    <main>
+      <nav aria-label="Breadcrumb">
+        <NextLink className="rg-link" href={listHref(organization.slug)}>
+          Initiatives
+        </NextLink>
+        <NextLink
+          className="rg-link"
+          href={detailHref(organization.slug, initiative.id)}
+        >
+          {initiative.name}
+        </NextLink>
+      </nav>
+      <h1>{workstream.name}</h1>
+      {members === undefined ? (
+        <WorkstreamDetails workstream={workstream} userId={user.id} />
+      ) : (
+        <WorkstreamForm
+          slug={organization.slug}
+          initiativeId={initiative.id}
+          workstream={{ id: workstream.id, initial: valuesOf(workstream) }}
+          members={members.map((member) => ({
+            userId: member.userId,
+            label: `${memberName(member)} (${member.email})`,
+          }))}
+        />
+      )}
+    </main>
+  );
+}

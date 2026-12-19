@@ -3,9 +3,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const session = vi.hoisted(() => ({ requireUser: vi.fn() }));
 const organizations = vi.hoisted(() => ({ fetchOrganization: vi.fn() }));
-const initiatives = vi.hoisted(() => ({ fetchInitiative: vi.fn() }));
+const initiatives = vi.hoisted(() => ({
+  fetchInitiative: vi.fn(),
+  cursorFromSearch: vi.fn(),
+}));
+const workstreams = vi.hoisted(() => ({ fetchWorkstreamPage: vi.fn() }));
 const members = vi.hoisted(() => ({
   fetchMembers: vi.fn(),
+  ownerNamesOf: (list: Array<{ userId: string; name: string }>) =>
+    Object.fromEntries(list.map((member) => [member.userId, member.name])),
   memberName: (member: { name: string; email: string }) =>
     member.name === '' ? member.email : member.name,
 }));
@@ -15,6 +21,7 @@ vi.mock('../../../../../session', () => session);
 vi.mock('../../../../../organizations', () => organizations);
 vi.mock('../../../../../initiatives', () => initiatives);
 vi.mock('../../../../../members', () => members);
+vi.mock('../../../../../workstreams', () => workstreams);
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 import InitiativePage, { generateMetadata } from './page';
@@ -35,16 +42,28 @@ const initiative = {
   ownerUserId: elsewhere,
 };
 const params = Promise.resolve({ orgSlug: 'acme', initiativeId: 'i1' });
+const searchParams = Promise.resolve({});
+const workstreamPage = {
+  items: [
+    { id: 'w1', initiativeId: 'i1', name: 'Customs', ownerUserId: elsewhere },
+    { id: 'w2', initiativeId: 'i1', name: 'Yard', ownerUserId: user.id },
+  ],
+  nextCursor: null,
+};
 
 afterEach(() => {
   session.requireUser.mockReset();
   organizations.fetchOrganization.mockReset();
   initiatives.fetchInitiative.mockReset();
   members.fetchMembers.mockReset();
+  initiatives.cursorFromSearch.mockReset();
+  workstreams.fetchWorkstreamPage.mockReset();
 });
 
 function arrange(role: string, owner: string | null = elsewhere) {
   session.requireUser.mockResolvedValue(user);
+  initiatives.cursorFromSearch.mockReturnValue(undefined);
+  workstreams.fetchWorkstreamPage.mockResolvedValue(workstreamPage);
   organizations.fetchOrganization.mockResolvedValue({ ...acme, role });
   initiatives.fetchInitiative.mockResolvedValue({
     ...initiative,
@@ -65,7 +84,7 @@ describe('InitiativePage', () => {
   it('checks the visitor first, since a layout does not run again on client navigation', async () => {
     session.requireUser.mockRejectedValue(new Error('redirect:/sign-in'));
 
-    await expect(InitiativePage({ params })).rejects.toThrow(
+    await expect(InitiativePage({ params, searchParams })).rejects.toThrow(
       'redirect:/sign-in',
     );
     expect(initiatives.fetchInitiative).not.toHaveBeenCalled();
@@ -76,7 +95,9 @@ describe('InitiativePage', () => {
     async (role) => {
       arrange(role);
 
-      const html = renderToStaticMarkup(await InitiativePage({ params }));
+      const html = renderToStaticMarkup(
+        await InitiativePage({ params, searchParams }),
+      );
 
       expect(initiatives.fetchInitiative).toHaveBeenCalledWith('acme', 'i1');
       expect(members.fetchMembers).toHaveBeenCalledWith('acme');
@@ -94,7 +115,9 @@ describe('InitiativePage', () => {
     async (role) => {
       arrange(role, null);
 
-      const html = renderToStaticMarkup(await InitiativePage({ params }));
+      const html = renderToStaticMarkup(
+        await InitiativePage({ params, searchParams }),
+      );
 
       expect(members.fetchMembers).not.toHaveBeenCalled();
       expect(html).toContain('<h1>Dock upgrade</h1>');
@@ -107,14 +130,60 @@ describe('InitiativePage', () => {
 
   it('tells a contributor of their own ownership, and nothing of another owner', async () => {
     arrange('contributor', user.id);
-    expect(renderToStaticMarkup(await InitiativePage({ params }))).toContain(
-      'You',
-    );
+    expect(
+      renderToStaticMarkup(await InitiativePage({ params, searchParams })),
+    ).toContain('You');
 
     arrange('contributor', elsewhere);
-    const html = renderToStaticMarkup(await InitiativePage({ params }));
+    const html = renderToStaticMarkup(
+      await InitiativePage({ params, searchParams }),
+    );
     expect(html).not.toContain('Owner');
     expect(html).not.toContain(elsewhere);
+  });
+
+  it.each([
+    ['owner', true],
+    ['operator', true],
+    ['contributor', false],
+    ['viewer', false],
+  ])(
+    'lists the workstreams, naming their owners and offering a new one only to a %s who manages: %s',
+    async (role, manages) => {
+      arrange(role);
+
+      const html = renderToStaticMarkup(
+        await InitiativePage({ params, searchParams }),
+      );
+
+      expect(workstreams.fetchWorkstreamPage).toHaveBeenCalledWith(
+        'acme',
+        'i1',
+        undefined,
+      );
+      expect(html).toContain('Workstreams');
+      expect(html).toContain('href="/orgs/acme/initiatives/i1/workstreams/w1"');
+      expect(html).toContain('Owned by you');
+      expect(html.includes('Owner: Eve')).toBe(manages);
+      expect(html.includes('New workstream')).toBe(manages);
+    },
+  );
+
+  it('asks for the page of workstreams the address names', async () => {
+    arrange('owner');
+    initiatives.cursorFromSearch.mockReturnValue('c1');
+
+    await InitiativePage({
+      params,
+      searchParams: Promise.resolve({ after: 'c1' }),
+    });
+
+    expect(initiatives.cursorFromSearch).toHaveBeenCalledWith('c1');
+    expect(workstreams.fetchWorkstreamPage).toHaveBeenCalledWith(
+      'acme',
+      'i1',
+      'c1',
+    );
   });
 
   it('puts the initiative and the organization in the page title', async () => {
