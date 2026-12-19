@@ -321,6 +321,155 @@ export const workstreams = pgTable(
   ],
 );
 
+export const checkpointStatuses = [
+  'not_started',
+  'in_progress',
+  'completed',
+  'cancelled',
+] as const;
+
+export type CheckpointStatus = (typeof checkpointStatuses)[number];
+
+/**
+ * A delivery commitment inside one workstream (RG-006). Tenant-owned. A
+ * checkpoint that no longer applies becomes `cancelled`; deleting one is a
+ * later command for records made by mistake (ADR 0006), and it removes the
+ * assignees and edges first. `completed_at` is set by the complete command and
+ * cleared by reopen, so it is present exactly when the status is `completed`.
+ */
+export const checkpoints = pgTable(
+  'checkpoints',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'restrict' }),
+    workstreamId: uuid('workstream_id').notNull(),
+    title: text('title').notNull(),
+    status: text('status')
+      .$type<CheckpointStatus>()
+      .notNull()
+      .default('not_started'),
+    /** A calendar date, kept as a `YYYY-MM-DD` string. */
+    dueDate: date('due_date', { mode: 'string' }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique('checkpoints_organization_id_id_unique').on(
+      table.organizationId,
+      table.id,
+    ),
+    foreignKey({
+      name: 'checkpoints_workstream_fk',
+      columns: [table.organizationId, table.workstreamId],
+      foreignColumns: [workstreams.organizationId, workstreams.id],
+    }).onDelete('restrict'),
+    index('checkpoints_workstream_idx').on(
+      table.organizationId,
+      table.workstreamId,
+    ),
+    check(
+      'checkpoints_title_valid',
+      sql`char_length(${table.title}) <= 120 and ${table.title} ~ '[^[:space:]]'`,
+    ),
+    check(
+      'checkpoints_status_valid',
+      sql`${table.status} in (${sql.raw(checkpointStatuses.map((status) => `'${status}'`).join(', '))})`,
+    ),
+    check(
+      'checkpoints_completed_at_matches_status',
+      sql`(${table.status} = 'completed') = (${table.completedAt} is not null)`,
+    ),
+  ],
+);
+
+/**
+ * Who is responsible for a checkpoint (RG-006): one row per member, inserted
+ * and deleted, never changed, so there is no `updated_at`. The domain layer
+ * checks that the member is active; the database keeps the member and the
+ * checkpoint in one organization.
+ */
+export const checkpointAssignees = pgTable(
+  'checkpoint_assignees',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'restrict' }),
+    checkpointId: uuid('checkpoint_id').notNull(),
+    membershipId: uuid('membership_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique('checkpoint_assignees_pair_unique').on(
+      table.organizationId,
+      table.checkpointId,
+      table.membershipId,
+    ),
+    foreignKey({
+      name: 'checkpoint_assignees_checkpoint_fk',
+      columns: [table.organizationId, table.checkpointId],
+      foreignColumns: [checkpoints.organizationId, checkpoints.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'checkpoint_assignees_membership_fk',
+      columns: [table.organizationId, table.membershipId],
+      foreignColumns: [memberships.organizationId, memberships.id],
+    }).onDelete('restrict'),
+    index('checkpoint_assignees_membership_idx').on(
+      table.organizationId,
+      table.membershipId,
+    ),
+  ],
+);
+
+/**
+ * "`from` blocks `to`" (RG-006): `to` cannot be finished before `from` is. The
+ * pair is unique and a checkpoint never depends on itself; both ends are in
+ * the row's organization, but the database cannot see a cycle, so the domain
+ * layer rejects one before the insert (under a lock per organization). Rows
+ * are inserted and deleted, never changed, so there is no `updated_at`.
+ */
+export const dependencyEdges = pgTable(
+  'dependency_edges',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'restrict' }),
+    fromCheckpointId: uuid('from_checkpoint_id').notNull(),
+    toCheckpointId: uuid('to_checkpoint_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique('dependency_edges_pair_unique').on(
+      table.organizationId,
+      table.fromCheckpointId,
+      table.toCheckpointId,
+    ),
+    foreignKey({
+      name: 'dependency_edges_from_fk',
+      columns: [table.organizationId, table.fromCheckpointId],
+      foreignColumns: [checkpoints.organizationId, checkpoints.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'dependency_edges_to_fk',
+      columns: [table.organizationId, table.toCheckpointId],
+      foreignColumns: [checkpoints.organizationId, checkpoints.id],
+    }).onDelete('restrict'),
+    index('dependency_edges_to_idx').on(
+      table.organizationId,
+      table.toCheckpointId,
+    ),
+    check(
+      'dependency_edges_not_self',
+      sql`${table.fromCheckpointId} <> ${table.toCheckpointId}`,
+    ),
+  ],
+);
+
 /** Names what an activity event is about: lowercase words and underscores. */
 export const activitySubjectTypePattern = /^[a-z][a-z0-9_]*$/;
 
