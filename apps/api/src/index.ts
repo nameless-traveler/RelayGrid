@@ -8,6 +8,16 @@ export type {
 export { createApiServer } from './server.js';
 export type { ActivityEvent, ActivityService } from './activity/port.js';
 export type {
+  Checkpoint,
+  CheckpointChanges,
+  CheckpointCommandName,
+  CheckpointCommandResult,
+  CheckpointService,
+  CreateCheckpointResult,
+  NewCheckpoint,
+  UpdateCheckpointResult,
+} from './checkpoints/port.js';
+export type {
   CreateInitiativeResult,
   Initiative,
   InitiativeService,

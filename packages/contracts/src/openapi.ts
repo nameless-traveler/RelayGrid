@@ -18,6 +18,12 @@ import {
 } from './organizations.js';
 import { pageQuerySchema } from './pagination.js';
 import {
+  checkpointPageSchema,
+  checkpointResponseSchema,
+  createCheckpointBodySchema,
+  updateCheckpointBodySchema,
+} from './checkpoints.js';
+import {
   createWorkstreamBodySchema,
   updateWorkstreamBodySchema,
   workstreamPageSchema,
@@ -169,6 +175,11 @@ const errorResponses = {
     'Another organization already uses that slug (`slug_taken`).',
     'slug_taken',
     'That slug is already in use.',
+  ),
+  InvalidStatusChange: errorResponse(
+    'The command does not apply to the checkpoint as it is now, for example completing one that was cancelled (`invalid_status_change`). A command that would leave the status as it is does nothing and succeeds.',
+    'invalid_status_change',
+    'The checkpoint is cancelled, so that change does not apply.',
   ),
   PayloadTooLarge: errorResponse(
     'The request body is larger than the server accepts.',
@@ -454,6 +465,151 @@ const operations: readonly OperationSpec[] = [
   },
   {
     method: 'get',
+    path: '/v1/orgs/{orgSlug}/initiatives/{initiativeId}/workstreams/{workstreamId}/checkpoints',
+    operationId: 'listCheckpoints',
+    summary: 'List the checkpoints of a workstream',
+    description:
+      'Ordered by due date (checkpoints with no due date last), then title, then id. Every member of the organization may list them, but only owners and operators see who is assigned to each one; anyone else sees only themselves, on a checkpoint they are assigned to.',
+    tag: 'Checkpoints',
+    pathParameters: ['orgSlug', 'initiativeId', 'workstreamId'],
+    paginated: true,
+    success: {
+      status: '200',
+      description: 'One page of checkpoints.',
+      schema: checkpointPageSchema,
+    },
+    errors: ['ValidationFailed', 'Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'post',
+    path: '/v1/orgs/{orgSlug}/initiatives/{initiativeId}/workstreams/{workstreamId}/checkpoints',
+    operationId: 'createCheckpoint',
+    summary: 'Create a checkpoint in a workstream',
+    description:
+      'Owners and operators only. The server chooses the id, and the checkpoint starts as `not_started`. Every assignee must be an active member of the organization (`not_active_member` on `assigneeUserIds`). The creation is recorded as an activity event for the caller.',
+    tag: 'Checkpoints',
+    pathParameters: ['orgSlug', 'initiativeId', 'workstreamId'],
+    requestBody: createCheckpointBodySchema,
+    success: {
+      status: '201',
+      description: 'The new checkpoint.',
+      schema: checkpointResponseSchema,
+    },
+    errors: [
+      'ValidationFailed',
+      'Unauthenticated',
+      'Forbidden',
+      'NotFound',
+      'PayloadTooLarge',
+      'UnsupportedMediaType',
+    ],
+  },
+  {
+    method: 'get',
+    path: '/v1/orgs/{orgSlug}/checkpoints/{checkpointId}',
+    operationId: 'getCheckpoint',
+    summary: 'Get a checkpoint',
+    description:
+      'Every member of the organization may read it, but only owners and operators see who is assigned; anyone else sees only themselves, when they are assigned.',
+    tag: 'Checkpoints',
+    pathParameters: ['orgSlug', 'checkpointId'],
+    success: {
+      status: '200',
+      description: 'The checkpoint.',
+      schema: checkpointResponseSchema,
+    },
+    errors: ['Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'patch',
+    path: '/v1/orgs/{orgSlug}/checkpoints/{checkpointId}',
+    operationId: 'updateCheckpoint',
+    summary: 'Change a checkpoint',
+    description:
+      'Owners and operators only. Send only the fields that change; `null` clears the due date, and a list replaces the assignees. A newly named assignee must be an active member (`not_active_member` on `assigneeUserIds`). When nothing would change, nothing is written. Each change is recorded as an activity event for the caller. The status and the workstream never change here; see the status commands.',
+    tag: 'Checkpoints',
+    pathParameters: ['orgSlug', 'checkpointId'],
+    requestBody: updateCheckpointBodySchema,
+    success: {
+      status: '200',
+      description: 'The checkpoint after the change.',
+      schema: checkpointResponseSchema,
+    },
+    errors: [
+      'ValidationFailed',
+      'Unauthenticated',
+      'Forbidden',
+      'NotFound',
+      'PayloadTooLarge',
+      'UnsupportedMediaType',
+    ],
+  },
+  {
+    method: 'post',
+    path: '/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/start',
+    operationId: 'startCheckpoint',
+    summary: 'Start a checkpoint',
+    description:
+      'Owners and operators only. No body. `not_started` to `in_progress`. A checkpoint that is already `in_progress` stays as it is and nothing is written. From `completed` or `cancelled` it is refused; use `reopen`. A change is recorded as an activity event for the caller.',
+    tag: 'Checkpoints',
+    pathParameters: ['orgSlug', 'checkpointId'],
+    success: {
+      status: '200',
+      description: 'The checkpoint after the command.',
+      schema: checkpointResponseSchema,
+    },
+    errors: ['Unauthenticated', 'Forbidden', 'NotFound', 'InvalidStatusChange'],
+  },
+  {
+    method: 'post',
+    path: '/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/complete',
+    operationId: 'completeCheckpoint',
+    summary: 'Complete a checkpoint',
+    description:
+      "Owners and operators only. No body. `not_started` or `in_progress` to `completed`, which sets `completedAt`. A checkpoint that is already `completed` stays as it is and nothing is written. From `cancelled` it is refused; use `reopen` first. Completing does not look at the checkpoint's dependencies. A change is recorded as an activity event for the caller.",
+    tag: 'Checkpoints',
+    pathParameters: ['orgSlug', 'checkpointId'],
+    success: {
+      status: '200',
+      description: 'The checkpoint after the command.',
+      schema: checkpointResponseSchema,
+    },
+    errors: ['Unauthenticated', 'Forbidden', 'NotFound', 'InvalidStatusChange'],
+  },
+  {
+    method: 'post',
+    path: '/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/reopen',
+    operationId: 'reopenCheckpoint',
+    summary: 'Reopen a checkpoint',
+    description:
+      'Owners and operators only. No body. `completed` or `cancelled` to `in_progress`, which clears `completedAt`. A checkpoint that is already open (`not_started` or `in_progress`) stays as it is and nothing is written. A change is recorded as an activity event for the caller.',
+    tag: 'Checkpoints',
+    pathParameters: ['orgSlug', 'checkpointId'],
+    success: {
+      status: '200',
+      description: 'The checkpoint after the command.',
+      schema: checkpointResponseSchema,
+    },
+    errors: ['Unauthenticated', 'Forbidden', 'NotFound', 'InvalidStatusChange'],
+  },
+  {
+    method: 'post',
+    path: '/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/cancel',
+    operationId: 'cancelCheckpoint',
+    summary: 'Cancel a checkpoint',
+    description:
+      'Owners and operators only. No body. `not_started` or `in_progress` to `cancelled`, for a checkpoint that no longer applies. A checkpoint that is already `cancelled` stays as it is and nothing is written. From `completed` it is refused; use `reopen` first. A change is recorded as an activity event for the caller.',
+    tag: 'Checkpoints',
+    pathParameters: ['orgSlug', 'checkpointId'],
+    success: {
+      status: '200',
+      description: 'The checkpoint after the command.',
+      schema: checkpointResponseSchema,
+    },
+    errors: ['Unauthenticated', 'Forbidden', 'NotFound', 'InvalidStatusChange'],
+  },
+  {
+    method: 'get',
     path: '/v1/orgs/{orgSlug}/activity',
     operationId: 'listActivity',
     summary: 'List the activity of an organization',
@@ -486,6 +642,14 @@ const pathParameters: Record<string, JsonObject> = {
     required: true,
     description:
       "The initiative's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
+    schema: tidy(z.toJSONSchema(z.uuid(), jsonSchemaOptions)),
+  },
+  checkpointId: {
+    name: 'checkpointId',
+    in: 'path',
+    required: true,
+    description:
+      "The checkpoint's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
     schema: tidy(z.toJSONSchema(z.uuid(), jsonSchemaOptions)),
   },
   workstreamId: {
@@ -535,6 +699,7 @@ function buildOperation(spec: OperationSpec): JsonObject {
           Forbidden: 403,
           NotFound: 404,
           SlugTaken: 409,
+          InvalidStatusChange: 409,
           PayloadTooLarge: 413,
           UnsupportedMediaType: 415,
           InternalError: 500,
@@ -618,6 +783,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
       {
         name: 'Workstreams',
         description: 'Streams of work inside an initiative.',
+      },
+      {
+        name: 'Checkpoints',
+        description: 'Delivery commitments inside a workstream.',
       },
       {
         name: 'Activity',

@@ -6,6 +6,8 @@ import { buildPage, parsePage } from '../http/pagination.js';
 import { parseRequest } from '../http/validation.js';
 import type { ActivityService } from '../activity/port.js';
 import { registerActivityRoutes } from '../activity/routes.js';
+import type { CheckpointService } from '../checkpoints/port.js';
+import { registerCheckpointRoutes } from '../checkpoints/routes.js';
 import type { InitiativeService } from '../initiatives/port.js';
 import { registerInitiativeRoutes } from '../initiatives/routes.js';
 import type { WorkstreamService } from '../workstreams/port.js';
@@ -26,6 +28,7 @@ export interface OrganizationRoutesOptions {
   readonly organizations: OrganizationService;
   /** Enables the initiative routes under `/v1/orgs/:orgSlug`. */
   readonly activity?: ActivityService | undefined;
+  readonly checkpoints?: CheckpointService | undefined;
   readonly initiatives?: InitiativeService | undefined;
   readonly workstreams?: WorkstreamService | undefined;
   /** Rejects requests without a session; sets `request.authSession`. */
@@ -41,6 +44,7 @@ export function registerOrganizationRoutes(
   server: ApiFastifyInstance,
   {
     activity,
+    checkpoints,
     initiatives,
     organizations,
     requireSession,
@@ -114,6 +118,10 @@ export function registerOrganizationRoutes(
 
       if (workstreams) {
         registerWorkstreamRoutes(scope, { workstreams });
+      }
+
+      if (checkpoints) {
+        registerCheckpointRoutes(scope, { checkpoints });
       }
 
       if (activity) {

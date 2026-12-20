@@ -83,6 +83,39 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
     // Not a rename: the markers below look for the seeded names.
     payload: { status: 'active' },
   },
+  {
+    method: 'GET',
+    url: '/v1/orgs/:orgSlug/initiatives/:initiativeId/workstreams/:workstreamId/checkpoints',
+    allowedRoles: membershipRoles,
+  },
+  {
+    method: 'POST',
+    url: '/v1/orgs/:orgSlug/initiatives/:initiativeId/workstreams/:workstreamId/checkpoints',
+    allowedRoles: ['owner', 'operator'],
+    payload: { title: 'Matrix checkpoint' },
+  },
+  {
+    method: 'GET',
+    url: '/v1/orgs/:orgSlug/checkpoints/:checkpointId',
+    allowedRoles: membershipRoles,
+  },
+  {
+    method: 'PATCH',
+    url: '/v1/orgs/:orgSlug/checkpoints/:checkpointId',
+    allowedRoles: ['owner', 'operator'],
+    // Not a rename: the markers below look for the seeded titles.
+    payload: { dueDate: null },
+  },
+  // The commands run in this order against the seeded checkpoint, which starts
+  // as not started, so each one finds a status it applies to (and a repeat
+  // by another role is a call that changes nothing).
+  ...(['start', 'complete', 'reopen', 'cancel'] as const).map(
+    (command): TenantRouteSpec => ({
+      method: 'POST',
+      url: `/v1/orgs/:orgSlug/checkpoints/:checkpointId/${command}`,
+      allowedRoles: ['owner', 'operator'],
+    }),
+  ),
 ];
 
 describe('tenant isolation (real database, real routes)', () => {
@@ -91,6 +124,12 @@ describe('tenant isolation (real database, real routes)', () => {
   const seeded: Record<'acme' | 'bolt', string> = { acme: '', bolt: '' };
   /** The id of the workstream each organization's seeded initiative holds. */
   const seededWorkstream: Record<'acme' | 'bolt', string> = {
+    acme: '',
+    bolt: '',
+  };
+
+  /** The id of the checkpoint each organization's seeded workstream holds. */
+  const seededCheckpoint: Record<'acme' | 'bolt', string> = {
     acme: '',
     bolt: '',
   };
@@ -126,6 +165,20 @@ describe('tenant isolation (real database, real routes)', () => {
       seededWorkstream[slug] = (
         workstream.json() as { workstream: { id: string } }
       ).workstream.id;
+
+      const checkpoint = await world.request(as, {
+        method: 'POST',
+        url: `/v1/orgs/${slug}/initiatives/${seeded[slug]}/workstreams/${seededWorkstream[slug]}/checkpoints`,
+        payload: {
+          title: `${slug === 'acme' ? 'Acme' : 'Bolt'} secret checkpoint`,
+          assigneeUserIds: [world.user(slug === 'acme' ? 'oli' : 'bob').id],
+        },
+      });
+
+      expect(checkpoint.statusCode).toBe(201);
+      seededCheckpoint[slug] = (
+        checkpoint.json() as { checkpoint: { id: string } }
+      ).checkpoint.id;
     }
   });
 
@@ -144,13 +197,16 @@ describe('tenant isolation (real database, real routes)', () => {
     const initiativeId = slug === 'bolt' ? seeded.bolt : seeded.acme;
     const workstreamId =
       slug === 'bolt' ? seededWorkstream.bolt : seededWorkstream.acme;
+    const checkpointId =
+      slug === 'bolt' ? seededCheckpoint.bolt : seededCheckpoint.acme;
 
     return world.request(as, {
       method: spec.method,
       url: `${spec.url
         .replace(':orgSlug', slug)
         .replace(':initiativeId', initiativeId)
-        .replace(':workstreamId', workstreamId)}${extra.query ?? ''}`,
+        .replace(':workstreamId', workstreamId)
+        .replace(':checkpointId', checkpointId)}${extra.query ?? ''}`,
       ...(spec.method === 'GET'
         ? {}
         : { payload: extra.payload ?? spec.payload ?? {} }),
@@ -187,12 +243,17 @@ describe('tenant isolation (real database, real routes)', () => {
           ...['ada', 'oli', 'con', 'vic'].map((name) => world.user(name).email),
           'Acme secret plan',
           'Acme secret workstream',
+          'Acme secret checkpoint',
+          // The assignee of the seeded checkpoint.
+          world.user('oli').id,
         ]
       : [
           world.bolt.id,
           world.user('bob').email,
+          world.user('bob').id,
           'Bolt secret plan',
           'Bolt secret workstream',
+          'Bolt secret checkpoint',
         ];
   }
 
@@ -1340,6 +1401,606 @@ describe('tenant isolation (real database, real routes)', () => {
         }
 
         expect(await countNamed('Bad owner ws')).toBe(0);
+      });
+    });
+
+    describe('checkpoints', () => {
+      const listUrl = (
+        slug: 'acme' | 'bolt',
+        initiativeId: string,
+        workstreamId: string,
+      ) =>
+        `/v1/orgs/${slug}/initiatives/${initiativeId}/workstreams/${workstreamId}/checkpoints`;
+      const oneUrl = (slug: 'acme' | 'bolt', id: string) =>
+        `/v1/orgs/${slug}/checkpoints/${id}`;
+      const neverExisted = '99999999-9999-4999-8999-999999999999';
+
+      interface Row {
+        id: string;
+        workstreamId: string;
+        initiativeId: string;
+        title: string;
+        status: string;
+        dueDate: string | null;
+        completedAt: string | null;
+        assigneeUserIds: string[];
+      }
+
+      /** A fresh workstream, so these tests do not share a list with the matrix. */
+      let workstreamId = '';
+      const acmeList = () => listUrl('acme', seeded.acme, workstreamId);
+
+      async function createAs(as: string, payload: Record<string, unknown>) {
+        const response = await world.request(as, {
+          method: 'POST',
+          url: acmeList(),
+          payload,
+        });
+
+        expect(response.statusCode).toBe(201);
+
+        return (response.json() as { checkpoint: Row }).checkpoint;
+      }
+
+      async function post(as: string, id: string, command: string) {
+        return world.request(as, {
+          method: 'POST',
+          url: `${oneUrl('acme', id)}/${command}`,
+        });
+      }
+
+      async function eventsOf(id: string) {
+        const { rows } = await world.database.owner.pool.query<{
+          type: string;
+          actor: string;
+          payload: unknown;
+        }>(
+          `select e.type, m.user_id as actor, e.payload
+             from activity_events e join memberships m on m.id = e.actor_membership_id
+            where e.organization_id = $1 and e.subject_id = $2
+            order by e.created_at, e.id`,
+          [world.acme.id, id],
+        );
+
+        return rows;
+      }
+
+      async function outboxTypesOf(id: string) {
+        const { rows } = await world.database.owner.pool.query<{
+          type: string;
+        }>(
+          `select type from outbox_events
+            where organization_id = $1 and payload->>'checkpointId' = $2
+            order by created_at, id`,
+          [world.acme.id, id],
+        );
+
+        return rows.map((row) => row.type);
+      }
+
+      beforeAll(async () => {
+        const response = await world.request('ada', {
+          method: 'POST',
+          url: `/v1/orgs/acme/initiatives/${seeded.acme}/workstreams`,
+          payload: { name: 'Checkpoint tests' },
+        });
+
+        workstreamId = (response.json() as { workstream: { id: string } })
+          .workstream.id;
+      });
+
+      it('creates a checkpoint, records who did it, and shows it to every role', async () => {
+        const created = await createAs('oli', {
+          title: 'Berth ready',
+          dueDate: '2027-03-01',
+          assigneeUserIds: [world.user('con').id],
+        });
+
+        expect(created).toMatchObject({
+          workstreamId,
+          initiativeId: seeded.acme,
+          title: 'Berth ready',
+          status: 'not_started',
+          dueDate: '2027-03-01',
+          completedAt: null,
+          assigneeUserIds: [world.user('con').id],
+        });
+        expect(await eventsOf(created.id)).toEqual([
+          {
+            type: 'checkpoint.created',
+            actor: world.user('oli').id,
+            payload: {
+              title: 'Berth ready',
+              workstreamId,
+              initiativeId: seeded.acme,
+              dueDate: '2027-03-01',
+              assigneeUserIds: [world.user('con').id],
+            },
+          },
+        ]);
+        expect(await outboxTypesOf(created.id)).toEqual(['checkpoint.created']);
+
+        for (const as of ['ada', 'oli', 'con', 'vic']) {
+          const read = await world.request(as, {
+            url: oneUrl('acme', created.id),
+          });
+
+          expect(read.statusCode).toBe(200);
+          expect((read.json() as { checkpoint: Row }).checkpoint.title).toBe(
+            'Berth ready',
+          );
+        }
+
+        const bolt = await world.request('bob', {
+          url: listUrl('bolt', seeded.bolt, seededWorkstream.bolt),
+        });
+
+        expect(bolt.body).not.toContain('Berth ready');
+      });
+
+      it('hides who is assigned from contributors and viewers, unless it is themselves', async () => {
+        const shared = await createAs('ada', {
+          title: 'Shared by con and oli',
+          assigneeUserIds: [world.user('con').id, world.user('oli').id],
+        });
+        const theirs = await createAs('ada', {
+          title: 'Only oli',
+          assigneeUserIds: [world.user('oli').id],
+        });
+        const assigneesSeenBy = async (as: string, id: string) => {
+          const response = await world.request(as, { url: oneUrl('acme', id) });
+          const listed = await world.request(as, {
+            url: `${acmeList()}?limit=100`,
+          });
+          const row = (listed.json() as { items: Row[] }).items.find(
+            (item) => item.id === id,
+          );
+
+          return {
+            one: (response.json() as { checkpoint: Row }).checkpoint
+              .assigneeUserIds,
+            listed: row?.assigneeUserIds,
+            body: response.body + listed.body,
+          };
+        };
+        const sorted = (ids: string[] | undefined) => [...(ids ?? [])].sort();
+        const both = [world.user('con').id, world.user('oli').id].sort();
+
+        for (const as of ['ada', 'oli']) {
+          const seen = await assigneesSeenBy(as, shared.id);
+
+          expect([sorted(seen.one), sorted(seen.listed)]).toEqual([both, both]);
+        }
+
+        const con = await assigneesSeenBy('con', shared.id);
+
+        expect([con.one, con.listed]).toEqual([
+          [world.user('con').id],
+          [world.user('con').id],
+        ]);
+        expect(con.body).not.toContain(world.user('oli').id);
+
+        const conOnTheirs = await assigneesSeenBy('con', theirs.id);
+
+        expect([conOnTheirs.one, conOnTheirs.listed]).toEqual([[], []]);
+        expect(conOnTheirs.body).not.toContain(world.user('oli').id);
+
+        for (const id of [shared.id, theirs.id]) {
+          const viewer = await assigneesSeenBy('vic', id);
+
+          expect([viewer.one, viewer.listed]).toEqual([[], []]);
+          expect(viewer.body).not.toContain(world.user('oli').id);
+          expect(viewer.body).not.toContain(world.user('con').id);
+        }
+      });
+
+      it('changes a checkpoint, records who did it, and shows the change to every role', async () => {
+        const made = await createAs('ada', {
+          title: 'Change me',
+          dueDate: '2027-01-01',
+          assigneeUserIds: [world.user('oli').id],
+        });
+        const response = await world.request('oli', {
+          method: 'PATCH',
+          url: oneUrl('acme', made.id),
+          payload: {
+            title: 'Changed',
+            dueDate: null,
+            assigneeUserIds: [world.user('con').id],
+          },
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect(
+          (response.json() as { checkpoint: Row }).checkpoint,
+        ).toMatchObject({
+          id: made.id,
+          title: 'Changed',
+          dueDate: null,
+          status: 'not_started',
+          assigneeUserIds: [world.user('con').id],
+        });
+        expect((await eventsOf(made.id)).slice(1)).toEqual([
+          {
+            type: 'checkpoint.updated',
+            actor: world.user('oli').id,
+            payload: {
+              changes: {
+                title: { from: 'Change me', to: 'Changed' },
+                dueDate: { from: '2027-01-01', to: null },
+                assigneeUserIds: {
+                  from: [world.user('oli').id],
+                  to: [world.user('con').id],
+                },
+              },
+            },
+          },
+        ]);
+
+        for (const as of ['ada', 'oli', 'con', 'vic']) {
+          const read = await world.request(as, {
+            url: oneUrl('acme', made.id),
+          });
+
+          expect((read.json() as { checkpoint: Row }).checkpoint.title).toBe(
+            'Changed',
+          );
+        }
+      });
+
+      it('writes nothing when nothing would change', async () => {
+        const made = await createAs('ada', {
+          title: 'Stays as it is',
+          dueDate: '2027-02-02',
+          assigneeUserIds: [world.user('oli').id],
+        });
+        const before = {
+          events: await eventsOf(made.id),
+          outbox: await outboxTypesOf(made.id),
+        };
+        const response = await world.request('ada', {
+          method: 'PATCH',
+          url: oneUrl('acme', made.id),
+          payload: {
+            title: 'Stays as it is',
+            dueDate: '2027-02-02',
+            assigneeUserIds: [world.user('oli').id],
+          },
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect({
+          events: await eventsOf(made.id),
+          outbox: await outboxTypesOf(made.id),
+        }).toEqual(before);
+      });
+
+      it('walks a checkpoint through its commands, with an event for each, and refuses one that does not apply', async () => {
+        const made = await createAs('ada', { title: 'Walk' });
+        const statusOf = async (command: string, as = 'oli') => {
+          const response = await post(as, made.id, command);
+
+          return {
+            code: response.statusCode,
+            body: response.json() as {
+              checkpoint?: Row;
+              error?: { code: string };
+            },
+          };
+        };
+
+        const started = await statusOf('start');
+
+        expect(started.code).toBe(200);
+        expect(started.body.checkpoint).toMatchObject({
+          status: 'in_progress',
+          completedAt: null,
+        });
+
+        const completed = await statusOf('complete', 'ada');
+
+        expect(completed.body.checkpoint).toMatchObject({
+          status: 'completed',
+        });
+        expect(completed.body.checkpoint?.completedAt).toEqual(
+          expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+        );
+
+        // A closed checkpoint refuses what does not apply, with its own code.
+        for (const command of ['start', 'cancel']) {
+          const refused = await statusOf(command);
+
+          expect(refused.code).toBe(409);
+          expect(refused.body.error?.code).toBe('invalid_status_change');
+        }
+
+        const reopened = await statusOf('reopen');
+
+        expect(reopened.body.checkpoint).toMatchObject({
+          status: 'in_progress',
+          completedAt: null,
+        });
+        expect((await statusOf('cancel')).body.checkpoint).toMatchObject({
+          status: 'cancelled',
+          completedAt: null,
+        });
+        expect((await statusOf('complete')).code).toBe(409);
+        expect((await statusOf('reopen')).body.checkpoint).toMatchObject({
+          status: 'in_progress',
+        });
+
+        expect(
+          (await eventsOf(made.id)).map((event) => [event.type, event.payload]),
+        ).toEqual([
+          ['checkpoint.created', expect.anything()],
+          ['checkpoint.started', { from: 'not_started', to: 'in_progress' }],
+          ['checkpoint.completed', { from: 'in_progress', to: 'completed' }],
+          ['checkpoint.reopened', { from: 'completed', to: 'in_progress' }],
+          ['checkpoint.cancelled', { from: 'in_progress', to: 'cancelled' }],
+          ['checkpoint.reopened', { from: 'cancelled', to: 'in_progress' }],
+        ]);
+        expect(await outboxTypesOf(made.id)).toEqual([
+          'checkpoint.created',
+          'checkpoint.started',
+          'checkpoint.completed',
+          'checkpoint.reopened',
+          'checkpoint.cancelled',
+          'checkpoint.reopened',
+        ]);
+      });
+
+      it('answers a repeated command with 200 and records nothing more', async () => {
+        const made = await createAs('ada', { title: 'Twice' });
+
+        await post('ada', made.id, 'complete');
+
+        const before = await eventsOf(made.id);
+        const again = await post('oli', made.id, 'complete');
+
+        expect(again.statusCode).toBe(200);
+        expect((again.json() as { checkpoint: Row }).checkpoint.status).toBe(
+          'completed',
+        );
+        expect(await eventsOf(made.id)).toEqual(before);
+      });
+
+      it('pages through a workstream in due date order, none last, without repeats or gaps', async () => {
+        const paged = await world.request('ada', {
+          method: 'POST',
+          url: `/v1/orgs/acme/initiatives/${seeded.acme}/workstreams`,
+          payload: { name: 'Paging' },
+        });
+        const pagedId = (paged.json() as { workstream: { id: string } })
+          .workstream.id;
+        const make = async (title: string, dueDate?: string) => {
+          const response = await world.request('ada', {
+            method: 'POST',
+            url: listUrl('acme', seeded.acme, pagedId),
+            payload: dueDate ? { title, dueDate } : { title },
+          });
+
+          expect(response.statusCode).toBe(201);
+        };
+
+        await make('C undated');
+        await make('B later', '2027-05-01');
+        await make('A undated');
+        await make('B soon', '2027-04-01');
+        await make('A soon', '2027-04-01');
+
+        const seen: string[] = [];
+        let cursor: string | null = null;
+        let pages = 0;
+
+        do {
+          const response: TestResponse = await world.request('con', {
+            url: `${listUrl('acme', seeded.acme, pagedId)}?limit=2${cursor ? `&cursor=${cursor}` : ''}`,
+          });
+          const page = response.json() as {
+            items: Row[];
+            nextCursor: string | null;
+          };
+
+          seen.push(...page.items.map((item) => item.title));
+          cursor = page.nextCursor;
+          pages += 1;
+        } while (cursor);
+
+        expect(pages).toBe(3);
+        expect(seen).toEqual([
+          'A soon',
+          'B soon',
+          'B later',
+          'A undated',
+          'C undated',
+        ]);
+      });
+
+      it('refuses a malformed cursor with 400, never 500', async () => {
+        for (const key of [
+          ['soon', 'x', seededCheckpoint.acme],
+          ['2027-02-30', 'x', seededCheckpoint.acme],
+          ['2027-03-01', 'x', 'not-an-id'],
+          ['2027-03-01', 'a\u0000b', seededCheckpoint.acme],
+          ['2027-03-01', 5, seededCheckpoint.acme],
+        ]) {
+          const response = await world.request('ada', {
+            url: `${acmeList()}?cursor=${encodeURIComponent(encodeCursor(key as never))}`,
+          });
+
+          expect(response.statusCode).toBe(400);
+          expect(response.json()).toMatchObject({
+            error: { fields: [{ path: 'cursor', code: 'invalid_cursor' }] },
+          });
+        }
+      });
+
+      it('refuses an assignee who is removed or in another organization, and writes nothing', async () => {
+        const made = await createAs('ada', {
+          title: 'Guarded',
+          assigneeUserIds: [world.user('oli').id],
+        });
+        const before = await eventsOf(made.id);
+
+        for (const userId of [world.user('gone').id, world.user('bob').id]) {
+          const creating = await world.request('ada', {
+            method: 'POST',
+            url: acmeList(),
+            payload: { title: 'Bad assignee', assigneeUserIds: [userId] },
+          });
+          const changing = await world.request('ada', {
+            method: 'PATCH',
+            url: oneUrl('acme', made.id),
+            payload: { assigneeUserIds: [world.user('oli').id, userId] },
+          });
+
+          for (const response of [creating, changing]) {
+            expect(response.statusCode).toBe(400);
+            expect(response.json()).toMatchObject({
+              error: {
+                fields: [
+                  { path: 'assigneeUserIds', code: 'not_active_member' },
+                ],
+              },
+            });
+          }
+        }
+
+        expect(await eventsOf(made.id)).toEqual(before);
+
+        const { rows } = await world.database.owner.pool.query<{
+          count: string;
+        }>("select count(*) from checkpoints where title = 'Bad assignee'");
+
+        expect(Number(rows[0]!.count)).toBe(0);
+      });
+
+      it("answers 404 for another organization's checkpoint, for a workstream of another initiative, and for one that never existed, and changes nothing", async () => {
+        const second = (
+          await world.request('ada', {
+            method: 'POST',
+            url: '/v1/orgs/acme/initiatives',
+            payload: { name: 'Initiative for the wrong checkpoint path' },
+          })
+        ).json() as { initiative: { id: string } };
+        const never = await world.request('ada', {
+          url: oneUrl('acme', neverExisted),
+        });
+        const titleOf = async (id: string) =>
+          (
+            await world.database.owner.pool.query<{ title: string }>(
+              'select title from checkpoints where id = $1',
+              [id],
+            )
+          ).rows[0]!.title;
+
+        // Another organization's checkpoint, whatever the route.
+        for (const [method, url] of [
+          ['GET', oneUrl('acme', seededCheckpoint.bolt)],
+          ['PATCH', oneUrl('acme', seededCheckpoint.bolt)],
+          ...(['start', 'complete', 'reopen', 'cancel'] as const).map(
+            (command) =>
+              [
+                'POST',
+                `${oneUrl('acme', seededCheckpoint.bolt)}/${command}`,
+              ] as const,
+          ),
+        ] as const) {
+          const response = await world.request('ada', {
+            method,
+            url,
+            ...(method === 'GET' ? {} : { payload: { title: 'Hijacked' } }),
+          });
+
+          expect(response.statusCode).toBe(404);
+          expect(response.body).not.toContain('Bolt secret checkpoint');
+        }
+
+        const foreign = await world.request('ada', {
+          url: oneUrl('acme', seededCheckpoint.bolt),
+        });
+
+        expect(withoutCorrelationId(foreign)).toEqual(
+          withoutCorrelationId(never),
+        );
+
+        // A workstream under the wrong initiative or organization, or none.
+        for (const [initiativeId, id] of [
+          [seeded.bolt, seededWorkstream.bolt],
+          [seeded.acme, seededWorkstream.bolt],
+          [second.initiative.id, workstreamId],
+          [seeded.acme, neverExisted],
+        ] as const) {
+          const listed = await world.request('ada', {
+            url: listUrl('acme', initiativeId, id),
+          });
+          const created = await world.request('ada', {
+            method: 'POST',
+            url: listUrl('acme', initiativeId, id),
+            payload: { title: 'Nowhere' },
+          });
+
+          expect(listed.statusCode).toBe(404);
+          expect(created.statusCode).toBe(404);
+        }
+
+        expect(await titleOf(seededCheckpoint.bolt)).toBe(
+          'Bolt secret checkpoint',
+        );
+
+        const { rows } = await world.database.owner.pool.query<{
+          count: string;
+        }>("select count(*) from checkpoints where title = 'Nowhere'");
+
+        expect(Number(rows[0]!.count)).toBe(0);
+
+        // An id that is no id is a 404 before the body is looked at.
+        for (const [method, url] of [
+          ['PATCH', '/v1/orgs/acme/checkpoints/not-an-id'],
+          ['POST', '/v1/orgs/acme/checkpoints/not-an-id/start'],
+          [
+            'POST',
+            `/v1/orgs/acme/initiatives/${seeded.acme}/workstreams/not-an-id/checkpoints`,
+          ],
+        ] as const) {
+          const response = await world.request('ada', {
+            method,
+            url,
+            payload: {},
+          });
+
+          expect(response.statusCode).toBe(404);
+        }
+      });
+
+      it('refuses an empty body, a null title, an id, and a status when changing one', async () => {
+        for (const payload of [
+          {},
+          { title: null },
+          { id: neverExisted },
+          { status: 'completed' },
+          { workstreamId: seededWorkstream.acme },
+        ]) {
+          const response = await world.request('ada', {
+            method: 'PATCH',
+            url: oneUrl('acme', seededCheckpoint.acme),
+            payload,
+          });
+
+          expect(response.statusCode).toBe(400);
+        }
+      });
+
+      it('refuses what PostgreSQL cannot store with 400, never 500', async () => {
+        for (const title of ['a\u0000b', 'x'.repeat(121), '   ']) {
+          const response = await world.request('ada', {
+            method: 'POST',
+            url: acmeList(),
+            payload: { title },
+          });
+
+          expect(response.statusCode).toBe(400);
+        }
       });
     });
 

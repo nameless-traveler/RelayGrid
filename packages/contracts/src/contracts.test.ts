@@ -5,11 +5,17 @@ import {
   activityEventSchema,
   activityFilterQuerySchema,
   activityQuerySchema,
+  checkpointCommands,
+  checkpointSchema,
+  checkpointStatuses,
+  createCheckpointBodySchema,
   createInitiativeBodySchema,
   createOrganizationBodySchema,
   defaultPageSize,
   errorBodySchema,
   initiativeSchema,
+  maxCheckpointAssignees,
+  maxCheckpointTitleLength,
   maxCursorLength,
   maxPageSize,
   membershipRoles,
@@ -19,6 +25,7 @@ import {
   pageQuerySchema,
   pageSchema,
   reservedSlugs,
+  updateCheckpointBodySchema,
   updateInitiativeBodySchema,
   workstreamSchema,
   createWorkstreamBodySchema,
@@ -497,5 +504,166 @@ describe('updateWorkstreamBodySchema', () => {
     const result = updateWorkstreamBodySchema.safeParse({ initiativeId: id });
 
     expect(result.success ? [] : result.error.issues).toHaveLength(1);
+  });
+});
+
+describe('createCheckpointBodySchema', () => {
+  it('takes a trimmed title, an optional due date, and optional assignees', () => {
+    expect(
+      createCheckpointBodySchema.parse({ title: '  Berth ready  ' }),
+    ).toEqual({ title: 'Berth ready' });
+    expect(
+      createCheckpointBodySchema.parse({
+        title: 'Berth ready',
+        dueDate: '2027-03-01',
+        assigneeUserIds: [id],
+      }),
+    ).toEqual({
+      title: 'Berth ready',
+      dueDate: '2027-03-01',
+      assigneeUserIds: [id],
+    });
+    expect(
+      createCheckpointBodySchema.parse({ title: 'x', dueDate: null }),
+    ).toEqual({ title: 'x', dueDate: null });
+  });
+
+  it('keeps the name rules of an initiative for the title', () => {
+    expect(maxCheckpointTitleLength).toBe(maxInitiativeNameLength);
+
+    for (const title of [
+      '',
+      '   ',
+      'a\nb',
+      'a\u0000b',
+      'x'.repeat(maxCheckpointTitleLength + 1),
+    ]) {
+      expect(createCheckpointBodySchema.safeParse({ title }).success).toBe(
+        false,
+      );
+    }
+  });
+
+  it('limits the assignees to a few distinct ids', () => {
+    const other = '22222222-2222-4222-8222-222222222222';
+    const many = Array.from(
+      { length: maxCheckpointAssignees + 1 },
+      (_, index) =>
+        `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+    );
+
+    expect(
+      createCheckpointBodySchema.safeParse({
+        title: 'x',
+        assigneeUserIds: many.slice(0, maxCheckpointAssignees),
+      }).success,
+    ).toBe(true);
+    expect(
+      createCheckpointBodySchema.safeParse({
+        title: 'x',
+        assigneeUserIds: many,
+      }).success,
+    ).toBe(false);
+    expect(
+      createCheckpointBodySchema.safeParse({
+        title: 'x',
+        assigneeUserIds: [id, other, id],
+      }).success,
+    ).toBe(false);
+  });
+
+  it.each([
+    ['a missing title', {}],
+    ['a due date that is not a date', { title: 'x', dueDate: '2027-02-30' }],
+    ['a due date with a time', { title: 'x', dueDate: '2027-03-01T10:00:00Z' }],
+    ['an assignee that is not an id', { title: 'x', assigneeUserIds: ['ada'] }],
+    ['an id chosen by the client', { title: 'x', id }],
+    ['a status chosen in the body', { title: 'x', status: 'completed' }],
+    ['a workstream chosen in the body', { title: 'x', workstreamId: id }],
+    ['an organization chosen in the body', { title: 'x', organizationId: id }],
+  ])('refuses %s', (_, body) => {
+    expect(createCheckpointBodySchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('updateCheckpointBodySchema', () => {
+  it('takes any one field, and null clears the due date', () => {
+    expect(updateCheckpointBodySchema.parse({ title: '  Quay  ' })).toEqual({
+      title: 'Quay',
+    });
+    expect(updateCheckpointBodySchema.parse({ dueDate: null })).toEqual({
+      dueDate: null,
+    });
+    expect(updateCheckpointBodySchema.parse({ assigneeUserIds: [] })).toEqual({
+      assigneeUserIds: [],
+    });
+  });
+
+  it.each([
+    ['an empty body', {}],
+    ['a title that is blank', { title: '  ' }],
+    ['a null title', { title: null }],
+    ['a null assignee list', { assigneeUserIds: null }],
+    ['a status', { status: 'completed' }],
+    ['a workstream', { workstreamId: id }],
+  ])('refuses %s', (_, body) => {
+    expect(updateCheckpointBodySchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('checkpointSchema', () => {
+  const checkpoint = {
+    id,
+    workstreamId: id,
+    initiativeId: id,
+    title: 'Berth ready',
+    status: 'not_started',
+    dueDate: null,
+    completedAt: null,
+    assigneeUserIds: [],
+    createdAt: '2027-01-01T00:00:00.000Z',
+    updatedAt: '2027-01-01T00:00:00.000Z',
+  };
+
+  it('accepts a checkpoint with and without a due date and a completion time', () => {
+    expect(checkpointSchema.safeParse(checkpoint).success).toBe(true);
+    expect(
+      checkpointSchema.safeParse({
+        ...checkpoint,
+        status: 'completed',
+        dueDate: '2027-03-01',
+        completedAt: '2027-03-01T10:00:00.000Z',
+        assigneeUserIds: [id],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('needs every field and a known status', () => {
+    for (const field of Object.keys(checkpoint)) {
+      const rest = Object.fromEntries(
+        Object.entries(checkpoint).filter(([key]) => key !== field),
+      );
+
+      expect(checkpointSchema.safeParse(rest).success).toBe(false);
+    }
+
+    expect(
+      checkpointSchema.safeParse({ ...checkpoint, status: 'done' }).success,
+    ).toBe(false);
+  });
+
+  it('lists the statuses and the commands the API knows', () => {
+    expect(checkpointStatuses).toEqual([
+      'not_started',
+      'in_progress',
+      'completed',
+      'cancelled',
+    ]);
+    expect(checkpointCommands).toEqual([
+      'start',
+      'complete',
+      'reopen',
+      'cancel',
+    ]);
   });
 });
