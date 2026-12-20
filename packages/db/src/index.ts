@@ -33,6 +33,20 @@ export {
   type ActivityRow,
 } from './repositories/activity.js';
 export {
+  createDependencyRepository,
+  lockDependencyGraph,
+  type AddDependencyResult,
+  type Dependency,
+  type DependencyContext,
+  type DependencyRepository,
+  type NewDependency,
+} from './repositories/dependencies.js';
+export {
+  findDependencyProblem,
+  type DependencyEdge,
+  type DependencyProblem,
+} from './repositories/dependency-rules.js';
+export {
   createInitiativeRepository,
   datesOrdered,
   type CreateInitiativeResult,
