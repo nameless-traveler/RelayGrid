@@ -71,6 +71,20 @@
       "when": 1797240990127,
       "tag": "0009_activity_events_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797682033485,
+      "tag": "0010_checkpoints",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797682042125,
+      "tag": "0011_checkpoints_policies",
+      "breakpoints": true
     }
   ]
 }
