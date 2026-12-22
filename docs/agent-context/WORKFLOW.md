@@ -10,6 +10,17 @@ How a coding agent delivers work in this repository. [`AGENTS.md`](../../AGENTS.
 - [ADR 0007](../adr/0007-standard-api-error-body-and-cursor-pagination.md) and [ADR 0008](../adr/0008-outbox-table-relay-access-and-retention.md) were accepted by the agent on that delegated authority. The owner may change them.
 - Replies are short: what changed, what the owner must do next (the exact commands), and the next step. No recap of the work.
 
+### Starting a session
+
+The repository carries the state, not the chat, so a new session needs only this first message (the owner starts a new chat after each merged step, or whenever a chat has grown long, because a long chat spends the usage limit faster):
+
+```text
+Repo: https://github.com/nameless-traveler/relaygrid
+Read AGENTS.md and follow its Hard rules. Your task is the next step in docs/agent-context/NEXT_TASK.md. Do only that step as one patch, then stop and wait for me.
+```
+
+Start from the latest `origin/main` (`git fetch origin`), and check that `NEXT_TASK.md` there names the step you were given: if a pull request was merged after the owner's message, the file may already have moved on. If the task and the file disagree, ask one question.
+
 ## Delivering one backlog step
 
 1. `git fetch origin && git switch main && git pull --ff-only origin main`, then a branch from it named like `rg-004/redis`. One branch and one pull request per step.
@@ -66,10 +77,13 @@ pnpm db:migrate && pnpm test:integration
 $S/services.sh stop                                        # when done: stops only what it started
 ```
 
+PostgreSQL and Redis in the sandbox stop while a session sits idle (for example overnight). Before any test, break-check, or real run after a pause, run `$S/services.sh stop`, then `start-db`, `eval "$($S/services.sh env)"`, and `pnpm db:migrate` again; a refused connection (`ECONNREFUSED 127.0.0.1:5432`) means this happened, not that the change is broken.
+
 After the integration tests, confirm the runtime role still logs in (`PGPASSWORD=relaygrid_app psql -h 127.0.0.1 -U relaygrid_app -d relaygrid -c 'select 1'`) before you stop the servers. If a needed tool is missing, say which one, why it matters, and the command that verifies the change, as `AGENTS.md` requires.
 
 ## Pitfalls that already cost a round trip
 
+- **Browser tests in the sandbox.** The sandbox's Chromium can be a release behind the one the repository's Playwright expects, so `pnpm exec playwright test` fails to launch. Run it with an uncommitted `apps/web/playwright.local.config.ts` that spreads the base config and sets `use.launchOptions.executablePath` to the installed Chromium (`ls /opt/pw-browsers`), with the stack up (`real-run`'s `start-app`), as `cd apps/web && pnpm exec playwright test -c playwright.local.config.ts`. Delete that file and `apps/web/test-results` before you commit. CI runs the repository's own config.
 - **Shared role password.** `relaygrid_app` is cluster-wide. A test that changes its password and does not restore it makes every later API start answer `/health/ready` with `503`.
 - **Better Auth in tests.** It skips its origin and callback checks in a test environment, so `better-auth.ts` pins `disableOriginCheck: false`. The log line `Invalid callbackURL: https://evil.example/` in test output is that protection working; a test sends the hostile URL on purpose.
 - **Fastify `onRoute`.** A hook added after `createApiServer` misses routes registered at creation. Use `server.printRoutes()` with `pathsInRouteTable` and `server.hasRoute()`, as `apps/api/src/openapi.test.ts` does.
