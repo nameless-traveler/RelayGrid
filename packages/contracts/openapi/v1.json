@@ -29,6 +29,10 @@
       "description": "Streams of work inside an initiative."
     },
     {
+      "name": "Checkpoints",
+      "description": "Delivery commitments inside a workstream."
+    },
+    {
       "name": "Activity",
       "description": "The append-only record of what members did."
     }
@@ -796,6 +800,478 @@
         }
       }
     },
+    "/v1/orgs/{orgSlug}/initiatives/{initiativeId}/workstreams/{workstreamId}/checkpoints": {
+      "get": {
+        "operationId": "listCheckpoints",
+        "summary": "List the checkpoints of a workstream",
+        "description": "Ordered by due date (checkpoints with no due date last), then title, then id. Every member of the organization may list them, but only owners and operators see who is assigned to each one; anyone else sees only themselves, on a checkpoint they are assigned to.",
+        "tags": [
+          "Checkpoints"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/InitiativeId"
+          },
+          {
+            "$ref": "#/components/parameters/WorkstreamId"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many items to return, at most 100.",
+            "schema": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The `nextCursor` of the previous page. Treat it as opaque.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of checkpoints.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckpointPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createCheckpoint",
+        "summary": "Create a checkpoint in a workstream",
+        "description": "Owners and operators only. The server chooses the id, and the checkpoint starts as `not_started`. Every assignee must be an active member of the organization (`not_active_member` on `assigneeUserIds`). The creation is recorded as an activity event for the caller.",
+        "tags": [
+          "Checkpoints"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/InitiativeId"
+          },
+          {
+            "$ref": "#/components/parameters/WorkstreamId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCheckpointRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new checkpoint.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckpointResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgSlug}/checkpoints/{checkpointId}": {
+      "get": {
+        "operationId": "getCheckpoint",
+        "summary": "Get a checkpoint",
+        "description": "Every member of the organization may read it, but only owners and operators see who is assigned; anyone else sees only themselves, when they are assigned.",
+        "tags": [
+          "Checkpoints"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/CheckpointId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The checkpoint.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckpointResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateCheckpoint",
+        "summary": "Change a checkpoint",
+        "description": "Owners and operators only. Send only the fields that change; `null` clears the due date, and a list replaces the assignees. A newly named assignee must be an active member (`not_active_member` on `assigneeUserIds`). When nothing would change, nothing is written. Each change is recorded as an activity event for the caller. The status and the workstream never change here; see the status commands.",
+        "tags": [
+          "Checkpoints"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/CheckpointId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCheckpointRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The checkpoint after the change.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckpointResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/start": {
+      "post": {
+        "operationId": "startCheckpoint",
+        "summary": "Start a checkpoint",
+        "description": "Owners and operators only. No body. `not_started` to `in_progress`. A checkpoint that is already `in_progress` stays as it is and nothing is written. From `completed` or `cancelled` it is refused; use `reopen`. A change is recorded as an activity event for the caller.",
+        "tags": [
+          "Checkpoints"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/CheckpointId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The checkpoint after the command.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckpointResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/InvalidStatusChange"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/complete": {
+      "post": {
+        "operationId": "completeCheckpoint",
+        "summary": "Complete a checkpoint",
+        "description": "Owners and operators only. No body. `not_started` or `in_progress` to `completed`, which sets `completedAt`. A checkpoint that is already `completed` stays as it is and nothing is written. From `cancelled` it is refused; use `reopen` first. Completing does not look at the checkpoint's dependencies. A change is recorded as an activity event for the caller.",
+        "tags": [
+          "Checkpoints"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/CheckpointId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The checkpoint after the command.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckpointResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/InvalidStatusChange"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/reopen": {
+      "post": {
+        "operationId": "reopenCheckpoint",
+        "summary": "Reopen a checkpoint",
+        "description": "Owners and operators only. No body. `completed` or `cancelled` to `in_progress`, which clears `completedAt`. A checkpoint that is already open (`not_started` or `in_progress`) stays as it is and nothing is written. A change is recorded as an activity event for the caller.",
+        "tags": [
+          "Checkpoints"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/CheckpointId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The checkpoint after the command.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckpointResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/InvalidStatusChange"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/cancel": {
+      "post": {
+        "operationId": "cancelCheckpoint",
+        "summary": "Cancel a checkpoint",
+        "description": "Owners and operators only. No body. `not_started` or `in_progress` to `cancelled`, for a checkpoint that no longer applies. A checkpoint that is already `cancelled` stays as it is and nothing is written. From `completed` it is refused; use `reopen` first. A change is recorded as an activity event for the caller.",
+        "tags": [
+          "Checkpoints"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/CheckpointId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The checkpoint after the command.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckpointResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/InvalidStatusChange"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/v1/orgs/{orgSlug}/activity": {
       "get": {
         "operationId": "listActivity",
@@ -958,6 +1434,159 @@
           "items",
           "nextCursor"
         ]
+      },
+      "Checkpoint": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workstreamId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "initiativeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The initiative that holds the checkpoint workstream."
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CheckpointStatus"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set exactly when the status is `completed`."
+          },
+          "assigneeUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The `userId`s of the assignees. Owners and operators see every assignee; anyone else sees only themselves, when they are one, and nobody else."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "workstreamId",
+          "initiativeId",
+          "title",
+          "status",
+          "dueDate",
+          "completedAt",
+          "assigneeUserIds",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CheckpointPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Checkpoint"
+            }
+          },
+          "nextCursor": {
+            "description": "Pass it back as `cursor` for the next page; null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "CheckpointResponse": {
+        "type": "object",
+        "properties": {
+          "checkpoint": {
+            "$ref": "#/components/schemas/Checkpoint"
+          }
+        },
+        "required": [
+          "checkpoint"
+        ]
+      },
+      "CheckpointStatus": {
+        "type": "string",
+        "enum": [
+          "not_started",
+          "in_progress",
+          "completed",
+          "cancelled"
+        ]
+      },
+      "CreateCheckpointRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Shown in lists and headings."
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "description": "A calendar date, `YYYY-MM-DD`, from 2000-01-01 to 2100-12-31."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assigneeUserIds": {
+            "maxItems": 25,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The `userId`s of the active members of the organization who are responsible for the checkpoint, at most 25, each once. The whole list is the new set."
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
       },
       "CreateInitiativeRequest": {
         "type": "object",
@@ -1344,6 +1973,38 @@
           "organization"
         ]
       },
+      "UpdateCheckpointRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "description": "A calendar date, `YYYY-MM-DD`, from 2000-01-01 to 2100-12-31."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assigneeUserIds": {
+            "maxItems": 25,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The `userId`s of the active members of the organization who are responsible for the checkpoint, at most 25, each once. The whole list is the new set."
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateInitiativeRequest": {
         "type": "object",
         "properties": {
@@ -1548,6 +2209,16 @@
           "format": "uuid"
         }
       },
+      "CheckpointId": {
+        "name": "checkpointId",
+        "in": "path",
+        "required": true,
+        "description": "The checkpoint's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
       "WorkstreamId": {
         "name": "workstreamId",
         "in": "path",
@@ -1678,6 +2349,28 @@
               "error": {
                 "code": "slug_taken",
                 "message": "That slug is already in use.",
+                "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+              }
+            }
+          }
+        }
+      },
+      "InvalidStatusChange": {
+        "description": "The command does not apply to the checkpoint as it is now, for example completing one that was cancelled (`invalid_status_change`). A command that would leave the status as it is does nothing and succeeds.",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            },
+            "example": {
+              "error": {
+                "code": "invalid_status_change",
+                "message": "The checkpoint is cancelled, so that change does not apply.",
                 "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
               }
             }

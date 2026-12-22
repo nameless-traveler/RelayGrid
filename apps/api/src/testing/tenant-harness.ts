@@ -1,5 +1,6 @@
 import {
   createActivityRepository,
+  createCheckpointRepository,
   createInitiativeRepository,
   createWorkstreamRepository,
   createOrganizationRepository,
@@ -92,6 +93,7 @@ export async function createTenantWorld(): Promise<TenantWorld> {
     logger: createLogger({ level: 'silent', service: 'api' }),
     activity: createActivityRepository(db),
     auth,
+    checkpoints: createCheckpointRepository(db),
     initiatives: createInitiativeRepository(db),
     organizations,
     workstreams: createWorkstreamRepository(db),

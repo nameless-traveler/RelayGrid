@@ -1,6 +1,10 @@
 import {
   activityPageSchema,
   activitySubjectTypePattern as contractSubjectTypePattern,
+  checkpointPageSchema,
+  checkpointResponseSchema,
+  checkpointStatuses as contractCheckpointStatuses,
+  createCheckpointBodySchema,
   createInitiativeBodySchema,
   createOrganizationBodySchema,
   errorBodySchema,
@@ -12,6 +16,7 @@ import {
   organizationListResponseSchema,
   organizationMemberPageSchema,
   organizationResponseSchema,
+  updateCheckpointBodySchema,
   updateInitiativeBodySchema,
   updateWorkstreamBodySchema,
   workstreamPageSchema,
@@ -19,6 +24,7 @@ import {
 } from '@relaygrid/contracts';
 import {
   activitySubjectTypePattern as databaseSubjectTypePattern,
+  checkpointStatuses as databaseCheckpointStatuses,
   initiativeStatuses as databaseStatuses,
   membershipRoles as databaseRoles,
 } from '@relaygrid/db';
@@ -66,6 +72,10 @@ describe('API responses match @relaygrid/contracts', () => {
 
   it('uses the same initiative statuses as the database check', () => {
     expect(contractStatuses).toEqual(databaseStatuses);
+  });
+
+  it('uses the same checkpoint statuses as the database check', () => {
+    expect(contractCheckpointStatuses).toEqual(databaseCheckpointStatuses);
   });
 
   it('uses the same subject type rule as the database check', () => {
@@ -390,6 +400,190 @@ describe('API responses match @relaygrid/contracts', () => {
         payload: { ownerUserId: world.user('bob').id },
       }),
       400,
+    );
+  });
+
+  it('describes the checkpoint routes, a page of checkpoints, and their errors', async () => {
+    const initiative = initiativeResponseSchema.parse(
+      (
+        await world.request('ada', {
+          method: 'POST',
+          url: `/v1/orgs/${world.acme.slug}/initiatives`,
+          payload: { name: 'Contract checkpoints' },
+        })
+      ).json(),
+    ).initiative;
+    const workstream = workstreamResponseSchema.parse(
+      (
+        await world.request('ada', {
+          method: 'POST',
+          url: `/v1/orgs/${world.acme.slug}/initiatives/${initiative.id}/workstreams`,
+          payload: { name: 'Contract checkpoint workstream' },
+        })
+      ).json(),
+    ).workstream;
+    const base = `/v1/orgs/${world.acme.slug}/initiatives/${initiative.id}/workstreams/${workstream.id}/checkpoints`;
+    const one = (id: string) => `/v1/orgs/${world.acme.slug}/checkpoints/${id}`;
+    const body = {
+      title: 'Contract checkpoint',
+      dueDate: '2027-03-01',
+      assigneeUserIds: [world.user('con').id],
+    };
+
+    expect(createCheckpointBodySchema.safeParse(body).success).toBe(true);
+
+    for (const title of ['Contract cp one', 'Contract cp two']) {
+      const created = await world.request('oli', {
+        method: 'POST',
+        url: base,
+        payload: { ...body, title },
+      });
+
+      expectContract(checkpointResponseSchema, created, 201);
+      expect(checkpointResponseSchema.parse(created.json()).checkpoint).toEqual(
+        expect.objectContaining({
+          workstreamId: workstream.id,
+          initiativeId: initiative.id,
+          title,
+          status: 'not_started',
+          dueDate: '2027-03-01',
+          completedAt: null,
+          assigneeUserIds: [world.user('con').id],
+        }),
+      );
+    }
+
+    const first = await world.request('vic', { url: `${base}?limit=1` });
+
+    expectContract(checkpointPageSchema, first, 200);
+
+    const { items, nextCursor } = checkpointPageSchema.parse(first.json());
+
+    expect(items).toHaveLength(1);
+    expect(items[0]!.assigneeUserIds).toEqual([]);
+    expect(nextCursor).toEqual(expect.any(String));
+    expectContract(
+      checkpointPageSchema,
+      await world.request('con', {
+        url: `${base}?limit=100&cursor=${nextCursor}`,
+      }),
+      200,
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('ada', {
+        url: `/v1/orgs/${world.acme.slug}/initiatives/${initiative.id}/workstreams/99999999-9999-4999-8999-999999999999/checkpoints`,
+      }),
+      404,
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('vic', {
+        method: 'POST',
+        url: base,
+        payload: body,
+      }),
+      403,
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('ada', {
+        method: 'POST',
+        url: base,
+        payload: { ...body, title: ' ' },
+      }),
+      400,
+    );
+
+    const badAssignee = await world.request('ada', {
+      method: 'POST',
+      url: base,
+      payload: { ...body, assigneeUserIds: [world.user('bob').id] },
+    });
+
+    expectContract(errorBodySchema, badAssignee, 400);
+    expect(errorBodySchema.parse(badAssignee.json()).error.fields).toEqual([
+      { path: 'assigneeUserIds', code: 'not_active_member' },
+    ]);
+
+    // One checkpoint: read by a viewer, changed by an operator.
+    const id = items[0]!.id;
+    const changes = { title: 'Contract cp renamed', dueDate: null };
+
+    expect(updateCheckpointBodySchema.safeParse(changes).success).toBe(true);
+    expectContract(
+      checkpointResponseSchema,
+      await world.request('vic', { url: one(id) }),
+      200,
+    );
+
+    const patched = await world.request('oli', {
+      method: 'PATCH',
+      url: one(id),
+      payload: changes,
+    });
+
+    expectContract(checkpointResponseSchema, patched, 200);
+    expect(checkpointResponseSchema.parse(patched.json()).checkpoint).toEqual(
+      expect.objectContaining({
+        id,
+        title: 'Contract cp renamed',
+        dueDate: null,
+      }),
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('vic', {
+        method: 'PATCH',
+        url: one(id),
+        payload: changes,
+      }),
+      403,
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('ada', {
+        method: 'PATCH',
+        url: one(id),
+        payload: {},
+      }),
+      400,
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('ada', { url: one(initiative.id) }),
+      404,
+    );
+
+    // The commands: each answers the checkpoint, and one that does not apply
+    // answers the documented 409.
+    for (const command of ['start', 'complete', 'reopen', 'cancel']) {
+      expectContract(
+        checkpointResponseSchema,
+        await world.request('oli', {
+          method: 'POST',
+          url: `${one(id)}/${command}`,
+        }),
+        200,
+      );
+    }
+
+    const refused = await world.request('oli', {
+      method: 'POST',
+      url: `${one(id)}/complete`,
+    });
+
+    expectContract(errorBodySchema, refused, 409);
+    expect(errorBodySchema.parse(refused.json()).error.code).toBe(
+      'invalid_status_change',
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('vic', {
+        method: 'POST',
+        url: `${one(id)}/start`,
+      }),
+      403,
     );
   });
 

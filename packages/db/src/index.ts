@@ -33,6 +33,21 @@ export {
   type ActivityRow,
 } from './repositories/activity.js';
 export {
+  createCheckpointRepository,
+  noDueDateKey,
+  type Checkpoint,
+  type CheckpointChanges,
+  type CheckpointCommandName,
+  type CheckpointCommandResult,
+  type CheckpointContext,
+  type CheckpointPage,
+  type CheckpointProblem,
+  type CheckpointRepository,
+  type CreateCheckpointResult,
+  type NewCheckpoint,
+  type UpdateCheckpointResult,
+} from './repositories/checkpoints.js';
+export {
   createDependencyRepository,
   lockDependencyGraph,
   type AddDependencyResult,

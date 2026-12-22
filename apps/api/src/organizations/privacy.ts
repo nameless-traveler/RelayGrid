@@ -24,3 +24,27 @@ export function maskOwner<T extends { readonly ownerUserId: string | null }>(
     ? record
     : { ...record, ownerUserId: null };
 }
+
+/**
+ * The same rule for a record with several assignees (a checkpoint). Owners
+ * and operators see every assignee. A contributor or viewer sees only
+ * themselves, when they are one, so the list cannot tell them who else the
+ * work is assigned to, or how many people share it. Apply this in the route,
+ * after the page is built, so ordering and cursors are unchanged.
+ */
+export function maskAssignees<
+  T extends { readonly assigneeUserIds: readonly string[] },
+>(request: FastifyRequest, record: T): T {
+  const { member } = getTenant(request);
+
+  if (member.role === 'owner' || member.role === 'operator') {
+    return record;
+  }
+
+  return {
+    ...record,
+    assigneeUserIds: record.assigneeUserIds.filter(
+      (userId) => userId === member.userId,
+    ),
+  };
+}
