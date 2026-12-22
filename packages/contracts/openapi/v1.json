@@ -33,6 +33,10 @@
       "description": "Delivery commitments inside a workstream."
     },
     {
+      "name": "Dependencies",
+      "description": "Which checkpoint blocks which."
+    },
+    {
       "name": "Activity",
       "description": "The append-only record of what members did."
     }
@@ -1272,6 +1276,188 @@
         }
       }
     },
+    "/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/dependencies": {
+      "get": {
+        "operationId": "listCheckpointDependencies",
+        "summary": "List what blocks a checkpoint and what it blocks",
+        "description": "Every member of the organization may read it. What blocks the checkpoint comes first, then what it blocks. The other checkpoint may be in another initiative. Completed checkpoints stay listed; see each `status`.",
+        "tags": [
+          "Dependencies"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/CheckpointId"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many items to return, at most 100.",
+            "schema": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The `nextCursor` of the previous page. Treat it as opaque.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of dependencies.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckpointDependencyPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgSlug}/dependencies": {
+      "post": {
+        "operationId": "addDependency",
+        "summary": "Make one checkpoint block another",
+        "description": "Owners and operators only. The two checkpoints may be in different initiatives of the organization. Refused on `toCheckpointId` with `self_dependency`, `duplicate_dependency`, or `would_create_cycle`. A checkpoint that is not in the organization is a `404`. The new edge is recorded as an activity event for the caller.",
+        "tags": [
+          "Dependencies"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDependencyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new dependency.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DependencyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgSlug}/dependencies/{dependencyId}": {
+      "delete": {
+        "operationId": "removeDependency",
+        "summary": "Remove a dependency",
+        "description": "Owners and operators only. The checkpoints stay. The removal is recorded as an activity event for the caller.",
+        "tags": [
+          "Dependencies"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/DependencyId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The dependency is gone.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/v1/orgs/{orgSlug}/activity": {
       "get": {
         "operationId": "listActivity",
@@ -1510,6 +1696,101 @@
           "updatedAt"
         ]
       },
+      "CheckpointDependency": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of the edge, which removing it takes."
+          },
+          "direction": {
+            "$ref": "#/components/schemas/DependencyDirection"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checkpoint": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string"
+              },
+              "status": {
+                "$ref": "#/components/schemas/CheckpointStatus"
+              },
+              "dueDate": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "workstreamId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "workstreamName": {
+                "type": "string"
+              },
+              "initiativeId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "initiativeName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "status",
+              "dueDate",
+              "workstreamId",
+              "workstreamName",
+              "initiativeId",
+              "initiativeName"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "direction",
+          "createdAt",
+          "checkpoint"
+        ]
+      },
+      "CheckpointDependencyPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckpointDependency"
+            }
+          },
+          "nextCursor": {
+            "description": "Pass it back as `cursor` for the next page; null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
       "CheckpointPage": {
         "type": "object",
         "properties": {
@@ -1585,6 +1866,26 @@
         },
         "required": [
           "title"
+        ],
+        "additionalProperties": false
+      },
+      "CreateDependencyRequest": {
+        "type": "object",
+        "properties": {
+          "fromCheckpointId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The checkpoint that blocks: it has to be finished first."
+          },
+          "toCheckpointId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The checkpoint that is blocked by `fromCheckpointId`."
+          }
+        },
+        "required": [
+          "fromCheckpointId",
+          "toCheckpointId"
         ],
         "additionalProperties": false
       },
@@ -1691,6 +1992,51 @@
           "name"
         ],
         "additionalProperties": false
+      },
+      "Dependency": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromCheckpointId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toCheckpointId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromCheckpointId",
+          "toCheckpointId",
+          "createdAt"
+        ]
+      },
+      "DependencyDirection": {
+        "type": "string",
+        "enum": [
+          "blocked_by",
+          "blocks"
+        ]
+      },
+      "DependencyResponse": {
+        "type": "object",
+        "properties": {
+          "dependency": {
+            "$ref": "#/components/schemas/Dependency"
+          }
+        },
+        "required": [
+          "dependency"
+        ]
       },
       "ErrorBody": {
         "type": "object",
@@ -2214,6 +2560,16 @@
         "in": "path",
         "required": true,
         "description": "The checkpoint's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "DependencyId": {
+        "name": "dependencyId",
+        "in": "path",
+        "required": true,
+        "description": "The dependency's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
         "schema": {
           "type": "string",
           "format": "uuid"

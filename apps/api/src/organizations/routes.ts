@@ -8,6 +8,8 @@ import type { ActivityService } from '../activity/port.js';
 import { registerActivityRoutes } from '../activity/routes.js';
 import type { CheckpointService } from '../checkpoints/port.js';
 import { registerCheckpointRoutes } from '../checkpoints/routes.js';
+import type { DependencyService } from '../dependencies/port.js';
+import { registerDependencyRoutes } from '../dependencies/routes.js';
 import type { InitiativeService } from '../initiatives/port.js';
 import { registerInitiativeRoutes } from '../initiatives/routes.js';
 import type { WorkstreamService } from '../workstreams/port.js';
@@ -29,6 +31,7 @@ export interface OrganizationRoutesOptions {
   /** Enables the initiative routes under `/v1/orgs/:orgSlug`. */
   readonly activity?: ActivityService | undefined;
   readonly checkpoints?: CheckpointService | undefined;
+  readonly dependencies?: DependencyService | undefined;
   readonly initiatives?: InitiativeService | undefined;
   readonly workstreams?: WorkstreamService | undefined;
   /** Rejects requests without a session; sets `request.authSession`. */
@@ -45,6 +48,7 @@ export function registerOrganizationRoutes(
   {
     activity,
     checkpoints,
+    dependencies,
     initiatives,
     organizations,
     requireSession,
@@ -122,6 +126,10 @@ export function registerOrganizationRoutes(
 
       if (checkpoints) {
         registerCheckpointRoutes(scope, { checkpoints });
+      }
+
+      if (dependencies) {
+        registerDependencyRoutes(scope, { dependencies });
       }
 
       if (activity) {

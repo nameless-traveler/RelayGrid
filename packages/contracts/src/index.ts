@@ -3,6 +3,7 @@ export * from './activity.js';
 export * from './initiatives.js';
 export * from './workstreams.js';
 export * from './checkpoints.js';
+export * from './dependencies.js';
 export * from './me.js';
 export * from './organizations.js';
 export * from './pagination.js';

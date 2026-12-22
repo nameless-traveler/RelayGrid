@@ -127,7 +127,7 @@ The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-u
 
 ### RG-006: Add checkpoints and dependencies
 
-**Status:** In progress (steps 1 to 3 of 5, the tables, the rules for adding an edge, and the checkpoint API, are done; the steps are in [`NEXT_TASK.md`](agent-context/NEXT_TASK.md))
+**Status:** In progress (steps 1 to 4 of 5, the tables, the rules for adding an edge, the checkpoint API, and the dependency API, are done; the steps are in [`NEXT_TASK.md`](agent-context/NEXT_TASK.md))
 
 **Outcome:** Teams can express meaningful delivery commitments and blockers.
 

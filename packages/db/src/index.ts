@@ -51,10 +51,14 @@ export {
   createDependencyRepository,
   lockDependencyGraph,
   type AddDependencyResult,
+  type CheckpointDependency,
   type Dependency,
   type DependencyContext,
+  type DependencyDirection,
+  type DependencyPage,
   type DependencyRepository,
   type NewDependency,
+  type RemoveDependencyResult,
 } from './repositories/dependencies.js';
 export {
   findDependencyProblem,

@@ -18,6 +18,14 @@ export type {
   UpdateCheckpointResult,
 } from './checkpoints/port.js';
 export type {
+  AddDependencyResult,
+  CheckpointDependency,
+  Dependency,
+  DependencyService,
+  NewDependency,
+  RemoveDependencyResult,
+} from './dependencies/port.js';
+export type {
   CreateInitiativeResult,
   Initiative,
   InitiativeService,

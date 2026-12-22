@@ -24,6 +24,11 @@ import {
   updateCheckpointBodySchema,
 } from './checkpoints.js';
 import {
+  checkpointDependencyPageSchema,
+  createDependencyBodySchema,
+  dependencyResponseSchema,
+} from './dependencies.js';
+import {
   createWorkstreamBodySchema,
   updateWorkstreamBodySchema,
   workstreamPageSchema,
@@ -42,7 +47,7 @@ export const openApiDocumentVersion = '0.1.0';
 
 type JsonObject = Record<string, unknown>;
 
-export type HttpMethod = 'get' | 'post' | 'patch';
+export type HttpMethod = 'get' | 'post' | 'patch' | 'delete';
 
 export interface OpenApiDocument {
   readonly openapi: '3.1.0';
@@ -213,11 +218,18 @@ interface OperationSpec {
   /** The query string of a list that takes more than `limit` and `cursor`; it replaces the plain page parameters. */
   readonly query?: z.ZodObject;
   readonly requestBody?: z.ZodType;
-  readonly success: {
-    readonly status: '200' | '201';
-    readonly description: string;
-    readonly schema: z.ZodType;
-  };
+  readonly success:
+    | {
+        readonly status: '200' | '201';
+        readonly description: string;
+        readonly schema: z.ZodType;
+      }
+    // No body.
+    | {
+        readonly status: '204';
+        readonly description: string;
+        readonly schema?: undefined;
+      };
   readonly errors: readonly ErrorName[];
 }
 
@@ -610,6 +622,59 @@ const operations: readonly OperationSpec[] = [
   },
   {
     method: 'get',
+    path: '/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/dependencies',
+    operationId: 'listCheckpointDependencies',
+    summary: 'List what blocks a checkpoint and what it blocks',
+    description:
+      'Every member of the organization may read it. What blocks the checkpoint comes first, then what it blocks. The other checkpoint may be in another initiative. Completed checkpoints stay listed; see each `status`.',
+    tag: 'Dependencies',
+    pathParameters: ['orgSlug', 'checkpointId'],
+    paginated: true,
+    success: {
+      status: '200',
+      description: 'One page of dependencies.',
+      schema: checkpointDependencyPageSchema,
+    },
+    errors: ['ValidationFailed', 'Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'post',
+    path: '/v1/orgs/{orgSlug}/dependencies',
+    operationId: 'addDependency',
+    summary: 'Make one checkpoint block another',
+    description:
+      'Owners and operators only. The two checkpoints may be in different initiatives of the organization. Refused on `toCheckpointId` with `self_dependency`, `duplicate_dependency`, or `would_create_cycle`. A checkpoint that is not in the organization is a `404`. The new edge is recorded as an activity event for the caller.',
+    tag: 'Dependencies',
+    pathParameters: ['orgSlug'],
+    requestBody: createDependencyBodySchema,
+    success: {
+      status: '201',
+      description: 'The new dependency.',
+      schema: dependencyResponseSchema,
+    },
+    errors: [
+      'ValidationFailed',
+      'Unauthenticated',
+      'Forbidden',
+      'NotFound',
+      'PayloadTooLarge',
+      'UnsupportedMediaType',
+    ],
+  },
+  {
+    method: 'delete',
+    path: '/v1/orgs/{orgSlug}/dependencies/{dependencyId}',
+    operationId: 'removeDependency',
+    summary: 'Remove a dependency',
+    description:
+      'Owners and operators only. The checkpoints stay. The removal is recorded as an activity event for the caller.',
+    tag: 'Dependencies',
+    pathParameters: ['orgSlug', 'dependencyId'],
+    success: { status: '204', description: 'The dependency is gone.' },
+    errors: ['Unauthenticated', 'Forbidden', 'NotFound'],
+  },
+  {
+    method: 'get',
     path: '/v1/orgs/{orgSlug}/activity',
     operationId: 'listActivity',
     summary: 'List the activity of an organization',
@@ -652,6 +717,14 @@ const pathParameters: Record<string, JsonObject> = {
       "The checkpoint's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
     schema: tidy(z.toJSONSchema(z.uuid(), jsonSchemaOptions)),
   },
+  dependencyId: {
+    name: 'dependencyId',
+    in: 'path',
+    required: true,
+    description:
+      "The dependency's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
+    schema: tidy(z.toJSONSchema(z.uuid(), jsonSchemaOptions)),
+  },
   workstreamId: {
     name: 'workstreamId',
     in: 'path',
@@ -686,7 +759,9 @@ function buildOperation(spec: OperationSpec): JsonObject {
     [spec.success.status]: {
       description: spec.success.description,
       headers: { 'x-request-id': requestIdHeader },
-      content: jsonContent(schemaRef(spec.success.schema)),
+      ...(spec.success.schema
+        ? { content: jsonContent(schemaRef(spec.success.schema)) }
+        : {}),
     },
   };
   const errorStatuses = [...spec.errors, 'InternalError' as const]
@@ -787,6 +862,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
       {
         name: 'Checkpoints',
         description: 'Delivery commitments inside a workstream.',
+      },
+      {
+        name: 'Dependencies',
+        description: 'Which checkpoint blocks which.',
       },
       {
         name: 'Activity',
