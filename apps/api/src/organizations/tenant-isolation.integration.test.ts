@@ -116,6 +116,26 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
       allowedRoles: ['owner', 'operator'],
     }),
   ),
+  {
+    method: 'GET',
+    url: '/v1/orgs/:orgSlug/checkpoints/:checkpointId/dependencies',
+    allowedRoles: membershipRoles,
+  },
+  {
+    method: 'POST',
+    url: '/v1/orgs/:orgSlug/dependencies',
+    allowedRoles: ['owner', 'operator'],
+    // The harness swaps the placeholders for the seeded checkpoints.
+    payload: {
+      fromCheckpointId: ':blockerId',
+      toCheckpointId: ':checkpointId',
+    },
+  },
+  {
+    method: 'DELETE',
+    url: '/v1/orgs/:orgSlug/dependencies/:dependencyId',
+    allowedRoles: ['owner', 'operator'],
+  },
 ];
 
 describe('tenant isolation (real database, real routes)', () => {
@@ -128,6 +148,11 @@ describe('tenant isolation (real database, real routes)', () => {
     bolt: '',
   };
 
+  /** A second checkpoint there, which blocks the first. */
+  const seededBlocker: Record<'acme' | 'bolt', string> = {
+    acme: '',
+    bolt: '',
+  };
   /** The id of the checkpoint each organization's seeded workstream holds. */
   const seededCheckpoint: Record<'acme' | 'bolt', string> = {
     acme: '',
@@ -179,6 +204,19 @@ describe('tenant isolation (real database, real routes)', () => {
       seededCheckpoint[slug] = (
         checkpoint.json() as { checkpoint: { id: string } }
       ).checkpoint.id;
+
+      const blocker = await world.request(as, {
+        method: 'POST',
+        url: `/v1/orgs/${slug}/initiatives/${seeded[slug]}/workstreams/${seededWorkstream[slug]}/checkpoints`,
+        payload: {
+          title: `${slug === 'acme' ? 'Acme' : 'Bolt'} secret blocker`,
+        },
+      });
+
+      expect(blocker.statusCode).toBe(201);
+      seededBlocker[slug] = (
+        blocker.json() as { checkpoint: { id: string } }
+      ).checkpoint.id;
     }
   });
 
@@ -186,7 +224,46 @@ describe('tenant isolation (real database, real routes)', () => {
     await world?.close();
   });
 
-  function call(
+  /**
+   * The seeded edge of an organization, put there (by its owner) or taken
+   * away, so that each call that adds or removes one can succeed.
+   */
+  async function setEdge(
+    slug: 'acme' | 'bolt',
+    present: boolean,
+  ): Promise<string> {
+    const as = slug === 'acme' ? 'ada' : 'bob';
+    const listed = await world.request(as, {
+      url: `/v1/orgs/${slug}/checkpoints/${seededCheckpoint[slug]}/dependencies`,
+    });
+    const [found] = (listed.json() as { items: { id: string }[] }).items;
+
+    if (found && !present) {
+      await world.request(as, {
+        method: 'DELETE',
+        url: `/v1/orgs/${slug}/dependencies/${found.id}`,
+      });
+    }
+
+    if (found || !present) {
+      return found?.id ?? '';
+    }
+
+    const added = await world.request(as, {
+      method: 'POST',
+      url: `/v1/orgs/${slug}/dependencies`,
+      payload: {
+        fromCheckpointId: seededBlocker[slug],
+        toCheckpointId: seededCheckpoint[slug],
+      },
+    });
+
+    expect(added.statusCode).toBe(201);
+
+    return (added.json() as { dependency: { id: string } }).dependency.id;
+  }
+
+  async function call(
     as: string | null,
     spec: TenantRouteSpec,
     slug: string,
@@ -199,6 +276,25 @@ describe('tenant isolation (real database, real routes)', () => {
       slug === 'bolt' ? seededWorkstream.bolt : seededWorkstream.acme;
     const checkpointId =
       slug === 'bolt' ? seededCheckpoint.bolt : seededCheckpoint.acme;
+    const organization = slug === 'bolt' ? 'bolt' : 'acme';
+    let dependencyId = '';
+
+    if (spec.url.includes('dependencies')) {
+      dependencyId = await setEdge(organization, spec.method !== 'POST');
+    }
+
+    const payload = Object.fromEntries(
+      Object.entries(extra.payload ?? spec.payload ?? {}).map(
+        ([key, value]) => [
+          key,
+          value === ':blockerId'
+            ? seededBlocker[organization]
+            : value === ':checkpointId'
+              ? checkpointId
+              : value,
+        ],
+      ),
+    );
 
     return world.request(as, {
       method: spec.method,
@@ -206,10 +302,9 @@ describe('tenant isolation (real database, real routes)', () => {
         .replace(':orgSlug', slug)
         .replace(':initiativeId', initiativeId)
         .replace(':workstreamId', workstreamId)
-        .replace(':checkpointId', checkpointId)}${extra.query ?? ''}`,
-      ...(spec.method === 'GET'
-        ? {}
-        : { payload: extra.payload ?? spec.payload ?? {} }),
+        .replace(':checkpointId', checkpointId)
+        .replace(':dependencyId', dependencyId)}${extra.query ?? ''}`,
+      ...(spec.method === 'GET' ? {} : { payload }),
     });
   }
 
@@ -244,6 +339,7 @@ describe('tenant isolation (real database, real routes)', () => {
           'Acme secret plan',
           'Acme secret workstream',
           'Acme secret checkpoint',
+          'Acme secret blocker',
           // The assignee of the seeded checkpoint.
           world.user('oli').id,
         ]
@@ -254,6 +350,7 @@ describe('tenant isolation (real database, real routes)', () => {
           'Bolt secret plan',
           'Bolt secret workstream',
           'Bolt secret checkpoint',
+          'Bolt secret blocker',
         ];
   }
 

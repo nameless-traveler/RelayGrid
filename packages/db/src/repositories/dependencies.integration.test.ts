@@ -17,6 +17,7 @@ import {
   createDependencyRepository,
   lockDependencyGraph,
   type AddDependencyResult,
+  type CheckpointDependency,
   type DependencyRepository,
 } from './dependencies.js';
 import { createInitiativeRepository } from './initiatives.js';
@@ -438,6 +439,146 @@ describe('dependency repository (as the runtime role)', () => {
         ),
       ).resolves.toEqual({ ok: false, reason: 'not_a_member' });
       expect(await written()).toEqual(before);
+    });
+  });
+
+  describe('remove', () => {
+    const events = (id: string) =>
+      query<{ type: string; payload: unknown }>(
+        'select type, payload from activity_events where subject_id = $1 order by created_at',
+        [id],
+      );
+
+    it('deletes the edge once, with the activity and outbox events', async () => {
+      const [a, b] = await fresh(2);
+      const edge = await added(a!, b!);
+
+      // Two at once: one deletes and records, the other finds nothing.
+      const results = await Promise.all([
+        repository.remove(acting('ada'), edge.id),
+        repository.remove(acting('ada'), edge.id),
+      ]);
+
+      expect(results.map((result) => result.ok).sort()).toEqual([false, true]);
+      expect((await events(edge.id)).map((event) => event.type)).toEqual([
+        'dependency.added',
+        'dependency.removed',
+      ]);
+      expect((await events(edge.id))[1]!.payload).toEqual({
+        fromCheckpointId: a,
+        toCheckpointId: b,
+        fromTitle: 'C0',
+        toTitle: 'C1',
+      });
+      expect(
+        await query(
+          "select 1 from outbox_events where type = 'dependency.removed' and payload->>'dependencyId' = $1",
+          [edge.id],
+        ),
+      ).toHaveLength(1);
+      // The reverse edge is no longer a cycle.
+      expect((await add(b!, a!)).ok).toBe(true);
+    });
+
+    it("leaves another organization's edge alone, and refuses a removed member", async () => {
+      const [a, b] = await fresh(2);
+      const edge = await added(a!, b!);
+
+      expect(await repository.remove(acting('bob'), edge.id)).toEqual({
+        ok: false,
+        reason: 'not_found',
+      });
+      expect(await repository.remove(acting('gone'), edge.id)).toEqual({
+        ok: false,
+        reason: 'not_a_member',
+      });
+      expect(await events(edge.id)).toHaveLength(1);
+      expect(
+        await query('select 1 from dependency_edges where id = $1', [edge.id]),
+      ).toHaveLength(1);
+    });
+  });
+
+  describe('list', () => {
+    const list = (
+      id: string,
+      page: Parameters<DependencyRepository['list']>[2] = { limit: 50 },
+      user: 'ada' | 'bob' = 'ada',
+    ) => repository.list(acting(user), id, page);
+
+    it('lists blockers first, then by title, naming where each one is', async () => {
+      const [here] = await fresh(1);
+      const blocker = await checkpointIn(
+        ids.acme,
+        ids.otherAcmeWorkstream,
+        'Zebra',
+      );
+      const second = await checkpointIn(ids.acme, ids.acmeWorkstream, 'Bravo');
+      const first = await checkpointIn(ids.acme, ids.acmeWorkstream, 'Alpha');
+      const unrelated = await checkpointIn(
+        ids.acme,
+        ids.acmeWorkstream,
+        'Unrelated',
+      );
+
+      await added(here!, second);
+      await added(here!, first);
+      await added(blocker, here!);
+      await added(first, unrelated);
+
+      const all = await list(here!);
+
+      expect(all!.map((row) => [row.direction, row.checkpoint.title])).toEqual([
+        ['blocked_by', 'Zebra'],
+        ['blocks', 'Alpha'],
+        ['blocks', 'Bravo'],
+      ]);
+      expect(all![0]!.checkpoint).toMatchObject({
+        id: blocker,
+        status: 'not_started',
+        workstreamId: ids.otherAcmeWorkstream,
+        workstreamName: 'Yard',
+        initiativeName: 'Acme yard',
+      });
+
+      // One at a time, the pages add up to the whole list.
+      const paged = [];
+      let after: Parameters<DependencyRepository['list']>[2]['after'] = null;
+
+      for (let i = 0; i < 4; i += 1) {
+        const [row]: CheckpointDependency[] = [
+          ...(await list(here!, { limit: 1, after }))!,
+        ];
+
+        if (!row) {
+          break;
+        }
+
+        paged.push(row);
+        after = [row.direction, row.checkpoint.title, row.id];
+      }
+
+      expect(paged).toEqual(all);
+    });
+
+    it('takes an id in capitals as the same checkpoint', async () => {
+      const [a, b] = await fresh(2);
+
+      await added(a!.toUpperCase(), b!.toUpperCase());
+
+      expect((await list(b!.toUpperCase()))![0]!.direction).toBe('blocked_by');
+      expect((await add(a!, a!.toUpperCase())).ok).toBe(false);
+      expect(problemsOf(await add(a!, a!.toUpperCase()))).toEqual([
+        'self_dependency',
+      ]);
+    });
+
+    it("answers null for another organization's checkpoint and an unknown one", async () => {
+      const [a] = await fresh(1);
+
+      expect(await list(a!, { limit: 5 }, 'bob')).toBeNull();
+      expect(await list(randomUUID())).toBeNull();
+      expect(await list(a!)).toEqual([]);
     });
   });
 

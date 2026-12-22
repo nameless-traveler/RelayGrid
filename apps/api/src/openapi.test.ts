@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AuthPort } from './auth/port.js';
 import type { ActivityService } from './activity/port.js';
 import type { CheckpointService } from './checkpoints/port.js';
+import type { DependencyService } from './dependencies/port.js';
 import type { InitiativeService } from './initiatives/port.js';
 import type { OrganizationService } from './organizations/port.js';
 import { createApiServer } from './server.js';
@@ -28,6 +29,7 @@ describe('OpenAPI document and the API routes', () => {
     } satisfies AuthPort,
     activity: {} as ActivityService,
     checkpoints: {} as CheckpointService,
+    dependencies: {} as DependencyService,
     initiatives: {} as InitiativeService,
     organizations: {} as OrganizationService,
     workstreams: {} as WorkstreamService,

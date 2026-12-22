@@ -5,6 +5,9 @@ import {
   checkpointResponseSchema,
   checkpointStatuses as contractCheckpointStatuses,
   createCheckpointBodySchema,
+  checkpointDependencyPageSchema,
+  createDependencyBodySchema,
+  dependencyResponseSchema,
   createInitiativeBodySchema,
   createOrganizationBodySchema,
   errorBodySchema,
@@ -585,6 +588,76 @@ describe('API responses match @relaygrid/contracts', () => {
       }),
       403,
     );
+  });
+
+  it('describes the dependency routes and their errors', async () => {
+    const org = `/v1/orgs/${world.acme.slug}`;
+    const initiative = initiativeResponseSchema.parse(
+      (
+        await world.request('ada', {
+          method: 'POST',
+          url: `${org}/initiatives`,
+          payload: { name: 'Contract dependencies' },
+        })
+      ).json(),
+    ).initiative;
+    const workstream = workstreamResponseSchema.parse(
+      (
+        await world.request('ada', {
+          method: 'POST',
+          url: `${org}/initiatives/${initiative.id}/workstreams`,
+          payload: { name: 'Contract dependency workstream' },
+        })
+      ).json(),
+    ).workstream;
+    const checkpoint = async (title: string) =>
+      checkpointResponseSchema.parse(
+        (
+          await world.request('ada', {
+            method: 'POST',
+            url: `${org}/initiatives/${initiative.id}/workstreams/${workstream.id}/checkpoints`,
+            payload: { title },
+          })
+        ).json(),
+      ).checkpoint.id;
+    const body = {
+      fromCheckpointId: await checkpoint('Contract blocker'),
+      toCheckpointId: await checkpoint('Contract blocked'),
+    };
+    const add = () =>
+      world.request('oli', {
+        method: 'POST',
+        url: `${org}/dependencies`,
+        payload: body,
+      });
+
+    expect(createDependencyBodySchema.safeParse(body).success).toBe(true);
+
+    const added = await add();
+
+    expectContract(dependencyResponseSchema, added, 201);
+
+    const { id } = dependencyResponseSchema.parse(added.json()).dependency;
+
+    expectContract(errorBodySchema, await add(), 400);
+
+    const listed = await world.request('vic', {
+      url: `${org}/checkpoints/${body.toCheckpointId}/dependencies`,
+    });
+
+    expectContract(checkpointDependencyPageSchema, listed, 200);
+    expect(
+      checkpointDependencyPageSchema.parse(listed.json()).items,
+    ).toMatchObject([{ id, direction: 'blocked_by' }]);
+
+    const remove = () =>
+      world.request('oli', {
+        method: 'DELETE',
+        url: `${org}/dependencies/${id}`,
+      });
+
+    expect((await remove()).statusCode).toBe(204);
+    expectContract(errorBodySchema, await remove(), 404);
   });
 
   it.each([

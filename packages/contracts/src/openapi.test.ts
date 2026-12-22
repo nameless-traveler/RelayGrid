@@ -86,11 +86,13 @@ describe('the OpenAPI document', () => {
 
   it('lists the routes the API serves', () => {
     expect(listDocumentedRoutes()).toEqual([
+      'DELETE /v1/orgs/:orgSlug/dependencies/:dependencyId',
       'GET /v1/me',
       'GET /v1/orgs',
       'GET /v1/orgs/:orgSlug',
       'GET /v1/orgs/:orgSlug/activity',
       'GET /v1/orgs/:orgSlug/checkpoints/:checkpointId',
+      'GET /v1/orgs/:orgSlug/checkpoints/:checkpointId/dependencies',
       'GET /v1/orgs/:orgSlug/initiatives',
       'GET /v1/orgs/:orgSlug/initiatives/:initiativeId',
       'GET /v1/orgs/:orgSlug/initiatives/:initiativeId/workstreams',
@@ -105,6 +107,7 @@ describe('the OpenAPI document', () => {
       'POST /v1/orgs/:orgSlug/checkpoints/:checkpointId/complete',
       'POST /v1/orgs/:orgSlug/checkpoints/:checkpointId/reopen',
       'POST /v1/orgs/:orgSlug/checkpoints/:checkpointId/start',
+      'POST /v1/orgs/:orgSlug/dependencies',
       'POST /v1/orgs/:orgSlug/initiatives',
       'POST /v1/orgs/:orgSlug/initiatives/:initiativeId/workstreams',
       'POST /v1/orgs/:orgSlug/initiatives/:initiativeId/workstreams/:workstreamId/checkpoints',

@@ -1,6 +1,7 @@
 import {
   createActivityRepository,
   createCheckpointRepository,
+  createDependencyRepository,
   createInitiativeRepository,
   createWorkstreamRepository,
   createOrganizationRepository,
@@ -94,6 +95,7 @@ export async function createTenantWorld(): Promise<TenantWorld> {
     activity: createActivityRepository(db),
     auth,
     checkpoints: createCheckpointRepository(db),
+    dependencies: createDependencyRepository(db),
     initiatives: createInitiativeRepository(db),
     organizations,
     workstreams: createWorkstreamRepository(db),
