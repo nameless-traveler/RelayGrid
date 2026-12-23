@@ -90,6 +90,34 @@ nav a,
   min-height: var(--rg-target-min);
 }
 
+/* The members a checkpoint can be assigned to: one tick box on each line. */
+.assignees {
+  margin: 0;
+  padding: var(--rg-space-3) var(--rg-space-4);
+  border: 1px solid var(--rg-color-border);
+  border-radius: var(--rg-radius);
+}
+
+.assignees label {
+  display: flex;
+  align-items: center;
+  gap: var(--rg-space-2);
+  min-height: var(--rg-target-min);
+  overflow-wrap: anywhere;
+}
+
+.assignees input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.checkpoint-commands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rg-space-3);
+}
+
 /* One initiative, read only: a term and its value on each line, wrapping on a narrow screen. */
 .initiative-facts {
   margin: 0 0 var(--rg-space-6);
