@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({}) }));
 
 import { CheckpointList } from './checkpoint-list';
 import { DependencyList } from './checkpoints/[checkpointId]/dependency-list';
@@ -71,7 +73,8 @@ describe('DependencyList', () => {
         slug="acme"
         page={{ items, nextCursor }}
         cursor={cursor}
-        pageHref={(next) => (next === undefined ? '/here' : `/here?${next}`)}
+        firstHref="/here"
+        nextHref={nextCursor === null ? undefined : `/here?${nextCursor}`}
       />,
     );
 

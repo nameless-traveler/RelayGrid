@@ -22,8 +22,7 @@ Keep the web app free of business logic: pages call the API and render what it r
 
 None of these blocks step 1.
 
-1. **Dependencies from the screen.** RG-006 built the list; adding and removing are API only. _Recommended:_ a small patch that adds both to the checkpoint page, before the RG-007 screens.
-2. **SMTP provider** and **brand identity:** ask once when a deployment or a brand is planned. Keep Mailpit and the neutral tokens until then.
+1. **SMTP provider** and **brand identity:** ask once when a deployment or a brand is planned. Keep Mailpit and the neutral tokens until then.
 
 ## Suggested steps
 

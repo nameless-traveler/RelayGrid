@@ -603,13 +603,22 @@ test('an owner adds a checkpoint, changes it and its status with the keyboard al
         title: longName,
       })
     ).checkpoint.id;
-    await made('dependencies', {
-      fromCheckpointId: survey,
-      toCheckpointId: checkpointUrl.split('/').pop(),
-    });
-
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.reload();
+    await page.getByRole('button', { name: 'Add a dependency' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByLabel('Relation')).toBeFocused();
+    await page
+      .getByLabel('Initiative', { exact: true })
+      .selectOption({ label: 'Yard rebuild' });
+    await page
+      .getByLabel('Workstream', { exact: true })
+      .selectOption({ label: 'Paving' });
+    await page.getByLabel('Checkpoint', { exact: true }).selectOption(survey);
+    await expectNoSidewaysScroll(page);
+    await expectAccessible(page);
+    await page.getByRole('button', { name: 'Add dependency' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Dependency added.')).toBeFocused();
     await expect(
       page.getByRole('heading', { level: 3, name: 'Blocked by' }),
     ).toBeVisible();
@@ -627,6 +636,29 @@ test('an owner adds a checkpoint, changes it and its status with the keyboard al
     await expect(
       page.getByRole('link', { name: 'Scanner tested' }),
     ).toBeVisible();
+  });
+
+  await test.step('the same edge the other way is refused as a loop, then it is removed', async () => {
+    await page.getByRole('button', { name: 'Add a dependency' }).click();
+    await page
+      .getByLabel('Initiative', { exact: true })
+      .selectOption({ label: 'Dock upgrade' });
+    await page
+      .getByLabel('Workstream', { exact: true })
+      .selectOption({ label: 'Customs' });
+    await page
+      .getByLabel('Checkpoint', { exact: true })
+      .selectOption(checkpointUrl.split('/').pop()!);
+    await page.getByRole('button', { name: 'Add dependency' }).click();
+    await expect(page.locator('.rg-form-error')).toContainText('make a loop');
+    await expectAccessible(page);
+
+    await page
+      .getByRole('button', { name: 'Remove dependency on Scanner tested' })
+      .focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Dependency removed.')).toBeFocused();
+    await expect(page.getByText('There are no dependencies.')).toBeVisible();
   });
 
   await test.step('a checkpoint under another workstream is not found, and signed out goes to sign-in', async () => {
