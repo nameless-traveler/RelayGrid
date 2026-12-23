@@ -127,7 +127,7 @@ The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-u
 
 ### RG-006: Add checkpoints and dependencies
 
-**Status:** In progress (steps 1 to 4 of 5, the tables, the rules for adding an edge, the checkpoint API, and the dependency API, are done; the steps are in [`NEXT_TASK.md`](agent-context/NEXT_TASK.md))
+**Status:** Done. The tables (checkpoints, assignees, dependency edges, with row-level security), the rules that refuse a self, duplicate, or cycle-closing edge, the checkpoint and dependency APIs, and the web screens (the checkpoints of a workstream, a create page, and a page for each with its status commands, edit form, and dependency list). Not part of RG-006: adding or removing a dependency from a screen (the API does both), deleting a checkpoint ([ADR 0006](adr/0006-hard-delete-delivery-records.md)), and a graph view (RG-008).
 
 **Outcome:** Teams can express meaningful delivery commitments and blockers.
 

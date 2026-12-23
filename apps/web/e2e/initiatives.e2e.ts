@@ -477,3 +477,167 @@ test('an owner adds a workstream to an initiative, opens it, and changes it, wit
     await expect(page).toHaveURL('/sign-in');
   });
 });
+
+test('an owner adds a checkpoint, changes it and its status with the keyboard alone, and sees what blocks it', async ({
+  page,
+}) => {
+  const slug = `cp-${run}`;
+  const email = `cp-${run}@example.com`;
+  const status = page.getByRole('status').first();
+  const fact = (value: string) =>
+    page.getByRole('definition').filter({ hasText: value });
+
+  // Makes a record through the API, as the signed-in member, and gives it back.
+  const made = async <Body>(path: string, data: object): Promise<Body> => {
+    const response = await page.request.post(`/v1/orgs/${slug}/${path}`, {
+      data,
+    });
+    expect(response.status(), await response.text()).toBe(201);
+    return (await response.json()) as Body;
+  };
+  const stream = async (initiative: string, workstream: string) => {
+    const { id: initiativeId } = (
+      await made<{ initiative: { id: string } }>('initiatives', {
+        name: initiative,
+      })
+    ).initiative;
+    const { id } = (
+      await made<{ workstream: { id: string } }>(
+        `initiatives/${initiativeId}/workstreams`,
+        { name: workstream },
+      )
+    ).workstream;
+    return {
+      url: `/orgs/${slug}/initiatives/${initiativeId}/workstreams/${id}`,
+      checkpoints: `initiatives/${initiativeId}/workstreams/${id}/checkpoints`,
+    };
+  };
+
+  let dock = { url: '', checkpoints: '' };
+  let yard = { url: '', checkpoints: '' };
+  let checkpointUrl = '';
+
+  await test.step('sign in and see a workstream with no checkpoints', async () => {
+    await requestSignInLink(page, email);
+    await openSignInLink(page, email);
+    await createOrganization(page, `Points ${run}`, slug);
+    await expect(page).toHaveURL(`/orgs/${slug}`);
+
+    dock = await stream('Dock upgrade', 'Customs');
+    yard = await stream('Yard rebuild', 'Paving');
+    await page.goto(dock.url);
+
+    await expect(page.getByText('There are no checkpoints yet.')).toBeVisible();
+    await expectAccessible(page);
+  });
+
+  await test.step('a blank title is explained, then a title, date and assignee create it', async () => {
+    await tabTo(page, page.getByRole('link', { name: 'New checkpoint' }), 25);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`${dock.url}/checkpoints/new`);
+    await expect(page).toHaveTitle('New checkpoint · Customs · Relaygrid');
+
+    await page.getByRole('button', { name: 'Create checkpoint' }).click();
+    await expect(page.locator('.rg-form-error')).toHaveText(
+      'Enter a title for the checkpoint.',
+    );
+    await expect(page.getByLabel('Title')).toBeFocused();
+    await expectAccessible(page);
+
+    await page.keyboard.type('Scanner installed');
+    await page.getByLabel('Due date').fill('2027-03-01');
+    await tabTo(page, page.getByLabel(`${email} (${email})`));
+    await page.keyboard.press('Space');
+    await tabTo(page, page.getByRole('button', { name: 'Create checkpoint' }));
+    await page.keyboard.press('Enter');
+
+    await expect(page).toHaveURL(dock.url);
+    await expect(page.getByRole('listitem')).toContainText(
+      'Not started, due 2027-03-01',
+    );
+  });
+
+  await test.step('it opens, with no dependencies, and a new title is saved', async () => {
+    await tabTo(
+      page,
+      page.getByRole('link', { name: 'Scanner installed' }),
+      25,
+    );
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Scanner installed',
+    );
+    checkpointUrl = new URL(page.url()).pathname;
+    await expect(page).toHaveTitle('Scanner installed · Customs · Relaygrid');
+    await expect(page.getByText('There are no dependencies.')).toBeVisible();
+    await expect(page.getByLabel(`${email} (${email})`)).toBeChecked();
+    await expectAccessible(page);
+
+    await page.getByLabel('Title').fill('Scanner tested');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Saved.')).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Scanner tested',
+    );
+  });
+
+  await test.step('the keyboard starts, completes and reopens it', async () => {
+    for (const [button, message, now] of [
+      ['Start', 'The checkpoint is started.', 'In progress'],
+      ['Complete', 'The checkpoint is completed.', 'Completed'],
+      ['Reopen', 'The checkpoint is reopened.', 'In progress'],
+    ] as const) {
+      await page.getByRole('button', { name: button }).focus();
+      await page.keyboard.press('Enter');
+      await expect(status).toHaveText(message);
+      await expect(status).toBeFocused();
+      await expect(fact(now)).toBeVisible();
+    }
+
+    await expectAccessible(page);
+  });
+
+  await test.step('a blocker in another initiative is listed, links to it, and fits 320 pixels', async () => {
+    const survey = (
+      await made<{ checkpoint: { id: string } }>(yard.checkpoints, {
+        title: longName,
+      })
+    ).checkpoint.id;
+    await made('dependencies', {
+      fromCheckpointId: survey,
+      toCheckpointId: checkpointUrl.split('/').pop(),
+    });
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.reload();
+    await expect(
+      page.getByRole('heading', { level: 3, name: 'Blocked by' }),
+    ).toBeVisible();
+    await expect(page.getByText('Yard rebuild, Paving')).toBeVisible();
+    await expectNoSidewaysScroll(page);
+    await expectAccessible(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    await page.getByRole('link', { name: longName }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`${yard.url}/checkpoints/${survey}`);
+    await expect(
+      page.getByRole('heading', { level: 3, name: 'Blocks' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Scanner tested' }),
+    ).toBeVisible();
+  });
+
+  await test.step('a checkpoint under another workstream is not found, and signed out goes to sign-in', async () => {
+    const response = await page.goto(
+      `${yard.url}/checkpoints/${checkpointUrl.split('/').pop()}`,
+    );
+    expect(response?.status()).toBe(404);
+
+    await page.goto(`/orgs/${slug}`);
+    await signOut(page);
+    await page.goto(checkpointUrl);
+    await expect(page).toHaveURL('/sign-in');
+  });
+});

@@ -1,0 +1,157 @@
+import type { Metadata } from 'next';
+import NextLink from 'next/link';
+import { notFound } from 'next/navigation';
+
+import { checkpointValuesOf } from '../../../../../../../../../checkpoint-form';
+import {
+  checkpointHref,
+  checkpointStatusLabel,
+} from '../../../../../../../../../checkpoint-shared';
+import {
+  fetchCheckpoint,
+  fetchDependencyPage,
+} from '../../../../../../../../../checkpoints';
+import {
+  canManageInitiatives,
+  detailHref,
+  listHref,
+  workstreamHref,
+} from '../../../../../../../../../initiative-shared';
+import {
+  cursorFromSearch,
+  fetchInitiative,
+} from '../../../../../../../../../initiatives';
+import { fetchMembers, memberName } from '../../../../../../../../../members';
+import { fetchOrganization } from '../../../../../../../../../organizations';
+import { requireUser } from '../../../../../../../../../session';
+import { fetchWorkstream } from '../../../../../../../../../workstreams';
+
+import { CheckpointForm } from '../checkpoint-form';
+
+import { CheckpointCommands } from './checkpoint-commands';
+import { DependencyList } from './dependency-list';
+
+interface Props {
+  params: Promise<{
+    orgSlug: string;
+    initiativeId: string;
+    workstreamId: string;
+    checkpointId: string;
+  }>;
+  searchParams: Promise<{ after?: string | string[] }>;
+}
+
+/**
+ * The checkpoint named by the address. The API finds a checkpoint by its own
+ * id, so one that is not in the workstream of the address is not found here.
+ */
+async function load(params: Props['params']) {
+  const { orgSlug, initiativeId, workstreamId, checkpointId } = await params;
+  const initiative = await fetchInitiative(orgSlug, initiativeId);
+  const workstream = await fetchWorkstream(orgSlug, initiativeId, workstreamId);
+  const checkpoint = await fetchCheckpoint(orgSlug, checkpointId);
+
+  if (checkpoint.workstreamId !== workstream.id) {
+    notFound();
+  }
+
+  return { orgSlug, initiative, workstream, checkpoint };
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { checkpoint, workstream } = await load(params);
+
+  return { title: `${checkpoint.title} · ${workstream.name}` };
+}
+
+export default async function CheckpointPage({ params, searchParams }: Props) {
+  // A layout does not run again when the visitor moves between its pages.
+  const user = await requireUser();
+
+  const { orgSlug, initiative, workstream, checkpoint } = await load(params);
+  const organization = await fetchOrganization(orgSlug);
+  const cursor = cursorFromSearch((await searchParams).after);
+  const dependencies = await fetchDependencyPage(
+    orgSlug,
+    checkpoint.id,
+    cursor,
+  );
+  // Only owners and operators may read the members (and change the checkpoint).
+  const members = canManageInitiatives(organization.role)
+    ? await fetchMembers(orgSlug)
+    : undefined;
+
+  return (
+    <main>
+      <nav aria-label="Breadcrumb">
+        <NextLink className="rg-link" href={listHref(organization.slug)}>
+          Initiatives
+        </NextLink>
+        <NextLink
+          className="rg-link"
+          href={detailHref(organization.slug, initiative.id)}
+        >
+          {initiative.name}
+        </NextLink>
+        <NextLink
+          className="rg-link"
+          href={workstreamHref(organization.slug, initiative.id, workstream.id)}
+        >
+          {workstream.name}
+        </NextLink>
+      </nav>
+      <h1>{checkpoint.title}</h1>
+      <dl className="initiative-facts">
+        <dt>Status</dt>
+        <dd>{checkpointStatusLabel(checkpoint.status)}</dd>
+        <dt>Due date</dt>
+        <dd>{checkpoint.dueDate ?? 'None'}</dd>
+        {/* For these roles the API names no assignee but the visitor. */}
+        {members === undefined &&
+        checkpoint.assigneeUserIds.includes(user.id) ? (
+          <>
+            <dt>Assignee</dt>
+            <dd>You</dd>
+          </>
+        ) : null}
+      </dl>
+      {members === undefined ? null : (
+        <>
+          <CheckpointCommands
+            slug={organization.slug}
+            checkpointId={checkpoint.id}
+            status={checkpoint.status}
+          />
+          <CheckpointForm
+            key={checkpoint.id}
+            slug={organization.slug}
+            initiativeId={initiative.id}
+            workstreamId={workstream.id}
+            checkpoint={{
+              id: checkpoint.id,
+              initial: checkpointValuesOf(checkpoint),
+            }}
+            members={members.map((member) => ({
+              userId: member.userId,
+              label: `${memberName(member)} (${member.email})`,
+            }))}
+          />
+        </>
+      )}
+      <DependencyList
+        slug={organization.slug}
+        page={dependencies}
+        cursor={cursor}
+        pageHref={(next) =>
+          checkpointHref(
+            organization.slug,
+            initiative.id,
+            workstream.id,
+            checkpoint.id,
+            next,
+          )
+        }
+      />
+    </main>
+  );
+}

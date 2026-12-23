@@ -35,7 +35,7 @@ describe('WorkstreamDetails', () => {
 
       expect(screen.queryByText('Owner')).toBeNull();
       expect(container.textContent).not.toContain(eve);
-      expect(container.textContent).toContain('Nothing else is shared');
+      expect(container.textContent).toBe('');
     },
   );
 });

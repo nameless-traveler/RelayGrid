@@ -6,7 +6,11 @@ import {
   detailHref,
   listHref,
 } from '../../../../../../../initiative-shared';
-import { fetchInitiative } from '../../../../../../../initiatives';
+import { fetchCheckpointPage } from '../../../../../../../checkpoints';
+import {
+  cursorFromSearch,
+  fetchInitiative,
+} from '../../../../../../../initiatives';
 import { fetchMembers, memberName } from '../../../../../../../members';
 import { fetchOrganization } from '../../../../../../../organizations';
 import { requireUser } from '../../../../../../../session';
@@ -15,6 +19,7 @@ import { fetchWorkstream } from '../../../../../../../workstreams';
 
 import { WorkstreamForm } from '../workstream-form';
 
+import { CheckpointList } from './checkpoint-list';
 import { WorkstreamDetails } from './workstream-details';
 
 interface Props {
@@ -23,6 +28,7 @@ interface Props {
     initiativeId: string;
     workstreamId: string;
   }>;
+  searchParams: Promise<{ after?: string | string[] }>;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -33,7 +39,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${workstream.name} · ${initiative.name}` };
 }
 
-export default async function WorkstreamPage({ params }: Props) {
+export default async function WorkstreamPage({ params, searchParams }: Props) {
   // A layout does not run again when the visitor moves between its pages.
   const user = await requireUser();
 
@@ -41,6 +47,13 @@ export default async function WorkstreamPage({ params }: Props) {
   const organization = await fetchOrganization(orgSlug);
   const initiative = await fetchInitiative(orgSlug, initiativeId);
   const workstream = await fetchWorkstream(orgSlug, initiativeId, workstreamId);
+  const cursor = cursorFromSearch((await searchParams).after);
+  const checkpoints = await fetchCheckpointPage(
+    orgSlug,
+    initiativeId,
+    workstreamId,
+    cursor,
+  );
   // Only owners and operators may read the members (and change the workstream).
   const members = canManageInitiatives(organization.role)
     ? await fetchMembers(orgSlug)
@@ -73,6 +86,14 @@ export default async function WorkstreamPage({ params }: Props) {
           }))}
         />
       )}
+      <CheckpointList
+        slug={organization.slug}
+        initiativeId={initiative.id}
+        workstreamId={workstream.id}
+        page={checkpoints}
+        cursor={cursor}
+        canAdd={members !== undefined}
+      />
     </main>
   );
 }

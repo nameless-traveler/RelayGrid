@@ -11,9 +11,15 @@ const members = vi.hoisted(() => ({
     member.name === '' ? member.email : member.name,
 }));
 
+const checkpoints = vi.hoisted(() => ({ fetchCheckpointPage: vi.fn() }));
+
+vi.mock('../../../../../../../checkpoints', () => checkpoints);
 vi.mock('../../../../../../../session', () => session);
 vi.mock('../../../../../../../organizations', () => organizations);
-vi.mock('../../../../../../../initiatives', () => initiatives);
+vi.mock('../../../../../../../initiatives', () => ({
+  ...initiatives,
+  cursorFromSearch: (value: string | undefined) => value,
+}));
 vi.mock('../../../../../../../workstreams', () => workstreams);
 vi.mock('../../../../../../../members', () => members);
 vi.mock('next/navigation', () => ({
@@ -29,6 +35,7 @@ const params = Promise.resolve({
   initiativeId: 'i1',
   workstreamId: 'w1',
 });
+const searchParams = Promise.resolve({});
 
 afterEach(() => {
   session.requireUser.mockReset();
@@ -56,6 +63,10 @@ function arrange(role: string, owner: string | null = eve) {
     name: 'Customs',
     ownerUserId: owner,
   });
+  checkpoints.fetchCheckpointPage.mockResolvedValue({
+    items: [],
+    nextCursor: null,
+  });
   members.fetchMembers.mockResolvedValue([
     { userId: eve, name: 'Eve', email: 'eve@example.com', role: 'viewer' },
   ]);
@@ -65,7 +76,7 @@ describe('WorkstreamPage', () => {
   it('checks the visitor first', async () => {
     session.requireUser.mockRejectedValue(new Error('redirect:/sign-in'));
 
-    await expect(WorkstreamPage({ params })).rejects.toThrow(
+    await expect(WorkstreamPage({ params, searchParams })).rejects.toThrow(
       'redirect:/sign-in',
     );
     expect(workstreams.fetchWorkstream).not.toHaveBeenCalled();
@@ -76,7 +87,9 @@ describe('WorkstreamPage', () => {
     async (role) => {
       arrange(role);
 
-      const html = renderToStaticMarkup(await WorkstreamPage({ params }));
+      const html = renderToStaticMarkup(
+        await WorkstreamPage({ params, searchParams }),
+      );
 
       expect(workstreams.fetchWorkstream).toHaveBeenCalledWith(
         'acme',
@@ -98,7 +111,9 @@ describe('WorkstreamPage', () => {
     async (role) => {
       arrange(role, null);
 
-      const html = renderToStaticMarkup(await WorkstreamPage({ params }));
+      const html = renderToStaticMarkup(
+        await WorkstreamPage({ params, searchParams }),
+      );
 
       expect(members.fetchMembers).not.toHaveBeenCalled();
       expect(html).toContain('<h1>Customs</h1>');
@@ -109,12 +124,14 @@ describe('WorkstreamPage', () => {
 
   it('tells a contributor of their own ownership, and nothing of another owner', async () => {
     arrange('contributor', me);
-    expect(renderToStaticMarkup(await WorkstreamPage({ params }))).toContain(
-      'You',
-    );
+    expect(
+      renderToStaticMarkup(await WorkstreamPage({ params, searchParams })),
+    ).toContain('You');
 
     arrange('contributor', eve);
-    const html = renderToStaticMarkup(await WorkstreamPage({ params }));
+    const html = renderToStaticMarkup(
+      await WorkstreamPage({ params, searchParams }),
+    );
     expect(html).not.toContain('Owner');
     expect(html).not.toContain(eve);
   });
@@ -122,7 +139,7 @@ describe('WorkstreamPage', () => {
   it('puts the workstream and its initiative in the page title', async () => {
     arrange('owner');
 
-    expect(await generateMetadata({ params })).toEqual({
+    expect(await generateMetadata({ params, searchParams })).toEqual({
       title: 'Customs · Dock upgrade',
     });
   });
