@@ -147,7 +147,7 @@ The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-u
 
 ### RG-007: Add readiness checks and decisions
 
-**Status:** Not started
+**Status:** In progress. Step 1 (`rg-007/db-readiness`): the `readiness_checks` and `decision_records` tables with row-level security, composite foreign keys, and integration tests. The API, the summary rules, and the screens are not built.
 
 **Outcome:** A milestone’s readiness is visible and explainable.
 

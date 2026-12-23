@@ -1,12 +1,12 @@
 # Next task: readiness checks and decisions (RG-007)
 
-The backlog entry is [RG-007](../IMPLEMENTATION_BACKLOG.md#rg-007-add-readiness-checks-and-decisions): a milestone's readiness is visible and explainable. RG-003 to RG-006 are done. Start at step 1 below.
+The backlog entry is [RG-007](../IMPLEMENTATION_BACKLOG.md#rg-007-add-readiness-checks-and-decisions): a milestone's readiness is visible and explainable. RG-003 to RG-006 are done, and so is step 1 below. Start at step 2.
 
 Keep the web app free of business logic: pages call the API and render what it returns. Tenant isolation is enforced by the API and the database, never by the browser.
 
 ## Where things stand
 
-- **The tables** `readiness_checks` and `decision_records` do not exist yet; [`DATA_MODEL.md`](../DATA_MODEL.md) sketches their columns. The newest migrations are `0010` and `0011` (RG-006).
+- **The tables** `readiness_checks` and `decision_records` exist (migrations `0012` and `0013`) with row-level security; [`DATA_MODEL.md`](../DATA_MODEL.md) lists their columns and the values of `outcome` and `state`. Nothing reads or writes them yet. The database accepts a removed member as an owner, so the step 2 routes must refuse one. A checkpoint with checks, or an initiative with decisions, cannot be deleted, so a later delete command removes them first.
 - **Patterns to follow:** RG-006 is the closest one. Repositories in `packages/db/src/repositories/` (`checkpoints.ts`: lock the row, write nothing when nothing changes, activity and outbox events in one transaction), routes in `apps/api/src/checkpoints/` and `apps/api/src/dependencies/`, contracts in `packages/contracts/src/`, screens under `apps/web/src/app/orgs/[orgSlug]/initiatives/`, and `apps/web/e2e/initiatives.e2e.ts`, which every new screen extends. The conventions are in [`README.md`](README.md) ("Conventions the code relies on") and [`API_CONVENTIONS.md`](../API_CONVENTIONS.md).
 
 ## Decisions that bind RG-007
@@ -20,7 +20,7 @@ Keep the web app free of business logic: pages call the API and render what it r
 
 ## Decisions still open for the owner
 
-None of these blocks step 1.
+None of these blocks step 2.
 
 1. **SMTP provider** and **brand identity:** ask once when a deployment or a brand is planned. Keep Mailpit and the neutral tokens until then.
 

@@ -470,6 +470,109 @@ export const dependencyEdges = pgTable(
   ],
 );
 
+export const readinessOutcomes = ['pending', 'passed', 'failed'] as const;
+
+export type ReadinessOutcome = (typeof readinessOutcomes)[number];
+
+/**
+ * Something that must be verified before a checkpoint is ready (RG-007).
+ * Tenant-owned. `outcome` is `pending` until someone records whether the check
+ * passed or failed. Deleting a checkpoint that still has checks is refused.
+ */
+export const readinessChecks = pgTable(
+  'readiness_checks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'restrict' }),
+    checkpointId: uuid('checkpoint_id').notNull(),
+    title: text('title').notNull(),
+    outcome: text('outcome')
+      .$type<ReadinessOutcome>()
+      .notNull()
+      .default('pending'),
+    ownerMembershipId: uuid('owner_membership_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'readiness_checks_checkpoint_fk',
+      columns: [table.organizationId, table.checkpointId],
+      foreignColumns: [checkpoints.organizationId, checkpoints.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'readiness_checks_owner_membership_fk',
+      columns: [table.organizationId, table.ownerMembershipId],
+      foreignColumns: [memberships.organizationId, memberships.id],
+    }).onDelete('restrict'),
+    index('readiness_checks_checkpoint_idx').on(
+      table.organizationId,
+      table.checkpointId,
+    ),
+    check(
+      'readiness_checks_title_valid',
+      sql`char_length(${table.title}) <= 120 and ${table.title} ~ '[^[:space:]]'`,
+    ),
+    check(
+      'readiness_checks_outcome_valid',
+      sql`${table.outcome} in (${sql.raw(readinessOutcomes.map((outcome) => `'${outcome}'`).join(', '))})`,
+    ),
+  ],
+);
+
+export const decisionStates = ['open', 'decided', 'cancelled'] as const;
+
+export type DecisionState = (typeof decisionStates)[number];
+
+/**
+ * A question an initiative has to settle (RG-007). Tenant-owned. `state` is
+ * `open` until the decision is made (`decided`) or no longer needed
+ * (`cancelled`). Deleting an initiative that still has decisions is refused.
+ */
+export const decisionRecords = pgTable(
+  'decision_records',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'restrict' }),
+    initiativeId: uuid('initiative_id').notNull(),
+    title: text('title').notNull(),
+    state: text('state').$type<DecisionState>().notNull().default('open'),
+    ownerMembershipId: uuid('owner_membership_id'),
+    /** A calendar date, kept as a `YYYY-MM-DD` string. */
+    dueDate: date('due_date', { mode: 'string' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'decision_records_initiative_fk',
+      columns: [table.organizationId, table.initiativeId],
+      foreignColumns: [initiatives.organizationId, initiatives.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'decision_records_owner_membership_fk',
+      columns: [table.organizationId, table.ownerMembershipId],
+      foreignColumns: [memberships.organizationId, memberships.id],
+    }).onDelete('restrict'),
+    index('decision_records_initiative_idx').on(
+      table.organizationId,
+      table.initiativeId,
+    ),
+    check(
+      'decision_records_title_valid',
+      sql`char_length(${table.title}) <= 120 and ${table.title} ~ '[^[:space:]]'`,
+    ),
+    check(
+      'decision_records_state_valid',
+      sql`${table.state} in (${sql.raw(decisionStates.map((state) => `'${state}'`).join(', '))})`,
+    ),
+  ],
+);
+
 /** Names what an activity event is about: lowercase words and underscores. */
 export const activitySubjectTypePattern = /^[a-z][a-z0-9_]*$/;
 

@@ -85,6 +85,20 @@
       "when": 1797682042125,
       "tag": "0011_checkpoints_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798022434779,
+      "tag": "0012_readiness_decisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798022435485,
+      "tag": "0013_readiness_decisions_policies",
+      "breakpoints": true
     }
   ]
 }
