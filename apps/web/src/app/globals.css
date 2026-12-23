@@ -112,6 +112,23 @@ nav a,
   height: 1.25rem;
 }
 
+.dependency-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rg-space-2);
+  margin-bottom: var(--rg-space-3);
+}
+
+/* A select is as wide as its longest choice unless told otherwise. */
+.dependency-field select {
+  width: 100%;
+  min-width: 0;
+}
+
+.dependency-field label {
+  font-weight: 600;
+}
+
 .checkpoint-commands {
   display: flex;
   flex-wrap: wrap;

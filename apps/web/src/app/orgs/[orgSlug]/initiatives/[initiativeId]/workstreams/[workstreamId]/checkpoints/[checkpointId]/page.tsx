@@ -81,6 +81,15 @@ export default async function CheckpointPage({ params, searchParams }: Props) {
     ? await fetchMembers(orgSlug)
     : undefined;
 
+  const here = (next?: string) =>
+    checkpointHref(
+      organization.slug,
+      initiative.id,
+      workstream.id,
+      checkpoint.id,
+      next,
+    );
+
   return (
     <main>
       <nav aria-label="Breadcrumb">
@@ -142,14 +151,22 @@ export default async function CheckpointPage({ params, searchParams }: Props) {
         slug={organization.slug}
         page={dependencies}
         cursor={cursor}
-        pageHref={(next) =>
-          checkpointHref(
-            organization.slug,
-            initiative.id,
-            workstream.id,
-            checkpoint.id,
-            next,
-          )
+        firstHref={here()}
+        nextHref={
+          dependencies.nextCursor === null
+            ? undefined
+            : here(dependencies.nextCursor)
+        }
+        edit={
+          members === undefined
+            ? undefined
+            : {
+                checkpointId: checkpoint.id,
+                start: {
+                  initiativeId: initiative.id,
+                  workstreamId: workstream.id,
+                },
+              }
         }
       />
     </main>

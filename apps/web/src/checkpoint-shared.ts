@@ -1,12 +1,16 @@
 import type {
   CheckpointCommand,
   checkpointStatuses,
+  dependencyDirections,
 } from '@relaygrid/contracts';
 
 import { workstreamHref } from './initiative-shared';
 
 /** What the checkpoint pages and forms share; nothing here touches the API or the session. */
 export type CheckpointStatus = (typeof checkpointStatuses)[number];
+
+/** How a dependency looks from one checkpoint. */
+export type DependencyDirection = (typeof dependencyDirections)[number];
 
 const statusLabels: Record<CheckpointStatus, string> = {
   not_started: 'Not started',
