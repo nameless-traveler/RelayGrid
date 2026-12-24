@@ -15,6 +15,10 @@ const members = vi.hoisted(() => ({
   memberName: (member: { name: string; email: string }) =>
     member.name === '' ? member.email : member.name,
 }));
+const readiness = vi.hoisted(() => ({
+  fetchInitiativeReadiness: vi.fn(),
+  fetchDecisionPage: vi.fn(),
+}));
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 
 vi.mock('../../../../../session', () => session);
@@ -22,6 +26,7 @@ vi.mock('../../../../../organizations', () => organizations);
 vi.mock('../../../../../initiatives', () => initiatives);
 vi.mock('../../../../../members', () => members);
 vi.mock('../../../../../workstreams', () => workstreams);
+vi.mock('../../../../../readiness', () => readiness);
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 import InitiativePage, { generateMetadata } from './page';
@@ -61,6 +66,26 @@ afterEach(() => {
 });
 
 function arrange(role: string, owner: string | null = elsewhere) {
+  readiness.fetchInitiativeReadiness.mockResolvedValue({
+    asOf: '2026-12-24',
+    level: 'on_track',
+    checkpoints: { blocked: 0, at_risk: 0, on_track: 2, closed: 0 },
+    reasons: [],
+    moreReasons: 0,
+  });
+  readiness.fetchDecisionPage.mockResolvedValue({
+    items: [
+      {
+        id: 'd1',
+        initiativeId: 'i1',
+        title: 'Which berth',
+        state: 'open',
+        dueDate: '2026-02-01',
+        ownerUserId: elsewhere,
+      },
+    ],
+    nextCursor: 'n1',
+  });
   session.requireUser.mockResolvedValue(user);
   initiatives.cursorFromSearch.mockReturnValue(undefined);
   workstreams.fetchWorkstreamPage.mockResolvedValue(workstreamPage);
@@ -166,6 +191,29 @@ describe('InitiativePage', () => {
       expect(html).toContain('Owned by you');
       expect(html.includes('Owner: Eve')).toBe(manages);
       expect(html.includes('New workstream')).toBe(manages);
+    },
+  );
+
+  it.each([
+    ['owner', true],
+    ['viewer', false],
+  ])(
+    'shows the readiness and the decisions, naming an owner and offering a new one only to a %s who manages: %s',
+    async (role, manages) => {
+      arrange(role);
+
+      const html = renderToStaticMarkup(
+        await InitiativePage({ params, searchParams }),
+      );
+
+      expect(html).toContain('On track');
+      expect(html).toContain('2 on track');
+      expect(html).toContain('href="/orgs/acme/initiatives/i1/decisions/d1"');
+      expect(html).toContain('Open, due 2026-02-01');
+      expect(html).toContain('href="/orgs/acme/initiatives/i1?decisions=n1"');
+      expect(html).not.toContain('First decisions');
+      expect(html.includes('New decision')).toBe(manages);
+      expect(html.includes('eve@example.com')).toBe(manages);
     },
   );
 

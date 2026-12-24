@@ -8,6 +8,19 @@ import {
 import { cursorFromSearch, fetchInitiative } from '../../../../../initiatives';
 import { fetchMembers, memberName, ownerNamesOf } from '../../../../../members';
 import { fetchOrganization } from '../../../../../organizations';
+import { ownerText } from '../../../../../owners';
+import {
+  fetchDecisionPage,
+  fetchInitiativeReadiness,
+} from '../../../../../readiness';
+import {
+  decisionHref,
+  decisionsHref,
+  decisionStateLabel,
+  newDecisionHref,
+} from '../../../../../readiness-shared';
+import { ReadinessSummary } from '../../../../../readiness-summary';
+import { RecordList } from '../../../../../record-list';
 import { requireUser } from '../../../../../session';
 import { fetchWorkstreamPage } from '../../../../../workstreams';
 
@@ -18,7 +31,10 @@ import { WorkstreamList } from './workstream-list';
 
 interface Props {
   params: Promise<{ orgSlug: string; initiativeId: string }>;
-  searchParams: Promise<{ after?: string | string[] }>;
+  searchParams: Promise<{
+    after?: string | string[];
+    decisions?: string | string[];
+  }>;
 }
 
 export async function generateMetadata({
@@ -38,12 +54,21 @@ export default async function InitiativePage({ params, searchParams }: Props) {
   const { orgSlug, initiativeId } = await params;
   const organization = await fetchOrganization(orgSlug);
   const initiative = await fetchInitiative(orgSlug, initiativeId);
-  const cursor = cursorFromSearch((await searchParams).after);
+  const search = await searchParams;
+  const cursor = cursorFromSearch(search.after);
+  const decisionCursor = cursorFromSearch(search.decisions);
+  const readiness = await fetchInitiativeReadiness(orgSlug, initiativeId);
+  const decisions = await fetchDecisionPage(
+    orgSlug,
+    initiativeId,
+    decisionCursor,
+  );
   const workstreams = await fetchWorkstreamPage(orgSlug, initiativeId, cursor);
   // Only owners and operators may read the members (and change the initiative).
   const members = canManageInitiatives(organization.role)
     ? await fetchMembers(orgSlug)
     : undefined;
+  const ownerNames = members === undefined ? undefined : ownerNamesOf(members);
 
   return (
     <main>
@@ -53,6 +78,12 @@ export default async function InitiativePage({ params, searchParams }: Props) {
         </NextLink>
       </p>
       <h1>{initiative.name}</h1>
+      <ReadinessSummary
+        slug={organization.slug}
+        initiativeId={initiative.id}
+        here={initiative.id}
+        readiness={readiness}
+      />
       {members === undefined ? (
         <InitiativeDetails initiative={initiative} userId={user.id} />
       ) : (
@@ -72,8 +103,39 @@ export default async function InitiativePage({ params, searchParams }: Props) {
         userId={user.id}
         page={workstreams}
         cursor={cursor}
-        ownerNames={members === undefined ? undefined : ownerNamesOf(members)}
+        ownerNames={ownerNames}
         canAdd={members !== undefined}
+      />
+      <RecordList
+        id="decisions"
+        heading="Decisions"
+        noun="decision"
+        items={decisions.items.map((decision) => ({
+          id: decision.id,
+          title: decision.title,
+          href: decisionHref(organization.slug, initiative.id, decision.id),
+          facts: `${decisionStateLabel(decision.state)}${decision.dueDate === null ? '' : `, due ${decision.dueDate}`}`,
+          owner: ownerText(decision.ownerUserId, user.id, ownerNames),
+        }))}
+        newHref={
+          members === undefined
+            ? undefined
+            : newDecisionHref(organization.slug, initiative.id)
+        }
+        firstHref={
+          decisionCursor === undefined
+            ? undefined
+            : decisionsHref(organization.slug, initiative.id)
+        }
+        nextHref={
+          decisions.nextCursor === null
+            ? undefined
+            : decisionsHref(
+                organization.slug,
+                initiative.id,
+                decisions.nextCursor,
+              )
+        }
       />
     </main>
   );

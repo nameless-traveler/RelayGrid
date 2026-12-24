@@ -21,8 +21,25 @@ import {
   cursorFromSearch,
   fetchInitiative,
 } from '../../../../../../../../../initiatives';
-import { fetchMembers, memberName } from '../../../../../../../../../members';
+import {
+  fetchMembers,
+  memberName,
+  ownerNamesOf,
+} from '../../../../../../../../../members';
 import { fetchOrganization } from '../../../../../../../../../organizations';
+import { ownerText } from '../../../../../../../../../owners';
+import {
+  fetchCheckpointReadiness,
+  fetchCheckPage,
+} from '../../../../../../../../../readiness';
+import {
+  checkHref,
+  checksHref,
+  newCheckHref,
+  outcomeLabel,
+} from '../../../../../../../../../readiness-shared';
+import { ReadinessSummary } from '../../../../../../../../../readiness-summary';
+import { RecordList } from '../../../../../../../../../record-list';
 import { requireUser } from '../../../../../../../../../session';
 import { fetchWorkstream } from '../../../../../../../../../workstreams';
 
@@ -38,7 +55,10 @@ interface Props {
     workstreamId: string;
     checkpointId: string;
   }>;
-  searchParams: Promise<{ after?: string | string[] }>;
+  searchParams: Promise<{
+    after?: string | string[];
+    checks?: string | string[];
+  }>;
 }
 
 /**
@@ -70,7 +90,11 @@ export default async function CheckpointPage({ params, searchParams }: Props) {
 
   const { orgSlug, initiative, workstream, checkpoint } = await load(params);
   const organization = await fetchOrganization(orgSlug);
-  const cursor = cursorFromSearch((await searchParams).after);
+  const search = await searchParams;
+  const cursor = cursorFromSearch(search.after);
+  const checkCursor = cursorFromSearch(search.checks);
+  const readiness = await fetchCheckpointReadiness(orgSlug, checkpoint.id);
+  const checks = await fetchCheckPage(orgSlug, checkpoint.id, checkCursor);
   const dependencies = await fetchDependencyPage(
     orgSlug,
     checkpoint.id,
@@ -80,6 +104,14 @@ export default async function CheckpointPage({ params, searchParams }: Props) {
   const members = canManageInitiatives(organization.role)
     ? await fetchMembers(orgSlug)
     : undefined;
+
+  const ownerNames = members === undefined ? undefined : ownerNamesOf(members);
+  const place = [
+    organization.slug,
+    initiative.id,
+    workstream.id,
+    checkpoint.id,
+  ] as const;
 
   const here = (next?: string) =>
     checkpointHref(
@@ -124,6 +156,12 @@ export default async function CheckpointPage({ params, searchParams }: Props) {
           </>
         ) : null}
       </dl>
+      <ReadinessSummary
+        slug={organization.slug}
+        initiativeId={initiative.id}
+        here={checkpoint.id}
+        readiness={readiness}
+      />
       {members === undefined ? null : (
         <>
           <CheckpointCommands
@@ -147,6 +185,25 @@ export default async function CheckpointPage({ params, searchParams }: Props) {
           />
         </>
       )}
+      <RecordList
+        id="checks"
+        heading="Readiness checks"
+        noun="readiness check"
+        items={checks.items.map((check) => ({
+          id: check.id,
+          title: check.title,
+          href: checkHref(...place, check.id),
+          facts: outcomeLabel(check.outcome),
+          owner: ownerText(check.ownerUserId, user.id, ownerNames),
+        }))}
+        newHref={members === undefined ? undefined : newCheckHref(...place)}
+        firstHref={checkCursor === undefined ? undefined : checksHref(...place)}
+        nextHref={
+          checks.nextCursor === null
+            ? undefined
+            : checksHref(...place, checks.nextCursor)
+        }
+      />
       <DependencyList
         slug={organization.slug}
         page={dependencies}

@@ -9,8 +9,14 @@ const checkpoints = vi.hoisted(() => ({
   fetchCheckpoint: vi.fn(),
   fetchDependencyPage: vi.fn(),
 }));
+const readiness = vi.hoisted(() => ({
+  fetchCheckpointReadiness: vi.fn(),
+  fetchCheckPage: vi.fn(),
+}));
 const members = vi.hoisted(() => ({
   fetchMembers: vi.fn(),
+  ownerNamesOf: (list: Array<{ userId: string; name: string }>) =>
+    Object.fromEntries(list.map((member) => [member.userId, member.name])),
   memberName: (member: { name: string }) => member.name,
 }));
 
@@ -23,6 +29,7 @@ vi.mock('../../../../../../../../../initiatives', () => ({
 vi.mock('../../../../../../../../../workstreams', () => workstreams);
 vi.mock('../../../../../../../../../checkpoints', () => checkpoints);
 vi.mock('../../../../../../../../../members', () => members);
+vi.mock('../../../../../../../../../readiness', () => readiness);
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
   notFound: () => {
@@ -68,6 +75,25 @@ function arrange(role: string, workstreamId = 'w1', assignees = [me]) {
     items: [],
     nextCursor: null,
   });
+  readiness.fetchCheckpointReadiness.mockResolvedValue({
+    asOf: '2026-12-24',
+    level: 'on_track',
+    checks: { passed: 1, failed: 0, pending: 1 },
+    reasons: [],
+    moreReasons: 0,
+  });
+  readiness.fetchCheckPage.mockResolvedValue({
+    items: [
+      {
+        id: 'k1',
+        checkpointId: 'c1',
+        title: 'Crane tested',
+        outcome: 'passed',
+        ownerUserId: me,
+      },
+    ],
+    nextCursor: null,
+  });
   members.fetchMembers.mockResolvedValue([
     { userId: me, name: 'Ada', email: 'ada@example.com' },
   ]);
@@ -102,6 +128,39 @@ describe('CheckpointPage', () => {
 
     arrange('viewer', 'w1', []);
     expect(await open()).not.toContain('Assignee');
+  });
+
+  it.each([
+    ['owner', true],
+    ['viewer', false],
+  ])(
+    'shows how far testing has got and the checks, offering a new one only to a %s who manages: %s',
+    async (role, manages) => {
+      arrange(role);
+
+      const html = await open();
+
+      expect(html).toContain('Partially tested: 1 of 2 checks passed');
+      expect(html).toContain('Crane tested');
+      expect(html).toContain('Owned by you');
+      expect(html).toContain('/checkpoints/c1/checks/k1"');
+      expect(html.includes('New readiness check')).toBe(manages);
+    },
+  );
+
+  it('asks for the page of checks the address names', async () => {
+    arrange('owner');
+
+    await CheckpointPage({
+      params,
+      searchParams: Promise.resolve({ checks: 'k9' }),
+    });
+
+    expect(readiness.fetchCheckPage).toHaveBeenLastCalledWith(
+      'acme',
+      'c1',
+      'k9',
+    );
   });
 
   it('is not found under a workstream the checkpoint is not in', async () => {

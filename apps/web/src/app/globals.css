@@ -147,3 +147,8 @@ nav a,
 .initiative-facts dd {
   margin: 0 0 var(--rg-space-3);
 }
+
+.readiness-reasons {
+  margin: 0 0 var(--rg-space-6);
+  padding-inline-start: var(--rg-space-6);
+}
