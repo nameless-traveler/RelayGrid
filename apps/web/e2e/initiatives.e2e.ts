@@ -627,7 +627,10 @@ test('an owner adds a checkpoint, changes it and its status with the keyboard al
     await expectAccessible(page);
     await page.setViewportSize({ width: 1280, height: 720 });
 
-    await page.getByRole('link', { name: longName }).focus();
+    await page
+      .getByRole('region', { name: 'Blocked by' })
+      .getByRole('link', { name: longName })
+      .focus();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`${yard.url}/checkpoints/${survey}`);
     await expect(
@@ -670,6 +673,183 @@ test('an owner adds a checkpoint, changes it and its status with the keyboard al
     await page.goto(`/orgs/${slug}`);
     await signOut(page);
     await page.goto(checkpointUrl);
+    await expect(page).toHaveURL('/sign-in');
+  });
+});
+
+test('an owner records readiness checks and a decision, and sees why the work is blocked or at risk', async ({
+  page,
+}) => {
+  const slug = `rd-${run}`;
+  const email = `rd-${run}@example.com`;
+  const summary = page.getByRole('region', { name: 'Readiness', exact: true });
+  const reasons = page.getByRole('list', { name: 'Reasons' });
+  // The first message of a record's page belongs to its buttons.
+  const said = page.getByRole('status').first();
+  const press = async (name: string) => {
+    await page.getByRole('button', { name, exact: true }).focus();
+    await page.keyboard.press('Enter');
+  };
+  const made = async (path: string, key: string, data: object) => {
+    const response = await page.request.post(`/v1/orgs/${slug}/${path}`, {
+      data,
+    });
+    expect(response.status(), await response.text()).toBe(201);
+    return ((await response.json()) as Record<string, { id: string }>)[key]!.id;
+  };
+
+  await requestSignInLink(page, email);
+  await openSignInLink(page, email);
+  await createOrganization(page, `Ready ${run}`, slug);
+  await expect(page).toHaveURL(`/orgs/${slug}`);
+
+  const initiative = await made('initiatives', 'initiative', {
+    name: 'Launch',
+  });
+  const stream = await made(
+    `initiatives/${initiative}/workstreams`,
+    'workstream',
+    { name: 'App' },
+  );
+  const checkpoints = `initiatives/${initiative}/workstreams/${stream}/checkpoints`;
+  const development = await made(checkpoints, 'checkpoint', {
+    title: 'Development',
+  });
+  const testing = await made(checkpoints, 'checkpoint', { title: 'Testing' });
+  await made('dependencies', 'dependency', {
+    fromCheckpointId: development,
+    toCheckpointId: testing,
+  });
+
+  const initiativeUrl = `/orgs/${slug}/initiatives/${initiative}`;
+  const testingUrl = `${initiativeUrl}/workstreams/${stream}/checkpoints/${testing}`;
+
+  await test.step('an unfinished blocker is named, and its link finds it by id', async () => {
+    await page.goto(testingUrl);
+    await expect(summary).toContainText('Blocked');
+    await expect(summary).toContainText(
+      'There are no readiness checks to count.',
+    );
+    await reasons.getByRole('link', { name: 'Development' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(
+      `${initiativeUrl}/workstreams/${stream}/checkpoints/${development}`,
+    );
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Development',
+    );
+  });
+
+  await test.step('two checks are added with the keyboard', async () => {
+    await page.goto(testingUrl);
+
+    for (const title of ['Login works', 'Payments work']) {
+      await page.getByRole('link', { name: 'New readiness check' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'New readiness check',
+      );
+      await tabTo(page, page.getByLabel('Title'));
+      await page.keyboard.type(title);
+      await expectAccessible(page);
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(testingUrl);
+      await expect(page.getByRole('link', { name: title })).toBeVisible();
+    }
+
+    await expect(summary).toContainText(
+      '0 of 2 checks passed, 0 failed, 2 pending.',
+    );
+  });
+
+  await test.step('one passed and one pending reads as partially tested; a failed one blocks', async () => {
+    await page.getByRole('link', { name: 'Login works' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveTitle('Login works · Testing · Relaygrid');
+    await press('Mark passed');
+    await expect(said).toHaveText('The check is marked passed.');
+    await expect(said).toBeFocused();
+    await expectAccessible(page);
+
+    await page.goto(testingUrl);
+    await expect(summary).toContainText(
+      'Partially tested: 1 of 2 checks passed, 0 failed, 1 pending.',
+    );
+    await expectAccessible(page);
+
+    await page.getByRole('link', { name: 'Payments work' }).focus();
+    await page.keyboard.press('Enter');
+    await press('Mark failed');
+    await expect(said).toHaveText('The check is marked failed.');
+
+    await page.goto(initiativeUrl);
+    await expect(summary).toContainText('Blocked');
+    await expect(reasons).toContainText('Failed check: Payments work');
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expectNoSidewaysScroll(page);
+    await expectAccessible(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await reasons.getByRole('link', { name: 'Payments work' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Payments work',
+    );
+  });
+
+  await test.step('the check is renamed, reset, and deleted after a second press', async () => {
+    await page.getByLabel('Title').fill('Payments go through');
+    await press('Save changes');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Payments go through',
+    );
+    await press('Reset to pending');
+    await expect(said).toHaveText('The check is pending again.');
+    await press('Delete check');
+    await expect(
+      page.getByRole('button', { name: 'Confirm delete' }),
+    ).toBeFocused();
+    await expectAccessible(page);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(testingUrl);
+    await expect(summary).toContainText('1 of 1 check passed');
+  });
+
+  await test.step('an overdue open decision puts the initiative at risk until it is decided', async () => {
+    await page.goto(initiativeUrl);
+    await page.getByRole('link', { name: 'New decision' }).focus();
+    await page.keyboard.press('Enter');
+    await page.getByLabel('Title').fill('Which payment provider');
+    await page.getByLabel('Due date').fill('2020-01-01');
+    await expectAccessible(page);
+    await press('Create decision');
+    await expect(page).toHaveURL(initiativeUrl);
+    await expect(reasons).toContainText(
+      'Decision past its due date: Which payment provider',
+    );
+
+    await reasons.getByRole('link', { name: 'Which payment provider' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Which payment provider',
+    );
+    await press('Mark decided');
+    await expect(said).toHaveText('The decision is marked decided.');
+    await expectAccessible(page);
+
+    await page.goto(initiativeUrl);
+    await expect(page.getByText('Decided, due 2020-01-01')).toBeVisible();
+    await expect(page.getByText('Decision past its due date')).toHaveCount(0);
+  });
+
+  await test.step('a check under the wrong checkpoint is not found, and a signed-out visitor is sent to sign-in', async () => {
+    const response = await page.goto(
+      `${testingUrl}/checks/00000000-0000-4000-8000-000000000000`,
+    );
+    expect(response?.status()).toBe(404);
+
+    await page.goto(`/orgs/${slug}`);
+    await signOut(page);
+    await page.goto(`/orgs/${slug}/checkpoints/${testing}`);
     await expect(page).toHaveURL('/sign-in');
   });
 });

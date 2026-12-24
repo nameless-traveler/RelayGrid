@@ -24,7 +24,7 @@ const after = (cursor: string | undefined) =>
  * API does not know them, not-found for what they cannot see (and for a cursor
  * it refuses), and the error page for anything else.
  */
-async function read(path: string, route: string): Promise<unknown> {
+export async function read(path: string, route: string): Promise<unknown> {
   const response = await getFromApi(path);
 
   if (response === null || response.status === 401) {
