@@ -68,7 +68,6 @@ The rules that bind every task are in [`AGENTS.md`](../../AGENTS.md) ("Invariant
 - A check is marked passed or failed on its own page only; buttons in the checkpoint's list would save a step per check.
 - Completing a checkpoint is not refused while a checkpoint it depends on is unfinished; the summary only warns.
 - The OpenAPI description of `GET /activity` says every member may read it; the route allows owners and operators only.
-- The review-history and readiness routes are not in `apps/api/src/contract.integration.test.ts`, which the invariant asks for; their responses are parsed in their own integration tests.
 - Deleting a check removes its review history page; the entries stay in the activity log, which owners and operators read through the API.
 - A `waived` outcome for readiness checks: the owner does not need it now and may add it later if it proves important. It would change the database check, the contract, and a command.
 - `fetchMembers` (`apps/web/src/members.ts`) reads at most ten pages of 100, so an organization of more than 1,000 members would show only the first 1,000 as owner choices and names; the list page and the initiative page read it on every request. A search-as-you-type owner picker, or a member lookup by id, is the later fix.
