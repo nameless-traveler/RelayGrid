@@ -13,6 +13,10 @@ import { registerErrorHandling } from './http/error-handler.js';
 import type { ActivityService } from './activity/port.js';
 import type { CheckpointService } from './checkpoints/port.js';
 import type { DependencyService } from './dependencies/port.js';
+import type {
+  DecisionService,
+  ReadinessCheckService,
+} from './readiness/port.js';
 import type { InitiativeService } from './initiatives/port.js';
 import type { OrganizationService } from './organizations/port.js';
 import { registerOrganizationRoutes } from './organizations/routes.js';
@@ -34,6 +38,10 @@ export interface ApiServerOptions {
   checkpoints?: CheckpointService;
   /** Adds the dependency routes inside the organization routes. */
   dependencies?: DependencyService;
+  /** Adds the readiness check routes inside the organization routes. */
+  checks?: ReadinessCheckService;
+  /** Adds the decision routes inside the organization routes. */
+  decisions?: DecisionService;
   /** Adds the initiative routes inside the organization routes. */
   initiatives?: InitiativeService;
   /** Adds the workstream routes inside the organization routes. */
@@ -53,6 +61,8 @@ export function createApiServer({
   activity,
   checkpoints,
   dependencies,
+  checks,
+  decisions,
   initiatives,
   logger,
   organizations,
@@ -86,6 +96,8 @@ export function createApiServer({
         activity,
         checkpoints,
         dependencies,
+        checks,
+        decisions,
         initiatives,
         organizations,
         requireSession,

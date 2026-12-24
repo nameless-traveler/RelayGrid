@@ -11,6 +11,14 @@ import { registerCheckpointRoutes } from '../checkpoints/routes.js';
 import type { DependencyService } from '../dependencies/port.js';
 import { registerDependencyRoutes } from '../dependencies/routes.js';
 import type { InitiativeService } from '../initiatives/port.js';
+import type {
+  DecisionService,
+  ReadinessCheckService,
+} from '../readiness/port.js';
+import {
+  registerDecisionRoutes,
+  registerReadinessCheckRoutes,
+} from '../readiness/routes.js';
 import { registerInitiativeRoutes } from '../initiatives/routes.js';
 import type { WorkstreamService } from '../workstreams/port.js';
 import { registerWorkstreamRoutes } from '../workstreams/routes.js';
@@ -32,6 +40,8 @@ export interface OrganizationRoutesOptions {
   readonly activity?: ActivityService | undefined;
   readonly checkpoints?: CheckpointService | undefined;
   readonly dependencies?: DependencyService | undefined;
+  readonly checks?: ReadinessCheckService | undefined;
+  readonly decisions?: DecisionService | undefined;
   readonly initiatives?: InitiativeService | undefined;
   readonly workstreams?: WorkstreamService | undefined;
   /** Rejects requests without a session; sets `request.authSession`. */
@@ -48,6 +58,8 @@ export function registerOrganizationRoutes(
   {
     activity,
     checkpoints,
+    checks,
+    decisions,
     dependencies,
     initiatives,
     organizations,
@@ -130,6 +142,14 @@ export function registerOrganizationRoutes(
 
       if (dependencies) {
         registerDependencyRoutes(scope, { dependencies });
+      }
+
+      if (checks) {
+        registerReadinessCheckRoutes(scope, { readinessChecks: checks });
+      }
+
+      if (decisions) {
+        registerDecisionRoutes(scope, { decisions });
       }
 
       if (activity) {

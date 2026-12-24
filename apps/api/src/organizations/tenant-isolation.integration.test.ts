@@ -136,6 +136,55 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
     url: '/v1/orgs/:orgSlug/dependencies/:dependencyId',
     allowedRoles: ['owner', 'operator'],
   },
+  // The readiness checks and decisions (RG-007). Each command list is in an
+  // order in which every command applies to what the one before it left.
+  ...(
+    [
+      {
+        parent: 'checkpoints/:checkpointId',
+        collection: 'readiness-checks',
+        id: ':checkId',
+        unchanged: { ownerUserId: null },
+        commands: ['pass', 'fail', 'reset'],
+      },
+      {
+        parent: 'initiatives/:initiativeId',
+        collection: 'decisions',
+        id: ':decisionId',
+        unchanged: { dueDate: null },
+        commands: ['decide', 'reopen', 'cancel'],
+      },
+    ] as const
+  ).flatMap(
+    ({ parent, collection, id, unchanged, commands }): TenantRouteSpec[] => {
+      const all = `/v1/orgs/:orgSlug/${parent}/${collection}`;
+      const one = `/v1/orgs/:orgSlug/${collection}/${id}`;
+      const writers = ['owner', 'operator'] as const;
+
+      return [
+        { method: 'GET', url: all, allowedRoles: membershipRoles },
+        {
+          method: 'POST',
+          url: all,
+          allowedRoles: writers,
+          payload: { title: 'Matrix record' },
+        },
+        { method: 'GET', url: one, allowedRoles: membershipRoles },
+        {
+          method: 'PATCH',
+          url: one,
+          allowedRoles: writers,
+          payload: unchanged,
+        },
+        { method: 'DELETE', url: one, allowedRoles: writers },
+        ...commands.map((command): TenantRouteSpec => ({
+          method: 'POST',
+          url: `${one}/${command}`,
+          allowedRoles: writers,
+        })),
+      ];
+    },
+  ),
 ];
 
 describe('tenant isolation (real database, real routes)', () => {
@@ -158,6 +207,40 @@ describe('tenant isolation (real database, real routes)', () => {
     acme: '',
     bolt: '',
   };
+
+  const seededCheck: Record<'acme' | 'bolt', string> = { acme: '', bolt: '' };
+  const seededDecision: Record<'acme' | 'bolt', string> = {
+    acme: '',
+    bolt: '',
+  };
+
+  /** A check on the seeded checkpoint, or a decision of the seeded initiative. */
+  async function addRecord(
+    slug: 'acme' | 'bolt',
+    collection: 'readiness-checks' | 'decisions',
+  ): Promise<string> {
+    const check = collection === 'readiness-checks';
+    const name = slug === 'acme' ? 'Acme' : 'Bolt';
+    const parent = check
+      ? `checkpoints/${seededCheckpoint[slug]}`
+      : `initiatives/${seeded[slug]}`;
+    const response = await world.request(slug === 'acme' ? 'ada' : 'bob', {
+      method: 'POST',
+      url: `/v1/orgs/${slug}/${parent}/${collection}`,
+      payload: {
+        title: `${name} secret ${check ? 'check' : 'decision'}`,
+        ownerUserId: world.user(slug === 'acme' ? 'oli' : 'bob').id,
+      },
+    });
+
+    expect(response.statusCode).toBe(201);
+    const body = response.json() as {
+      readinessCheck?: { id: string };
+      decision?: { id: string };
+    };
+
+    return (body.readinessCheck ?? body.decision)!.id;
+  }
 
   beforeAll(async () => {
     world = await createTenantWorld();
@@ -217,6 +300,9 @@ describe('tenant isolation (real database, real routes)', () => {
       seededBlocker[slug] = (
         blocker.json() as { checkpoint: { id: string } }
       ).checkpoint.id;
+
+      seededCheck[slug] = await addRecord(slug, 'readiness-checks');
+      seededDecision[slug] = await addRecord(slug, 'decisions');
     }
   });
 
@@ -283,6 +369,17 @@ describe('tenant isolation (real database, real routes)', () => {
       dependencyId = await setEdge(organization, spec.method !== 'POST');
     }
 
+    // A delete needs a record of its own each time.
+    const remove = spec.method === 'DELETE';
+    const checkId =
+      remove && spec.url.includes(':checkId')
+        ? await addRecord(organization, 'readiness-checks')
+        : seededCheck[organization];
+    const decisionId =
+      remove && spec.url.includes(':decisionId')
+        ? await addRecord(organization, 'decisions')
+        : seededDecision[organization];
+
     const payload = Object.fromEntries(
       Object.entries(extra.payload ?? spec.payload ?? {}).map(
         ([key, value]) => [
@@ -303,7 +400,9 @@ describe('tenant isolation (real database, real routes)', () => {
         .replace(':initiativeId', initiativeId)
         .replace(':workstreamId', workstreamId)
         .replace(':checkpointId', checkpointId)
-        .replace(':dependencyId', dependencyId)}${extra.query ?? ''}`,
+        .replace(':dependencyId', dependencyId)
+        .replace(':checkId', checkId)
+        .replace(':decisionId', decisionId)}${extra.query ?? ''}`,
       ...(spec.method === 'GET' ? {} : { payload }),
     });
   }
@@ -340,6 +439,8 @@ describe('tenant isolation (real database, real routes)', () => {
           'Acme secret workstream',
           'Acme secret checkpoint',
           'Acme secret blocker',
+          'Acme secret check',
+          'Acme secret decision',
           // The assignee of the seeded checkpoint.
           world.user('oli').id,
         ]
@@ -351,6 +452,8 @@ describe('tenant isolation (real database, real routes)', () => {
           'Bolt secret workstream',
           'Bolt secret checkpoint',
           'Bolt secret blocker',
+          'Bolt secret check',
+          'Bolt secret decision',
         ];
   }
 

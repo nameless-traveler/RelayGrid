@@ -6,6 +6,10 @@ import type { AuthPort } from './auth/port.js';
 import type { ActivityService } from './activity/port.js';
 import type { CheckpointService } from './checkpoints/port.js';
 import type { DependencyService } from './dependencies/port.js';
+import type {
+  DecisionService,
+  ReadinessCheckService,
+} from './readiness/port.js';
 import type { InitiativeService } from './initiatives/port.js';
 import type { OrganizationService } from './organizations/port.js';
 import { createApiServer } from './server.js';
@@ -30,6 +34,8 @@ describe('OpenAPI document and the API routes', () => {
     activity: {} as ActivityService,
     checkpoints: {} as CheckpointService,
     dependencies: {} as DependencyService,
+    checks: {} as ReadinessCheckService,
+    decisions: {} as DecisionService,
     initiatives: {} as InitiativeService,
     organizations: {} as OrganizationService,
     workstreams: {} as WorkstreamService,

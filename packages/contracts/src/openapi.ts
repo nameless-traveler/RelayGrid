@@ -29,6 +29,18 @@ import {
   dependencyResponseSchema,
 } from './dependencies.js';
 import {
+  createDecisionBodySchema,
+  createReadinessCheckBodySchema,
+  decisionPageSchema,
+  decisionResponseSchema,
+  readinessCheckPageSchema,
+  readinessCheckResponseSchema,
+  updateDecisionBodySchema,
+  updateReadinessCheckBodySchema,
+  type DecisionCommand,
+  type ReadinessCheckCommand,
+} from './readiness.js';
+import {
   createWorkstreamBodySchema,
   updateWorkstreamBodySchema,
   workstreamPageSchema,
@@ -182,7 +194,7 @@ const errorResponses = {
     'That slug is already in use.',
   ),
   InvalidStatusChange: errorResponse(
-    'The command does not apply to the checkpoint as it is now, for example completing one that was cancelled (`invalid_status_change`). A command that would leave the status as it is does nothing and succeeds.',
+    'The command does not apply to the record as it is now, for example completing a cancelled checkpoint (`invalid_status_change`). A command that would leave the status as it is does nothing and succeeds.',
     'invalid_status_change',
     'The checkpoint is cancelled, so that change does not apply.',
   ),
@@ -232,6 +244,156 @@ interface OperationSpec {
       };
   readonly errors: readonly ErrorName[];
 }
+
+/**
+ * The operations of a readiness check or a decision, which differ only in
+ * names and schemas: list and create under the parent, then read, change,
+ * delete, and the status commands by the record's own id.
+ */
+function recordOperations({
+  noun,
+  nouns,
+  name,
+  tag,
+  parent,
+  parentNoun,
+  collection,
+  idParameter,
+  listNote,
+  writeNote,
+  commandNotes,
+  commandErrors,
+  schemas,
+}: {
+  noun: string;
+  nouns: string;
+  name: string;
+  tag: string;
+  parent: string;
+  parentNoun: string;
+  collection: string;
+  idParameter: string;
+  listNote: string;
+  writeNote: string;
+  commandNotes: Readonly<Record<string, string>>;
+  commandErrors: OperationSpec['errors'];
+  schemas: {
+    create: z.ZodType;
+    update: z.ZodType;
+    response: z.ZodType;
+    page: z.ZodType;
+  };
+}): OperationSpec[] {
+  const parentPath = `/v1/orgs/{orgSlug}/${parent}s/{${parent}Id}/${collection}`;
+  const onePath = `/v1/orgs/{orgSlug}/${collection}/{${idParameter}}`;
+  const parentParameters = ['orgSlug', `${parent}Id`];
+  const oneParameters = ['orgSlug', idParameter];
+  const writes = [
+    'ValidationFailed',
+    'Unauthenticated',
+    'Forbidden',
+    'NotFound',
+    'PayloadTooLarge',
+    'UnsupportedMediaType',
+  ] as const;
+  const one = (status: '200' | '201', description: string) => ({
+    status,
+    description,
+    schema: schemas.response,
+  });
+
+  return [
+    {
+      method: 'get',
+      path: parentPath,
+      operationId: `list${name}s`,
+      summary: `List the ${nouns} of ${parentNoun}`,
+      description: `Every member of the organization may read them. ${listNote}`,
+      tag,
+      pathParameters: parentParameters,
+      paginated: true,
+      success: { status: '200', description: 'A page.', schema: schemas.page },
+      errors: ['ValidationFailed', 'Unauthenticated', 'NotFound'],
+    },
+    {
+      method: 'post',
+      path: parentPath,
+      operationId: `create${name}`,
+      summary: `Create a ${noun}`,
+      description: `Owners and operators only. ${writeNote}`,
+      tag,
+      pathParameters: parentParameters,
+      requestBody: schemas.create,
+      success: one('201', `The ${noun} that was created.`),
+      errors: writes,
+    },
+    {
+      method: 'get',
+      path: onePath,
+      operationId: `get${name}`,
+      summary: `Get a ${noun}`,
+      description: 'Every member of the organization may read it.',
+      tag,
+      pathParameters: oneParameters,
+      success: one('200', `The ${noun}.`),
+      errors: ['Unauthenticated', 'NotFound'],
+    },
+    {
+      method: 'patch',
+      path: onePath,
+      operationId: `update${name}`,
+      summary: `Change a ${noun}`,
+      description: `Owners and operators only. Send only the fields that change. When nothing would change, nothing is written. ${writeNote}`,
+      tag,
+      pathParameters: oneParameters,
+      requestBody: schemas.update,
+      success: one('200', `The ${noun} after the change.`),
+      errors: writes,
+    },
+    {
+      method: 'delete',
+      path: onePath,
+      operationId: `delete${name}`,
+      summary: `Delete a ${noun}`,
+      description:
+        'Owners and operators only. For a record made by mistake; the activity history keeps it.',
+      tag,
+      pathParameters: oneParameters,
+      success: { status: '204', description: 'Deleted.' },
+      errors: ['Unauthenticated', 'Forbidden', 'NotFound'],
+    },
+    ...Object.entries(commandNotes).map(([command, note]): OperationSpec => ({
+      method: 'post',
+      path: `${onePath}/${command}`,
+      operationId: `${command}${name}`,
+      summary: `${command[0]!.toUpperCase()}${command.slice(1)} a ${noun}`,
+      description: `Owners and operators only. No body. ${note} A change is recorded as an activity event for the caller.`,
+      tag,
+      pathParameters: oneParameters,
+      success: one('200', `The ${noun} after the command.`),
+      errors: commandErrors,
+    })),
+  ];
+}
+
+const ownerNote =
+  'A named owner must be an active member (`not_active_member` on `ownerUserId`). Each change is recorded as an activity event for the caller.';
+
+const readinessCheckNotes: Record<ReadinessCheckCommand, string> = {
+  pass: 'Sets the outcome to `passed`; one already `passed` stays as it is.',
+  fail: 'Sets the outcome to `failed`; one already `failed` stays as it is.',
+  reset:
+    'Sets the outcome back to `pending`; one already `pending` stays as it is.',
+};
+
+const decisionNotes: Record<DecisionCommand, string> = {
+  decide:
+    '`open` to `decided`; one already `decided` stays as it is. From `cancelled` it is refused.',
+  cancel:
+    '`open` to `cancelled`; one already `cancelled` stays as it is. From `decided` it is refused.',
+  reopen:
+    '`decided` or `cancelled` to `open`; one already `open` stays as it is.',
+};
 
 const operations: readonly OperationSpec[] = [
   {
@@ -673,6 +835,51 @@ const operations: readonly OperationSpec[] = [
     success: { status: '204', description: 'The dependency is gone.' },
     errors: ['Unauthenticated', 'Forbidden', 'NotFound'],
   },
+  ...recordOperations({
+    noun: 'readiness check',
+    nouns: 'readiness checks',
+    name: 'ReadinessCheck',
+    tag: 'Readiness checks',
+    parent: 'checkpoint',
+    parentNoun: 'a checkpoint',
+    collection: 'readiness-checks',
+    idParameter: 'checkId',
+    listNote: 'Ordered by title, then id.',
+    writeNote: ownerNote,
+    commandNotes: readinessCheckNotes,
+    commandErrors: ['Unauthenticated', 'Forbidden', 'NotFound'],
+    schemas: {
+      create: createReadinessCheckBodySchema,
+      update: updateReadinessCheckBodySchema,
+      response: readinessCheckResponseSchema,
+      page: readinessCheckPageSchema,
+    },
+  }),
+  ...recordOperations({
+    noun: 'decision',
+    nouns: 'decisions',
+    name: 'Decision',
+    tag: 'Decisions',
+    parent: 'initiative',
+    parentNoun: 'an initiative',
+    collection: 'decisions',
+    idParameter: 'decisionId',
+    listNote: 'Ordered by due date (none last), then title, then id.',
+    writeNote: ownerNote,
+    commandNotes: decisionNotes,
+    commandErrors: [
+      'Unauthenticated',
+      'Forbidden',
+      'NotFound',
+      'InvalidStatusChange',
+    ],
+    schemas: {
+      create: createDecisionBodySchema,
+      update: updateDecisionBodySchema,
+      response: decisionResponseSchema,
+      page: decisionPageSchema,
+    },
+  }),
   {
     method: 'get',
     path: '/v1/orgs/{orgSlug}/activity',
@@ -723,6 +930,22 @@ const pathParameters: Record<string, JsonObject> = {
     required: true,
     description:
       "The dependency's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
+    schema: tidy(z.toJSONSchema(z.uuid(), jsonSchemaOptions)),
+  },
+  checkId: {
+    name: 'checkId',
+    in: 'path',
+    required: true,
+    description:
+      "The readiness check's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
+    schema: tidy(z.toJSONSchema(z.uuid(), jsonSchemaOptions)),
+  },
+  decisionId: {
+    name: 'decisionId',
+    in: 'path',
+    required: true,
+    description:
+      "The decision's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
     schema: tidy(z.toJSONSchema(z.uuid(), jsonSchemaOptions)),
   },
   workstreamId: {
@@ -866,6 +1089,14 @@ export function buildOpenApiDocument(): OpenApiDocument {
       {
         name: 'Dependencies',
         description: 'Which checkpoint blocks which.',
+      },
+      {
+        name: 'Readiness checks',
+        description: 'What must be verified before a checkpoint is ready.',
+      },
+      {
+        name: 'Decisions',
+        description: 'Questions an initiative has to settle.',
       },
       {
         name: 'Activity',
