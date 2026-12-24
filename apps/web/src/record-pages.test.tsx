@@ -3,10 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const session = vi.hoisted(() => ({ requireUser: vi.fn() }));
 const organizations = vi.hoisted(() => ({ fetchOrganization: vi.fn() }));
-const initiatives = vi.hoisted(() => ({ fetchInitiative: vi.fn() }));
+const initiatives = vi.hoisted(() => ({
+  fetchInitiative: vi.fn(),
+  cursorFromSearch: () => undefined,
+}));
 const checkpoints = vi.hoisted(() => ({ fetchCheckpoint: vi.fn() }));
 const readiness = vi.hoisted(() => ({
   fetchCheck: vi.fn(),
+  fetchCheckReviews: vi.fn(),
   fetchDecision: vi.fn(),
 }));
 const members = vi.hoisted(() => ({
@@ -58,6 +62,7 @@ const params = {
 };
 const props = (more: Partial<typeof params> = {}) => ({
   params: Promise.resolve({ ...params, ...more }),
+  searchParams: Promise.resolve({}),
 });
 
 function arrange(role: string) {
@@ -78,6 +83,10 @@ function arrange(role: string) {
     testedVersion: null,
     testedNote: null,
     ownerUserId: eve,
+  });
+  readiness.fetchCheckReviews.mockResolvedValue({
+    items: [],
+    nextCursor: null,
   });
   readiness.fetchDecision.mockResolvedValue({
     id: 'd1',
@@ -128,6 +137,64 @@ describe('the pages of one check and one decision', () => {
       expect(html).not.toContain('Eve');
     },
   );
+
+  it('give a contributor who owns a check the result buttons only', async () => {
+    arrange('contributor');
+    readiness.fetchCheck.mockResolvedValue({
+      id: 'k1',
+      checkpointId: 'c1',
+      title: 'Login works',
+      outcome: 'passed',
+      testedVersion: 'build-12',
+      testedNote: null,
+      ownerUserId: 'me',
+    });
+
+    const html = renderToStaticMarkup(await CheckPage(props()));
+
+    expect(html).toContain('Passed again');
+    expect(html).toContain('Mark failed');
+    expect(html).not.toContain('Reset to pending');
+    expect(html).not.toContain('Delete check');
+    expect(html).not.toContain('Save changes');
+    expect(members.fetchMembers).not.toHaveBeenCalled();
+  });
+
+  it('show the history of a check, naming only whom the API named', async () => {
+    const review = {
+      id: 'r1',
+      action: 'passed',
+      title: 'Sign-in works',
+      testedVersion: 'build-12',
+      testedNote: 'Payments not built yet',
+      reviewer: { userId: eve, name: 'Asha' },
+      createdAt: '2026-12-24T09:32:11.000Z',
+    };
+    arrange('owner');
+    readiness.fetchCheckReviews.mockResolvedValue({
+      items: [review, { ...review, id: 'r2', reviewer: null }],
+      nextCursor: 'more',
+    });
+
+    const html = renderToStaticMarkup(await CheckPage(props()));
+
+    for (const text of [
+      'Passed on version build-12',
+      'Titled then: Sign-in works',
+      'Payments not built yet',
+      'Reviewed by Asha',
+      'Reviewed by another member',
+      '24 December 2026, 09:32 UTC',
+      'checks/k1?reviews=more',
+    ]) {
+      expect(html).toContain(text);
+    }
+    expect(readiness.fetchCheckReviews).toHaveBeenLastCalledWith(
+      'acme',
+      'k1',
+      undefined,
+    );
+  });
 
   it('are not found under another checkpoint, workstream, or initiative', async () => {
     arrange('owner');

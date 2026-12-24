@@ -5,6 +5,7 @@ import {
   readinessCheckPageSchema,
   readinessCheckResponseSchema,
   readinessOutcomes,
+  readinessReviewPageSchema,
 } from '@relaygrid/contracts';
 import {
   decisionStates as databaseDecisionStates,
@@ -31,6 +32,7 @@ const kinds = [
     command: 'pass',
     after: 'passed',
     event: 'readiness_check.passed',
+    body: { testedVersion: 'build-1' },
   },
   {
     name: 'decision',
@@ -45,6 +47,7 @@ const kinds = [
     command: 'decide',
     after: 'decided',
     event: 'decision.decided',
+    body: undefined,
   },
 ] as const;
 
@@ -166,11 +169,15 @@ describe('readiness checks and decisions (real database, real routes)', () => {
       });
       await send('PATCH', url, { title: 'Lifecycle, renamed' });
 
-      const done = await send('POST', `${url}/${kind.command}`);
+      const done = await send('POST', `${url}/${kind.command}`, kind.body);
       expect(rowOf(done)[kind.status]).toBe(kind.after);
-      const again = await send('POST', `${url}/${kind.command}`);
+      const again = await send('POST', `${url}/${kind.command}`, kind.body);
       expect(again.statusCode).toBe(200);
-      expect(rowOf(again)).toEqual(rowOf(done));
+      // A repeated result is a new review; a repeated decision is nothing.
+      expect({ ...rowOf(again), updatedAt: null }).toEqual({
+        ...rowOf(done),
+        updatedAt: null,
+      });
 
       expect((await send('DELETE', url)).statusCode).toBe(204);
       expect((await send('GET', url)).statusCode).toBe(404);
@@ -181,6 +188,7 @@ describe('readiness checks and decisions (real database, real routes)', () => {
         `${kind.subject}.created`,
         `${kind.subject}.updated`,
         kind.event,
+        ...(kind.body ? [kind.event] : []),
         `${kind.subject}.deleted`,
       ];
       expect(events.activity.map((event) => event.type)).toEqual(types);
@@ -298,9 +306,9 @@ describe('readiness checks and decisions (real database, real routes)', () => {
         ['POST', `/v1/orgs/bolt/${kind.collection}/${mine.id}/${kind.command}`],
         ['GET', parentUrl().replace('/acme/', '/bolt/')],
       ] as const) {
-        expect((await send(method, url, undefined, 'bob')).statusCode).toBe(
-          404,
-        );
+        const body = method === 'POST' ? kind.body : undefined;
+
+        expect((await send(method, url, body, 'bob')).statusCode).toBe(404);
       }
 
       expect((await send('GET', oneUrl(mine.id))).statusCode).toBe(200);
@@ -404,11 +412,10 @@ describe('readiness checks and decisions (real database, real routes)', () => {
       await heldBy('pass', { ...half, testedVersion: ' build-12 ' }),
     ).toEqual(['passed', 'build-12', 'Half built']);
 
-    // A retry, with or without the evidence, writes nothing.
-    const written = await eventCount();
+    // Each repeat is a review of its own, even one that changes nothing.
+    const written = (await eventCount())!;
     await heldBy('pass', half);
-    await heldBy('pass');
-    expect(await eventCount()).toBe(written);
+    expect(await eventCount()).toBe(written + 1);
 
     // A retest replaces both: the old note does not stay beside a new version.
     expect(await heldBy('pass', { testedVersion: 'build-20' })).toEqual([
@@ -416,17 +423,24 @@ describe('readiness checks and decisions (real database, real routes)', () => {
       'build-20',
       null,
     ]);
-    expect(await eventCount()).toBe(written! + 1);
+    expect(await eventCount()).toBe(written + 2);
     expect(await heldBy('reset')).toEqual(['pending', 'build-20', null]);
-    expect(await heldBy('fail')).toEqual(['failed', null, null]);
+    expect((await command('fail')).statusCode).toBe(400);
+    expect(await heldBy('fail', { testedVersion: 'build-21' })).toEqual([
+      'failed',
+      'build-21',
+      null,
+    ]);
 
     const before = await eventCount();
 
     for (const body of [
       { testedVersion: 'two\nlines' },
       { testedVersion: 'x'.repeat(121) },
-      { testedNote: '  ' },
-      { outcome: 'passed' },
+      { testedVersion: 'ok', testedNote: '  ' },
+      { testedVersion: 'ok', outcome: 'passed' },
+      { testedNote: 'No version' },
+      {},
     ]) {
       expect((await command('pass', body)).statusCode).toBe(400);
     }
@@ -441,7 +455,12 @@ describe('readiness checks and decisions (real database, real routes)', () => {
       [id],
     );
     expect(activity.rows[0]).toEqual({
-      payload: { from: 'pending', to: 'passed', ...half },
+      payload: {
+        from: 'pending',
+        to: 'passed',
+        title: 'Login works',
+        ...half,
+      },
     });
     const outbox = await world.database.owner.pool.query(
       `select payload from outbox_events where payload->>'checkId' = $1`,
@@ -462,5 +481,151 @@ describe('readiness checks and decisions (real database, real routes)', () => {
         [id, 'x'.repeat(501)],
       ),
     ).rejects.toThrow('readiness_checks_tested_note_valid');
+  });
+
+  it('lets a contributor record a result only on a check they own', async () => {
+    const add = async (title: string, ownerUserId: string) => {
+      const response = await world.request('ada', {
+        method: 'POST',
+        url: `${org}/checkpoints/${checkpointId}/readiness-checks`,
+        payload: { title, ownerUserId },
+      });
+
+      return readinessCheckResponseSchema.parse(response.json()).readinessCheck
+        .id;
+    };
+    const mine = await add('Con tests this', world.user('con').id);
+    const theirs = await add('Oli tests this', world.user('oli').id);
+    const send = (as: string, id: string, name: string) =>
+      world.request(as, {
+        method: 'POST',
+        url: `${org}/readiness-checks/${id}/${name}`,
+        ...(name === 'reset' ? {} : { payload: { testedVersion: 'build-30' } }),
+      });
+
+    const passed = await send('con', mine, 'pass');
+    expect(passed.statusCode).toBe(200);
+    expect(
+      readinessCheckResponseSchema.parse(passed.json()).readinessCheck,
+    ).toMatchObject({ outcome: 'passed', ownerUserId: world.user('con').id });
+    expect((await send('con', mine, 'fail')).statusCode).toBe(200);
+
+    const refused = await send('con', theirs, 'pass');
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json()).toMatchObject({ error: { code: 'forbidden' } });
+    expect((await send('con', mine, 'reset')).statusCode).toBe(403);
+    expect((await send('vic', mine, 'pass')).statusCode).toBe(403);
+
+    const untouched = await world.request('ada', {
+      url: `${org}/readiness-checks/${theirs}`,
+    });
+    expect(
+      readinessCheckResponseSchema.parse(untouched.json()).readinessCheck
+        .outcome,
+    ).toBe('pending');
+  });
+
+  it('keeps a history of who reviewed, and names them only to owners, operators, and themselves', async () => {
+    const created = await world.request('ada', {
+      method: 'POST',
+      url: `${org}/checkpoints/${checkpointId}/readiness-checks`,
+      payload: { title: 'Payments', ownerUserId: world.user('con').id },
+    });
+    const { id } = readinessCheckResponseSchema.parse(
+      created.json(),
+    ).readinessCheck;
+    const url = `${org}/readiness-checks/${id}`;
+    const post = (as: string, name: string, payload?: object) =>
+      world.request(as, {
+        method: 'POST',
+        url: `${url}/${name}`,
+        ...(payload ? { payload: { ...payload } } : {}),
+      });
+    const history = async (as: string, query = '') => {
+      const response = await world.request(as, {
+        url: `${url}/reviews${query}`,
+      });
+
+      expect(response.statusCode).toBe(200);
+
+      return readinessReviewPageSchema.parse(response.json());
+    };
+
+    expect((await history('ada')).items).toEqual([]);
+
+    await post('con', 'pass', {
+      testedVersion: 'build-12',
+      testedNote: 'Payments not built yet',
+    });
+    await post('oli', 'fail', { testedVersion: 'build-13' });
+    await post('ada', 'reset');
+    // A later rename must not change what was recorded.
+    await world.request('ada', {
+      method: 'PATCH',
+      url,
+      payload: { title: 'Payments and refunds' },
+    });
+
+    const all = (await history('ada')).items;
+    expect(
+      all.map(({ action, title, testedVersion, testedNote, reviewer }) => [
+        action,
+        title,
+        testedVersion,
+        testedNote,
+        reviewer?.userId,
+      ]),
+    ).toEqual([
+      ['reset', null, null, null, world.user('ada').id],
+      ['failed', 'Payments', 'build-13', null, world.user('oli').id],
+      [
+        'passed',
+        'Payments',
+        'build-12',
+        'Payments not built yet',
+        world.user('con').id,
+      ],
+    ]);
+    expect((await history('oli')).items).toEqual(all);
+
+    for (const [as, own] of [
+      ['con', world.user('con').id],
+      ['vic', null],
+    ] as const) {
+      const seen = (await history(as)).items;
+
+      expect(seen.map((item) => item.reviewer?.userId ?? null)).toEqual(
+        all.map((item) => (item.reviewer?.userId === own ? own : null)),
+      );
+      expect(JSON.stringify(seen)).not.toContain(world.user('oli').id);
+      expect(JSON.stringify(seen)).not.toContain(world.user('ada').id);
+      expect(JSON.stringify(seen)).not.toContain(world.user('oli').email);
+    }
+
+    const paged: string[] = [];
+    let cursor: string | null = null;
+
+    do {
+      const page: Awaited<ReturnType<typeof history>> = await history(
+        'ada',
+        `?limit=1${cursor ? `&cursor=${cursor}` : ''}`,
+      );
+      paged.push(...page.items.map((item) => item.id));
+      cursor = page.nextCursor;
+    } while (cursor);
+
+    expect(paged).toEqual(all.map((item) => item.id));
+
+    expect(
+      (await world.request('ada', { url: `${url}/reviews?cursor=nope` }))
+        .statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await world.request('bob', {
+          url: `/v1/orgs/bolt/readiness-checks/${id}/reviews`,
+        })
+      ).statusCode,
+    ).toBe(404);
   });
 });

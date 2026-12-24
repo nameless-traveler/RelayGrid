@@ -103,6 +103,44 @@ export function outcomeText(
     : `${outcomeLabels[outcome]} on version ${testedVersion}`;
 }
 
+/** What one review did, and on which version. */
+export function reviewText(
+  action: 'passed' | 'failed' | 'reset',
+  testedVersion: string | null,
+): string {
+  return action === 'reset'
+    ? 'Reset to pending'
+    : outcomeText(action, testedVersion);
+}
+
+/**
+ * Who reviewed. The API names everyone to owners and operators, and anyone
+ * else only to themselves, so a name shown to them is their own.
+ */
+export function reviewerText(
+  reviewer: { name: string } | null,
+  seesAll: boolean,
+): string {
+  if (reviewer === null) {
+    return 'Reviewed by another member';
+  }
+
+  return `Reviewed by ${seesAll ? reviewer.name : 'you'}`;
+}
+
+/** When, in UTC, as `24 December 2026, 09:32 UTC`. */
+export function reviewTimeText(createdAt: string): string {
+  const time = new Date(createdAt);
+  const date = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(time);
+
+  return `${date}, ${time.toISOString().slice(11, 16)} UTC`;
+}
+
 const stateLabels: Record<DecisionState, string> = {
   open: 'Open',
   decided: 'Decided',
@@ -121,8 +159,6 @@ export interface Command {
   readonly done: string;
   /** It records a result, so it takes what was tested. */
   readonly records?: boolean;
-  /** The outcome stays, so it needs something new to record. */
-  readonly again?: boolean;
 }
 
 const pass = {
@@ -141,13 +177,11 @@ const passAgain = {
   ...pass,
   label: 'Passed again',
   done: 'The new pass is recorded.',
-  again: true,
 };
 const failAgain = {
   ...fail,
   label: 'Failed again',
   done: 'The new failure is recorded.',
-  again: true,
 };
 const reset = {
   name: 'reset',

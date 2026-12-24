@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { checkpointHref } from '../../../../../../../../../../../checkpoint-shared';
 import { fetchCheckpoint } from '../../../../../../../../../../../checkpoints';
 import { canManageInitiatives } from '../../../../../../../../../../../initiative-shared';
+import { cursorFromSearch } from '../../../../../../../../../../../initiatives';
 import {
   fetchMembers,
   memberName,
@@ -12,10 +13,17 @@ import {
 } from '../../../../../../../../../../../members';
 import { fetchOrganization } from '../../../../../../../../../../../organizations';
 import { ownerText } from '../../../../../../../../../../../owners';
-import { fetchCheck } from '../../../../../../../../../../../readiness';
+import {
+  fetchCheck,
+  fetchCheckReviews,
+} from '../../../../../../../../../../../readiness';
 import {
   checkCommands,
+  checkHref,
   outcomeText,
+  reviewerText,
+  reviewText,
+  reviewTimeText,
 } from '../../../../../../../../../../../readiness-shared';
 import { RecordActions } from '../../../../../../../../../../../record-actions';
 import { RecordForm } from '../../../../../../../../../../../record-editor';
@@ -29,6 +37,7 @@ interface Props {
     checkpointId: string;
     checkId: string;
   }>;
+  searchParams: Promise<{ reviews?: string | string[] }>;
 }
 
 /** The check of the address, under the checkpoint it belongs to. */
@@ -55,16 +64,28 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${check.title} · ${checkpoint.title}` };
 }
 
-export default async function CheckPage({ params }: Props) {
+export default async function CheckPage({ params, searchParams }: Props) {
   // A layout does not run again when the visitor moves between its pages.
   const user = await requireUser();
 
   const { orgSlug, checkpoint, check } = await load(params);
   const organization = await fetchOrganization(orgSlug);
   // Only owners and operators may read the members (and change the check).
-  const members = canManageInitiatives(organization.role)
-    ? await fetchMembers(orgSlug)
-    : undefined;
+  const manages = canManageInitiatives(organization.role);
+  const members = manages ? await fetchMembers(orgSlug) : undefined;
+  // A contributor records the result of a check they own, which is the only
+  // owner the API shows them.
+  const tests =
+    organization.role === 'contributor' && check.ownerUserId === user.id;
+  const cursor = cursorFromSearch((await searchParams).reviews);
+  const reviews = await fetchCheckReviews(orgSlug, check.id, cursor);
+  const page = checkHref(
+    organization.slug,
+    checkpoint.initiativeId,
+    checkpoint.workstreamId,
+    checkpoint.id,
+    check.id,
+  );
   const back = checkpointHref(
     organization.slug,
     checkpoint.initiativeId,
@@ -102,32 +123,77 @@ export default async function CheckPage({ params }: Props) {
           </>
         )}
       </dl>
+      {manages || tests ? (
+        <RecordActions
+          key={`actions-${check.id}`}
+          url={url}
+          noun="check"
+          backHref={back}
+          commands={checkCommands(check.outcome).filter(
+            (command) => manages || command.records,
+          )}
+          canDelete={manages}
+        />
+      ) : null}
       {members === undefined ? null : (
-        <>
-          <RecordActions
-            key={`actions-${check.id}`}
-            url={url}
-            noun="check"
-            backHref={back}
-            commands={checkCommands(check.outcome)}
-            recorded={check}
-          />
-          <RecordForm
-            key={check.id}
-            type="check"
-            url={url}
-            backHref={back}
-            initial={{
-              title: check.title,
-              ownerUserId: check.ownerUserId ?? '',
-              dueDate: '',
-            }}
-            members={members.map((member) => ({
-              userId: member.userId,
-              label: `${memberName(member)} (${member.email})`,
-            }))}
-          />
-        </>
+        <RecordForm
+          key={check.id}
+          type="check"
+          url={url}
+          backHref={back}
+          initial={{
+            title: check.title,
+            ownerUserId: check.ownerUserId ?? '',
+            dueDate: '',
+          }}
+          members={members.map((member) => ({
+            userId: member.userId,
+            label: `${memberName(member)} (${member.email})`,
+          }))}
+        />
+      )}
+      <h2 id="reviews">Review history</h2>
+      {reviews.items.length === 0 ? (
+        <p>
+          {cursor === undefined
+            ? 'Nobody has reviewed this check yet.'
+            : 'There are no earlier reviews.'}
+        </p>
+      ) : (
+        <ol className="initiative-list" aria-labelledby="reviews">
+          {reviews.items.map((review) => (
+            <li key={review.id}>
+              <p>{reviewText(review.action, review.testedVersion)}</p>
+              {review.title === null || review.title === check.title ? null : (
+                <p>Titled then: {review.title}</p>
+              )}
+              {review.testedNote === null ? null : <p>{review.testedNote}</p>}
+              <p>
+                {reviewerText(review.reviewer, manages)},{' '}
+                <time dateTime={review.createdAt}>
+                  {reviewTimeText(review.createdAt)}
+                </time>
+              </p>
+            </li>
+          ))}
+        </ol>
+      )}
+      {cursor === undefined ? null : (
+        <p>
+          <NextLink className="rg-link" href={page}>
+            Latest reviews
+          </NextLink>
+        </p>
+      )}
+      {reviews.nextCursor === null ? null : (
+        <p>
+          <NextLink
+            className="rg-link"
+            href={`${page}?reviews=${encodeURIComponent(reviews.nextCursor)}`}
+          >
+            Earlier reviews
+          </NextLink>
+        </p>
       )}
     </main>
   );

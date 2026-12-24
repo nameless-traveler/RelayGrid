@@ -5,6 +5,7 @@ import {
   initiativeReadinessResponseSchema,
   readinessCheckPageSchema,
   readinessCheckResponseSchema,
+  readinessReviewPageSchema,
 } from '@relaygrid/contracts';
 import { cache } from 'react';
 import type { z } from 'zod';
@@ -19,6 +20,8 @@ export type InitiativeReadiness = z.infer<
 >['readiness'];
 export type CheckPage = z.infer<typeof readinessCheckPageSchema>;
 export type Check = CheckPage['items'][number];
+export type ReviewPage = z.infer<typeof readinessReviewPageSchema>;
+export type Review = ReviewPage['items'][number];
 export type DecisionPage = z.infer<typeof decisionPageSchema>;
 export type Decision = DecisionPage['items'][number];
 
@@ -75,6 +78,20 @@ export const fetchCheck = cache(
       ),
     ).readinessCheck,
 );
+
+/** One page of a check's reviews, newest first. */
+export async function fetchCheckReviews(
+  slug: string,
+  checkId: string,
+  cursor?: string,
+): Promise<ReviewPage> {
+  return readinessReviewPageSchema.parse(
+    await read(
+      `${organization(slug)}/readiness-checks/${encodeURIComponent(checkId)}/reviews${after(cursor)}`,
+      '/v1/orgs/:slug/readiness-checks/:id/reviews',
+    ),
+  );
+}
 
 /** One page of an initiative's decisions, by due date. */
 export async function fetchDecisionPage(

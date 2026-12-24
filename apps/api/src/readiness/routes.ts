@@ -10,8 +10,10 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
+import { readEventKey } from '../activity/cursor.js';
 import {
   conflict,
+  forbidden,
   notFound,
   validationFailed,
   type ApiError,
@@ -58,7 +60,10 @@ interface RecordKind<R extends OwnedRecord, Command extends string, Key> {
     Parameters<RecordRepository<R, Command, Key>['update']>[2]
   >;
   readonly commands: readonly Command[];
-  /** The commands that take an optional body of evidence. */
+  /**
+   * The commands that record a result, with a body saying what was tested. A
+   * contributor may give them on a record they own.
+   */
   readonly evidenceCommands?: readonly Command[];
   /** How many strings the cursor holds. */
   readonly cursorLength: number;
@@ -96,6 +101,10 @@ function refusal(
       return validationFailed([
         { path: 'ownerUserId', code: 'not_active_member' },
       ]);
+    case 'not_owner':
+      return forbidden(
+        `Only its owner, or an owner or operator of the organization, may record the result of this ${noun.toLowerCase()}.`,
+      );
     case 'invalid_status_change':
       return conflict(
         'invalid_status_change',
@@ -106,8 +115,9 @@ function refusal(
 
 /**
  * List and create under the parent; read, change, delete, and command by the
- * record's own id. Owners and operators write; every member reads, but
- * contributors and viewers see an owner only when it is themselves.
+ * record's own id. Owners and operators write, and a contributor may record
+ * the result of a record they own; every member reads, but contributors and
+ * viewers see an owner only when it is themselves.
  */
 function registerRecordRoutes<
   R extends OwnedRecord,
@@ -209,10 +219,15 @@ function registerRecordRoutes<
   });
 
   for (const command of kind.commands) {
-    scope.post(`${oneUrl}/${command}`, write, async (request) => {
+    const records = kind.evidenceCommands?.includes(command) ?? false;
+    const guard = records
+      ? { preHandler: requireRole('owner', 'operator', 'contributor') }
+      : write;
+
+    scope.post(`${oneUrl}/${command}`, guard, async (request) => {
       const id = readId(request);
-      // No body records a result with no evidence.
-      const evidence = kind.evidenceCommands?.includes(command)
+      // A result must say which version was tested.
+      const evidence = records
         ? parseRequest(readinessResultBodySchema, request.body ?? {})
         : undefined;
       const result = await service.command(
@@ -220,13 +235,14 @@ function registerRecordRoutes<
         id,
         command,
         evidence,
+        { onlyOwner: getTenant(request).member.role === 'contributor' },
       );
 
       if (!result.ok) {
         throw refusal(result, noun, noun);
       }
 
-      return { [responseKey]: result.record };
+      return { [responseKey]: maskOwner(request, result.record) };
     });
   }
 }
@@ -254,6 +270,54 @@ export function registerReadinessCheckRoutes(
     keyOf: (check) => [check.title, check.id],
     readKey: ([title, id]) =>
       uuid.safeParse(id).success ? ([title!, id!] as const) : null,
+  });
+
+  // Every member reads the history; only owners and operators learn who
+  // else reviewed.
+  scope.get('/readiness-checks/:checkId/reviews', async (request) => {
+    const checkId = readIdParam(
+      request,
+      'checkId',
+      'Readiness check not found.',
+    );
+    const { limit, after } = parsePage(request.query, ['number', 'string']);
+    const key = readEventKey(after);
+    const rows = await readinessChecks.listReviews(
+      contextOf(request),
+      checkId,
+      { limit: limit + 1, after: key },
+    );
+
+    if (!rows) {
+      throw notFound('Readiness check not found.');
+    }
+
+    const page = buildPage(rows, limit, (row) => [row.createdAtMicros, row.id]);
+    const { member } = getTenant(request);
+    const seesAll = member.role === 'owner' || member.role === 'operator';
+    const text = (value: unknown) => (typeof value === 'string' ? value : null);
+
+    return {
+      items: page.items.map((row) => ({
+        id: row.id,
+        action: row.type.slice('readiness_check.'.length),
+        title: text(row.payload['title']),
+        testedVersion: text(row.payload['testedVersion']),
+        testedNote: text(row.payload['testedNote']),
+        reviewer:
+          seesAll || row.reviewerUserId === member.userId
+            ? {
+                userId: row.reviewerUserId,
+                name:
+                  row.reviewerName.trim() === ''
+                    ? row.reviewerEmail
+                    : row.reviewerName,
+              }
+            : null,
+        createdAt: row.createdAt,
+      })),
+      nextCursor: page.nextCursor,
+    };
   });
 }
 

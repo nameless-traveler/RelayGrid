@@ -64,6 +64,8 @@ export type RecordCommandResult<R> =
       readonly reason: 'invalid_status_change';
       readonly status: string;
     }
+  // Only the record's owner was to be allowed, and the caller is not them.
+  | { readonly ok: false; readonly reason: 'not_owner' }
   | Refused;
 
 export type RemoveRecordResult = { readonly ok: true } | Refused;
@@ -81,7 +83,8 @@ export interface CommandRule<Status> {
   /**
    * The command records a result: the evidence given replaces the old one,
    * and none clears it, so a result is never shown against another version.
-   * Given again on a record already in `to`, new evidence is a retest.
+   * Each one is a review somebody answers for, so it is written and logged
+   * even when nothing differs from the result already held.
    */
   readonly recordsEvidence?: boolean;
 }
@@ -129,6 +132,8 @@ export interface RecordRepository<
       readonly testedVersion?: string | undefined;
       readonly testedNote?: string | undefined;
     },
+    /** `onlyOwner` refuses a caller who is not the record's owner. */
+    options?: { readonly onlyOwner?: boolean },
   ): Promise<RecordCommandResult<R>>;
   /** Hard-deletes a record; the activity row outlives it (ADR 0006). */
   remove(context: RecordContext, id: string): Promise<RemoveRecordResult>;
@@ -409,7 +414,7 @@ export function createOwnedRecordRepository<
       });
     },
 
-    command(context, id, command, evidence) {
+    command(context, id, command, evidence, options) {
       const { organizationId } = context;
       const rule = definition.commands[command];
 
@@ -420,7 +425,20 @@ export function createOwnedRecordRepository<
           return { ok: false, reason: 'not_found' };
         }
 
+        // Read under the lock, so ownership cannot move before the write.
+        if (options?.onlyOwner && current.ownerUserId !== context.userId) {
+          return { ok: false, reason: 'not_owner' };
+        }
+
         const status = current[statusKey] as Status;
+
+        if (!rule.recordsEvidence && rule.already.includes(status)) {
+          return { ok: true, record: current };
+        }
+
+        if (!rule.from.includes(status) && !rule.already.includes(status)) {
+          return { ok: false, reason: 'invalid_status_change', status };
+        }
 
         const recorded = rule.recordsEvidence
           ? {
@@ -428,24 +446,14 @@ export function createOwnedRecordRepository<
               testedNote: evidence?.testedNote ?? null,
             }
           : undefined;
-        // Only those given go into the activity row.
-        const given = Object.fromEntries(
-          Object.entries(recorded ?? {}).filter(([, value]) => value !== null),
-        );
-
-        if (rule.already.includes(status)) {
-          const held = current as unknown as Evidence;
-          const retest =
-            Object.keys(given).length > 0 &&
-            (recorded!.testedVersion !== held.testedVersion ||
-              recorded!.testedNote !== held.testedNote);
-
-          if (!retest) {
-            return { ok: true, record: current };
-          }
-        } else if (!rule.from.includes(status)) {
-          return { ok: false, reason: 'invalid_status_change', status };
-        }
+        // Only those given go into the activity row, with the title as it is
+        // at this moment, so a later rename cannot change what was recorded.
+        const signed = recorded && {
+          title: current.title,
+          ...Object.fromEntries(
+            Object.entries(recorded).filter(([, value]) => value !== null),
+          ),
+        };
 
         await definition.write(tx, organizationId, id, {
           status: rule.to,
@@ -456,7 +464,7 @@ export function createOwnedRecordRepository<
           id,
           current[parentKey],
           rule.event,
-          { ...change, ...given },
+          { ...change, ...signed },
           change,
         );
 

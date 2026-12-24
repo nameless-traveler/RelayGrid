@@ -161,7 +161,6 @@ export const emptyEvidence: EvidenceValues = {
 };
 
 export type EvidenceCheck =
-  | { kind: 'nothing' }
   | { kind: 'problems'; problems: Partial<EvidenceValues> }
   | { kind: 'send'; body: object };
 
@@ -170,16 +169,11 @@ const evidenceLimits = {
   testedNote: maxTestedNoteLength,
 };
 
-/** What a pass or a fail sends: only the fields that were filled in. */
+/** What a pass or a fail sends: the version, and the note when there is one. */
 export function checkEvidence(values: EvidenceValues): EvidenceCheck {
   const filled = Object.fromEntries(
     Object.entries(values).filter(([, value]) => value.trim() !== ''),
   );
-
-  if (Object.keys(filled).length === 0) {
-    return { kind: 'nothing' };
-  }
-
   const result = readinessResultBodySchema.safeParse(filled);
 
   if (result.success) {
@@ -191,9 +185,11 @@ export function checkEvidence(values: EvidenceValues): EvidenceCheck {
   for (const issue of result.error.issues) {
     const field = issue.path[0] as keyof EvidenceValues;
     problems[field] ??=
-      issue.code === 'too_big'
-        ? `Use ${evidenceLimits[field]} characters or fewer.`
-        : 'Use one line of text, without control characters.';
+      filled[field] === undefined
+        ? 'Enter the version or commit that was tested.'
+        : issue.code === 'too_big'
+          ? `Use ${evidenceLimits[field]} characters or fewer.`
+          : 'Use one line of text, without control characters.';
   }
 
   return { kind: 'problems', problems };

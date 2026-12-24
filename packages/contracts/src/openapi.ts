@@ -38,6 +38,7 @@ import {
   readinessCheckPageSchema,
   readinessCheckResponseSchema,
   readinessResultBodySchema,
+  readinessReviewPageSchema,
   updateDecisionBodySchema,
   updateReadinessCheckBodySchema,
   type DecisionCommand,
@@ -233,8 +234,6 @@ interface OperationSpec {
   /** The query string of a list that takes more than `limit` and `cursor`; it replaces the plain page parameters. */
   readonly query?: z.ZodObject;
   readonly requestBody?: z.ZodType;
-  /** The body may be left out altogether. */
-  readonly optionalBody?: boolean;
   readonly success:
     | {
         readonly status: '200' | '201';
@@ -370,13 +369,16 @@ function recordOperations({
     },
     ...Object.entries(commandNotes).map(([command, note]): OperationSpec => ({
       ...(schemas.result && command !== 'reset'
-        ? { requestBody: schemas.result, optionalBody: true }
+        ? { requestBody: schemas.result }
         : {}),
       method: 'post',
       path: `${onePath}/${command}`,
       operationId: `${command}${name}`,
       summary: `${command[0]!.toUpperCase()}${command.slice(1)} a ${noun}`,
-      description: `Owners and operators only. ${schemas.result && command !== 'reset' ? 'The body is optional.' : 'No body.'} ${note} A change is recorded as an activity event for the caller.`,
+      description:
+        schemas.result && command !== 'reset'
+          ? `Owners and operators, and a contributor who owns the ${noun}. ${note} Every result is recorded as an activity event for the caller, a repeat included.`
+          : `Owners and operators only. No body. ${note} A change is recorded as an activity event for the caller.`,
       tag,
       pathParameters: oneParameters,
       success: one('200', `The ${noun} after the command.`),
@@ -393,8 +395,8 @@ const ownerNote =
   'A named owner must be an active member (`not_active_member` on `ownerUserId`). Each change is recorded as an activity event for the caller.';
 
 const readinessCheckNotes: Record<ReadinessCheckCommand, string> = {
-  pass: 'Sets the outcome to `passed` and replaces the recorded evidence with the body. One already `passed` changes only when the body gives different evidence (a retest).',
-  fail: 'Sets the outcome to `failed` and replaces the recorded evidence with the body. One already `failed` changes only when the body gives different evidence (a retest).',
+  pass: 'Sets the outcome to `passed` and replaces the recorded evidence with the body. On one already `passed` it is a retest.',
+  fail: 'Sets the outcome to `failed` and replaces the recorded evidence with the body. On one already `failed` it is a retest.',
   reset:
     'Sets the outcome back to `pending` and keeps the recorded evidence; one already `pending` stays as it is.',
 };
@@ -896,6 +898,23 @@ const operations: readonly OperationSpec[] = [
   }),
   {
     method: 'get',
+    path: '/v1/orgs/{orgSlug}/readiness-checks/{checkId}/reviews',
+    operationId: 'listReadinessReviews',
+    summary: 'List the reviews of a readiness check',
+    description:
+      'Who passed, failed, or reset it, on which version, newest first. Every member of the organization may read them; who reviewed is shown to owners and operators, and to the reviewer. Deleting a check removes this view, not the activity history.',
+    tag: 'Readiness checks',
+    pathParameters: ['orgSlug', 'checkId'],
+    paginated: true,
+    success: {
+      status: '200',
+      description: 'A page.',
+      schema: readinessReviewPageSchema,
+    },
+    errors: ['ValidationFailed', 'Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'get',
     path: '/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/readiness',
     operationId: 'getCheckpointReadiness',
     summary: 'Get the readiness of a checkpoint',
@@ -1075,7 +1094,7 @@ function buildOperation(spec: OperationSpec): JsonObject {
     ...(spec.requestBody
       ? {
           requestBody: {
-            required: spec.optionalBody !== true,
+            required: true,
             content: jsonContent(schemaRef(spec.requestBody)),
           },
         }

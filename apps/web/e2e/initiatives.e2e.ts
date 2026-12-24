@@ -773,10 +773,17 @@ test('an owner records readiness checks and a decision, and sees why the work is
     await press('Mark passed');
     await expect(said).toHaveText('The check is marked passed.');
     await expect(said).toBeFocused();
+    const facts = page.locator('dd');
+    const history = page.getByRole('list', { name: 'Review history' });
     await expect(
-      page.getByText('Passed on version build-12', { exact: true }),
+      facts.getByText('Passed on version build-12', { exact: true }),
     ).toBeVisible();
-    await expect(page.getByText('Payments not built yet')).toBeVisible();
+    await expect(facts.getByText('Payments not built yet')).toBeVisible();
+    // The history signs the result with the account that recorded it.
+    await expect(history.getByRole('listitem')).toHaveCount(1);
+    await expect(history).toContainText('Passed on version build-12');
+    await expect(history).toContainText('Payments not built yet');
+    await expect(history).toContainText(`Reviewed by ${email}`);
     await expectAccessible(page);
 
     await page.getByLabel('Tested version or commit').fill('build-20');
@@ -786,10 +793,18 @@ test('an owner records readiness checks and a decision, and sees why the work is
     await expect(
       page.getByText('Pending. Last tested on version build-20'),
     ).toBeVisible();
+    // No result without saying which version it was.
     await press('Mark passed');
     await expect(
-      page.locator('dd').getByText('Passed', { exact: true }),
+      page.getByText('Enter the version or commit that was tested.'),
     ).toBeVisible();
+    await page.getByLabel('Tested version or commit').fill('build-21');
+    await press('Mark passed');
+    await expect(
+      facts.getByText('Passed on version build-21', { exact: true }),
+    ).toBeVisible();
+    await expect(history.getByRole('listitem')).toHaveCount(4);
+    await expectNoSidewaysScroll(page);
 
     await page.goto(testingUrl);
     await expect(summary).toContainText(
@@ -799,6 +814,7 @@ test('an owner records readiness checks and a decision, and sees why the work is
 
     await page.getByRole('link', { name: 'Payments work' }).focus();
     await page.keyboard.press('Enter');
+    await page.getByLabel('Tested version or commit').fill('build-21');
     await press('Mark failed');
     await expect(said).toHaveText('The check is marked failed.');
 

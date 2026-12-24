@@ -38,6 +38,7 @@ const kinds = [
     noun: 'Readiness check',
     parentNoun: 'Checkpoint',
     command: 'pass',
+    commandBody: { testedVersion: 'build-1' },
     status: { outcome: 'passed' },
     badCursors: [['Title', notAnId]],
   },
@@ -47,6 +48,7 @@ const kinds = [
     noun: 'Decision',
     parentNoun: 'Initiative',
     command: 'decide',
+    commandBody: {},
     status: { state: 'decided' },
     badCursors: [
       ['not a date', 'Title', id],
@@ -169,7 +171,11 @@ describe('readiness check and decision routes', () => {
         { method: 'POST', url: list, payload: { title: 'x' } },
         { method: 'PATCH', url: one, payload: { title: 'x' } },
         { method: 'DELETE', url: one },
-        { method: 'POST', url: `${one}/${kind.command}` },
+        {
+          method: 'POST',
+          url: `${one}/${kind.command}`,
+          payload: kind.commandBody,
+        },
       ] as const) {
         const response = await server.inject(request);
 

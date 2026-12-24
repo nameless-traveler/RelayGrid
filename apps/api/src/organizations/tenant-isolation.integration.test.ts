@@ -143,6 +143,11 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
       allowedRoles: membershipRoles,
     }),
   ),
+  {
+    method: 'GET',
+    url: '/v1/orgs/:orgSlug/readiness-checks/:checkId/reviews',
+    allowedRoles: membershipRoles,
+  },
   // The readiness checks and decisions (RG-007). Each command list is in an
   // order in which every command applies to what the one before it left.
   ...(
@@ -187,7 +192,12 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
         ...commands.map((command): TenantRouteSpec => ({
           method: 'POST',
           url: `${one}/${command}`,
+          // A contributor may also pass or fail a check they own; the seeded
+          // one has no owner, so here they are refused like a viewer.
           allowedRoles: writers,
+          ...(command === 'pass' || command === 'fail'
+            ? { payload: { testedVersion: 'matrix' } }
+            : {}),
         })),
       ];
     },

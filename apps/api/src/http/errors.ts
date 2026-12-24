@@ -22,12 +22,10 @@ export function unauthenticated(): ApiError {
   return new ApiError(401, 'unauthenticated', 'Authentication is required.');
 }
 
-export function forbidden(): ApiError {
-  return new ApiError(
-    403,
-    'forbidden',
-    'Your role does not allow this action.',
-  );
+export function forbidden(
+  message = 'Your role does not allow this action.',
+): ApiError {
+  return new ApiError(403, 'forbidden', message);
 }
 
 export function notFound(message = 'Not found.'): ApiError {
