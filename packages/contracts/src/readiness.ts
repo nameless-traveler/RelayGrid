@@ -11,10 +11,41 @@ export const readinessOutcomeSchema = z
   .enum(readinessOutcomes)
   .meta({ id: 'ReadinessOutcome' });
 
-/** Each is its own `POST .../readiness-checks/{checkId}/{command}` with no body. */
+/** Each is its own `POST .../readiness-checks/{checkId}/{command}`. */
 export const readinessCheckCommands = ['pass', 'fail', 'reset'] as const;
 
 export type ReadinessCheckCommand = (typeof readinessCheckCommands)[number];
+
+export const maxTestedVersionLength = 120;
+export const maxTestedNoteLength = 500;
+
+/** One line of text, as a title is: trimmed, not blank, no control characters. */
+const lineSchema = (length: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(length)
+    .refine((text) => !/\p{Cc}/u.test(text), {
+      message: 'One line without control characters.',
+    });
+
+/**
+ * The optional body of `pass` and `fail`: what the result was recorded
+ * against. It replaces the earlier evidence, and what is left out is cleared.
+ */
+export const readinessResultBodySchema = z
+  .strictObject({
+    testedVersion: lineSchema(maxTestedVersionLength)
+      .optional()
+      .describe('The version, build, or commit that was tested, as typed.'),
+    testedNote: lineSchema(maxTestedNoteLength)
+      .optional()
+      .describe(
+        'What was tested, and how far development had got at that time.',
+      ),
+  })
+  .meta({ id: 'RecordReadinessResultRequest' });
 
 /** The values of the database check on `decision_records.state`; a test compares them. */
 export const decisionStates = ['open', 'decided', 'cancelled'] as const;
@@ -71,6 +102,13 @@ export const readinessCheckSchema = z
     checkpointId: z.uuid(),
     title: z.string(),
     outcome: readinessOutcomeSchema,
+    testedVersion: z
+      .string()
+      .nullable()
+      .describe(
+        'What the latest pass or fail was recorded against, or null. `reset` keeps it.',
+      ),
+    testedNote: z.string().nullable(),
     ownerUserId: shownOwnerSchema,
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),

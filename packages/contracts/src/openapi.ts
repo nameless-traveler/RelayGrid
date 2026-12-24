@@ -37,6 +37,7 @@ import {
   decisionResponseSchema,
   readinessCheckPageSchema,
   readinessCheckResponseSchema,
+  readinessResultBodySchema,
   updateDecisionBodySchema,
   updateReadinessCheckBodySchema,
   type DecisionCommand,
@@ -232,6 +233,8 @@ interface OperationSpec {
   /** The query string of a list that takes more than `limit` and `cursor`; it replaces the plain page parameters. */
   readonly query?: z.ZodObject;
   readonly requestBody?: z.ZodType;
+  /** The body may be left out altogether. */
+  readonly optionalBody?: boolean;
   readonly success:
     | {
         readonly status: '200' | '201';
@@ -281,7 +284,8 @@ function recordOperations({
   commandErrors: OperationSpec['errors'];
   schemas: {
     create: z.ZodType;
-    update: z.ZodType;
+    result?: z.ZodType;
+    readonly update: z.ZodType;
     response: z.ZodType;
     page: z.ZodType;
   };
@@ -365,15 +369,22 @@ function recordOperations({
       errors: ['Unauthenticated', 'Forbidden', 'NotFound'],
     },
     ...Object.entries(commandNotes).map(([command, note]): OperationSpec => ({
+      ...(schemas.result && command !== 'reset'
+        ? { requestBody: schemas.result, optionalBody: true }
+        : {}),
       method: 'post',
       path: `${onePath}/${command}`,
       operationId: `${command}${name}`,
       summary: `${command[0]!.toUpperCase()}${command.slice(1)} a ${noun}`,
-      description: `Owners and operators only. No body. ${note} A change is recorded as an activity event for the caller.`,
+      description: `Owners and operators only. ${schemas.result && command !== 'reset' ? 'The body is optional.' : 'No body.'} ${note} A change is recorded as an activity event for the caller.`,
       tag,
       pathParameters: oneParameters,
       success: one('200', `The ${noun} after the command.`),
-      errors: commandErrors,
+      // A command with a body can also refuse it.
+      errors:
+        schemas.result && command !== 'reset'
+          ? ['ValidationFailed', ...commandErrors]
+          : commandErrors,
     })),
   ];
 }
@@ -382,10 +393,10 @@ const ownerNote =
   'A named owner must be an active member (`not_active_member` on `ownerUserId`). Each change is recorded as an activity event for the caller.';
 
 const readinessCheckNotes: Record<ReadinessCheckCommand, string> = {
-  pass: 'Sets the outcome to `passed`; one already `passed` stays as it is.',
-  fail: 'Sets the outcome to `failed`; one already `failed` stays as it is.',
+  pass: 'Sets the outcome to `passed` and replaces the recorded evidence with the body. One already `passed` changes only when the body gives different evidence (a retest).',
+  fail: 'Sets the outcome to `failed` and replaces the recorded evidence with the body. One already `failed` changes only when the body gives different evidence (a retest).',
   reset:
-    'Sets the outcome back to `pending`; one already `pending` stays as it is.',
+    'Sets the outcome back to `pending` and keeps the recorded evidence; one already `pending` stays as it is.',
 };
 
 const decisionNotes: Record<DecisionCommand, string> = {
@@ -853,6 +864,7 @@ const operations: readonly OperationSpec[] = [
     schemas: {
       create: createReadinessCheckBodySchema,
       update: updateReadinessCheckBodySchema,
+      result: readinessResultBodySchema,
       response: readinessCheckResponseSchema,
       page: readinessCheckPageSchema,
     },
@@ -1063,7 +1075,7 @@ function buildOperation(spec: OperationSpec): JsonObject {
     ...(spec.requestBody
       ? {
           requestBody: {
-            required: true,
+            required: spec.optionalBody !== true,
             content: jsonContent(schemaRef(spec.requestBody)),
           },
         }

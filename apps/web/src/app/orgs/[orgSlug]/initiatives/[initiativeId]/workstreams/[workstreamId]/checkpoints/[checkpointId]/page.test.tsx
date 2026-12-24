@@ -89,6 +89,8 @@ function arrange(role: string, workstreamId = 'w1', assignees = [me]) {
         checkpointId: 'c1',
         title: 'Crane tested',
         outcome: 'passed',
+        testedVersion: null,
+        testedNote: null,
         ownerUserId: me,
       },
     ],

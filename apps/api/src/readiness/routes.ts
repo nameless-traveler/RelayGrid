@@ -3,6 +3,7 @@ import {
   createReadinessCheckBodySchema,
   decisionCommands,
   readinessCheckCommands,
+  readinessResultBodySchema,
   updateDecisionBodySchema,
   updateReadinessCheckBodySchema,
 } from '@relaygrid/contracts';
@@ -57,6 +58,8 @@ interface RecordKind<R extends OwnedRecord, Command extends string, Key> {
     Parameters<RecordRepository<R, Command, Key>['update']>[2]
   >;
   readonly commands: readonly Command[];
+  /** The commands that take an optional body of evidence. */
+  readonly evidenceCommands?: readonly Command[];
   /** How many strings the cursor holds. */
   readonly cursorLength: number;
   /** The sort key of a record, as the cursor holds it. */
@@ -207,10 +210,16 @@ function registerRecordRoutes<
 
   for (const command of kind.commands) {
     scope.post(`${oneUrl}/${command}`, write, async (request) => {
+      const id = readId(request);
+      // No body records a result with no evidence.
+      const evidence = kind.evidenceCommands?.includes(command)
+        ? parseRequest(readinessResultBodySchema, request.body ?? {})
+        : undefined;
       const result = await service.command(
         contextOf(request),
-        readId(request),
+        id,
         command,
+        evidence,
       );
 
       if (!result.ok) {
@@ -240,6 +249,7 @@ export function registerReadinessCheckRoutes(
     createBody: createReadinessCheckBodySchema,
     updateBody: updateReadinessCheckBodySchema,
     commands: readinessCheckCommands,
+    evidenceCommands: ['pass', 'fail'],
     cursorLength: 2,
     keyOf: (check) => [check.title, check.id],
     readKey: ([title, id]) =>

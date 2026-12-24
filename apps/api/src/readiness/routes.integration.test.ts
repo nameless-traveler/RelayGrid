@@ -365,4 +365,102 @@ describe('readiness checks and decisions (real database, real routes)', () => {
       expect((await command('reopen')).statusCode).toBe(200);
     }
   });
+
+  it('records what a result was tested on, keeps it through a reset, and never carries it to a new result', async () => {
+    const created = await world.request('ada', {
+      method: 'POST',
+      url: `${org}/checkpoints/${checkpointId}/readiness-checks`,
+      payload: { title: 'Login works' },
+    });
+    const { id } = readinessCheckResponseSchema.parse(
+      created.json(),
+    ).readinessCheck;
+    const url = `${org}/readiness-checks/${id}`;
+    const command = async (name: string, payload?: Record<string, unknown>) =>
+      world.request('ada', {
+        method: 'POST',
+        url: `${url}/${name}`,
+        ...(payload ? { payload } : {}),
+      });
+    const heldBy = async (name: string, payload?: Record<string, unknown>) => {
+      const response = await command(name, payload);
+
+      expect(response.statusCode).toBe(200);
+      const { outcome, testedVersion, testedNote } =
+        readinessCheckResponseSchema.parse(response.json()).readinessCheck;
+
+      return [outcome, testedVersion, testedNote];
+    };
+    const eventCount = async () =>
+      (
+        await world.database.owner.pool.query(
+          'select 1 from activity_events where subject_id = $1',
+          [id],
+        )
+      ).rowCount;
+    const half = { testedVersion: 'build-12', testedNote: 'Half built' };
+
+    expect(
+      await heldBy('pass', { ...half, testedVersion: ' build-12 ' }),
+    ).toEqual(['passed', 'build-12', 'Half built']);
+
+    // A retry, with or without the evidence, writes nothing.
+    const written = await eventCount();
+    await heldBy('pass', half);
+    await heldBy('pass');
+    expect(await eventCount()).toBe(written);
+
+    // A retest replaces both: the old note does not stay beside a new version.
+    expect(await heldBy('pass', { testedVersion: 'build-20' })).toEqual([
+      'passed',
+      'build-20',
+      null,
+    ]);
+    expect(await eventCount()).toBe(written! + 1);
+    expect(await heldBy('reset')).toEqual(['pending', 'build-20', null]);
+    expect(await heldBy('fail')).toEqual(['failed', null, null]);
+
+    const before = await eventCount();
+
+    for (const body of [
+      { testedVersion: 'two\nlines' },
+      { testedVersion: 'x'.repeat(121) },
+      { testedNote: '  ' },
+      { outcome: 'passed' },
+    ]) {
+      expect((await command('pass', body)).statusCode).toBe(400);
+    }
+
+    expect(await eventCount()).toBe(before);
+
+    // The history keeps the earlier notes; the outbox never carries them.
+    const activity = await world.database.owner.pool.query(
+      `select payload from activity_events
+        where subject_id = $1 and type = 'readiness_check.passed'
+        order by created_at, id`,
+      [id],
+    );
+    expect(activity.rows[0]).toEqual({
+      payload: { from: 'pending', to: 'passed', ...half },
+    });
+    const outbox = await world.database.owner.pool.query(
+      `select payload from outbox_events where payload->>'checkId' = $1`,
+      [id],
+    );
+    expect(JSON.stringify(outbox.rows)).not.toContain('build-');
+    expect(JSON.stringify(outbox.rows)).not.toContain('Half built');
+
+    await expect(
+      world.database.owner.pool.query(
+        `update readiness_checks set tested_version = '  ' where id = $1`,
+        [id],
+      ),
+    ).rejects.toThrow('readiness_checks_tested_version_valid');
+    await expect(
+      world.database.owner.pool.query(
+        'update readiness_checks set tested_note = $2 where id = $1',
+        [id, 'x'.repeat(501)],
+      ),
+    ).rejects.toThrow('readiness_checks_tested_note_valid');
+  });
 });

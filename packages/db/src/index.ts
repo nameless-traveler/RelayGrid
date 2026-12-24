@@ -73,6 +73,7 @@ export {
   type DecisionRepository,
 } from './repositories/decisions.js';
 export {
+  type Evidence,
   type OwnedRecord,
   type RecordRepository,
   type RecordChanges,

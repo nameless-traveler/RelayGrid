@@ -75,6 +75,8 @@ function arrange(role: string) {
     checkpointId: 'c1',
     title: 'Login works',
     outcome: 'pending',
+    testedVersion: null,
+    testedNote: null,
     ownerUserId: eve,
   });
   readiness.fetchDecision.mockResolvedValue({

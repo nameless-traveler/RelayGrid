@@ -493,6 +493,10 @@ export const readinessChecks = pgTable(
       .notNull()
       .default('pending'),
     ownerMembershipId: uuid('owner_membership_id'),
+    // What the latest pass or fail was recorded against, as typed; reset
+    // keeps both.
+    testedVersion: text('tested_version'),
+    testedNote: text('tested_note'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -514,6 +518,14 @@ export const readinessChecks = pgTable(
     check(
       'readiness_checks_title_valid',
       sql`char_length(${table.title}) <= 120 and ${table.title} ~ '[^[:space:]]'`,
+    ),
+    check(
+      'readiness_checks_tested_version_valid',
+      sql`char_length(${table.testedVersion}) <= 120 and ${table.testedVersion} ~ '[^[:space:]]'`,
+    ),
+    check(
+      'readiness_checks_tested_note_valid',
+      sql`char_length(${table.testedNote}) <= 500 and ${table.testedNote} ~ '[^[:space:]]'`,
     ),
     check(
       'readiness_checks_outcome_valid',

@@ -50,6 +50,64 @@ describe('RecordActions', () => {
     expect(router.refresh).toHaveBeenCalled();
   });
 
+  it('sends what was tested with a result, then empties the fields', async () => {
+    answer(200);
+    actions();
+    const version = screen.getByLabelText(
+      'Tested version or commit',
+    ) as HTMLInputElement;
+    fireEvent.change(version, { target: { value: ' a1b2 ' } });
+    press('Mark passed');
+
+    await said('The check is marked passed.');
+    expect(fetched).toHaveBeenCalledWith('/v1/x/k1/pass', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ testedVersion: 'a1b2' }),
+    });
+    expect(version.value).toBe('');
+  });
+
+  it('sends nothing for a too long note, or a retest with nothing new', async () => {
+    render(
+      <RecordActions
+        url="/v1/x/k1"
+        noun="check"
+        backHref="/back"
+        commands={checkCommands('passed')}
+      />,
+    );
+    press('Passed again');
+    await said('Enter a version or a note to record it again.');
+
+    fireEvent.change(
+      screen.getByLabelText('What was tested, and the stage of development'),
+      { target: { value: 'x'.repeat(501) } },
+    );
+    press('Passed again');
+    expect(screen.getByText('Use 500 characters or fewer.')).toBeTruthy();
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it('does not claim a record when the same evidence is given again', async () => {
+    render(
+      <RecordActions
+        url="/v1/x/k1"
+        noun="check"
+        backHref="/back"
+        commands={checkCommands('passed')}
+        recorded={{ testedVersion: 'a1b2', testedNote: null }}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Tested version or commit'), {
+      target: { value: 'a1b2 ' },
+    });
+    press('Passed again');
+
+    await said('That is already what is recorded, so nothing changed.');
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
   it('deletes only after a second press, with no body, and goes back', async () => {
     answer(204);
     actions();
