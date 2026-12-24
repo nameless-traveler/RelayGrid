@@ -7,6 +7,9 @@ import {
   decisionCommandsFor,
   decisionsHref,
   outcomeText,
+  reviewerText,
+  reviewText,
+  reviewTimeText,
   testingText,
 } from './readiness-shared';
 
@@ -63,6 +66,17 @@ describe('counts, commands, and addresses', () => {
     expect(names(decisionCommandsFor('open'))).toEqual(['decide', 'cancel']);
     expect(names(decisionCommandsFor('decided'))).toEqual(['reopen']);
     expect(names(decisionCommandsFor('cancelled'))).toEqual(['reopen']);
+  });
+
+  it('words a review, naming the reader only as themselves', () => {
+    expect(reviewText('failed', 'a1b2')).toBe('Failed on version a1b2');
+    expect(reviewText('reset', null)).toBe('Reset to pending');
+    expect(reviewerText({ name: 'Asha' }, true)).toBe('Reviewed by Asha');
+    expect(reviewerText({ name: 'Asha' }, false)).toBe('Reviewed by you');
+    expect(reviewerText(null, false)).toBe('Reviewed by another member');
+    expect(reviewTimeText('2026-01-02T23:05:59Z')).toBe(
+      '2 January 2026, 23:05 UTC',
+    );
   });
 
   it('says which version a result was recorded on', () => {

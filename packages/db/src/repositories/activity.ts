@@ -49,6 +49,20 @@ export interface ActivityRepository {
   ): Promise<readonly ActivityRow[]>;
 }
 
+/** The event's time in whole microseconds, for a cursor. */
+export const eventTimeMicros =
+  sql<string>`(extract(epoch from ${activityEvents.createdAt}) * 1000000)::bigint`.mapWith(
+    Number,
+  );
+
+/** The events after `[createdAtMicros, id]`, newest first. */
+export function eventsBefore(
+  after: readonly [createdAtMicros: number, id: string],
+) {
+  // Exact in whole microseconds: a bigint times an interval is not rounded.
+  return sql`(${activityEvents.createdAt}, ${activityEvents.id}) < (timestamptz 'epoch' + ${after[0]}::bigint * interval '1 microsecond', ${after[1]}::uuid)`;
+}
+
 export function createActivityRepository(db: Database): ActivityRepository {
   return {
     list(context, { limit, after, subjectType, subjectId }) {
@@ -62,10 +76,7 @@ export function createActivityRepository(db: Database): ActivityRepository {
             actorUserId: memberships.userId,
             payload: activityEvents.payload,
             createdAt: activityEvents.createdAt,
-            createdAtMicros:
-              sql<string>`(extract(epoch from ${activityEvents.createdAt}) * 1000000)::bigint`.mapWith(
-                Number,
-              ),
+            createdAtMicros: eventTimeMicros,
           })
           .from(activityEvents)
           .innerJoin(
@@ -82,10 +93,7 @@ export function createActivityRepository(db: Database): ActivityRepository {
                 ? eq(activityEvents.subjectType, subjectType)
                 : undefined,
               subjectId ? eq(activityEvents.subjectId, subjectId) : undefined,
-              after
-                ? // Exact in whole microseconds: a bigint times an interval is not rounded.
-                  sql`(${activityEvents.createdAt}, ${activityEvents.id}) < (timestamptz 'epoch' + ${after[0]}::bigint * interval '1 microsecond', ${after[1]}::uuid)`
-                : undefined,
+              after ? eventsBefore(after) : undefined,
             ),
           )
           .orderBy(desc(activityEvents.createdAt), desc(activityEvents.id))

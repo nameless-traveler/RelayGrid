@@ -6,7 +6,7 @@ const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
-import { checkCommands } from './readiness-shared';
+import { checkCommands, decisionCommandsFor } from './readiness-shared';
 import { RecordActions } from './record-actions';
 import { RecordForm } from './record-editor';
 
@@ -39,24 +39,37 @@ const actions = () =>
     />,
   );
 
+const typeVersion = (value: string) => {
+  const input = screen.getByLabelText(
+    'Tested version or commit',
+  ) as HTMLInputElement;
+  fireEvent.change(input, { target: { value } });
+
+  return input;
+};
+
 describe('RecordActions', () => {
   it('posts a command with no body, says so, and reads the page again', async () => {
     answer(200);
-    actions();
-    press('Mark passed');
+    render(
+      <RecordActions
+        url="/v1/x/d1"
+        noun="decision"
+        backHref="/back"
+        commands={decisionCommandsFor('open')}
+      />,
+    );
+    press('Mark decided');
 
-    await said('The check is marked passed.');
-    expect(fetched).toHaveBeenCalledWith('/v1/x/k1/pass', { method: 'POST' });
+    await said('The decision is marked decided.');
+    expect(fetched).toHaveBeenCalledWith('/v1/x/d1/decide', { method: 'POST' });
     expect(router.refresh).toHaveBeenCalled();
   });
 
   it('sends what was tested with a result, then empties the fields', async () => {
     answer(200);
     actions();
-    const version = screen.getByLabelText(
-      'Tested version or commit',
-    ) as HTMLInputElement;
-    fireEvent.change(version, { target: { value: ' a1b2 ' } });
+    const version = typeVersion(' a1b2 ');
     press('Mark passed');
 
     await said('The check is marked passed.');
@@ -68,44 +81,36 @@ describe('RecordActions', () => {
     expect(version.value).toBe('');
   });
 
-  it('sends nothing for a too long note, or a retest with nothing new', async () => {
-    render(
-      <RecordActions
-        url="/v1/x/k1"
-        noun="check"
-        backHref="/back"
-        commands={checkCommands('passed')}
-      />,
-    );
-    press('Passed again');
-    await said('Enter a version or a note to record it again.');
+  it('sends nothing without a version, or with a note that is too long', () => {
+    actions();
+    press('Mark passed');
+    expect(
+      screen.getByText('Enter the version or commit that was tested.'),
+    ).toBeTruthy();
 
+    typeVersion('a1b2');
     fireEvent.change(
       screen.getByLabelText('What was tested, and the stage of development'),
       { target: { value: 'x'.repeat(501) } },
     );
-    press('Passed again');
+    press('Mark failed');
     expect(screen.getByText('Use 500 characters or fewer.')).toBeTruthy();
     expect(fetched).not.toHaveBeenCalled();
   });
 
-  it('does not claim a record when the same evidence is given again', async () => {
+  it('offers no delete to someone who may only record a result', () => {
     render(
       <RecordActions
         url="/v1/x/k1"
         noun="check"
         backHref="/back"
-        commands={checkCommands('passed')}
-        recorded={{ testedVersion: 'a1b2', testedNote: null }}
+        commands={checkCommands('pending')}
+        canDelete={false}
       />,
     );
-    fireEvent.change(screen.getByLabelText('Tested version or commit'), {
-      target: { value: 'a1b2 ' },
-    });
-    press('Passed again');
 
-    await said('That is already what is recorded, so nothing changed.');
-    expect(fetched).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Delete check' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Mark passed' })).toBeTruthy();
   });
 
   it('deletes only after a second press, with no body, and goes back', async () => {
@@ -126,6 +131,7 @@ describe('RecordActions', () => {
   it('shows the latest after a change made elsewhere', async () => {
     answer(409);
     actions();
+    typeVersion('a1b2');
     press('Mark failed');
 
     await said(
@@ -141,6 +147,7 @@ describe('RecordActions', () => {
   ])('explains a %s', async (status, text) => {
     answer(status);
     actions();
+    typeVersion('a1b2');
     press('Mark passed');
 
     await alerted(text);
@@ -149,6 +156,7 @@ describe('RecordActions', () => {
   it('sends a signed-out visitor to sign-in, and explains a lost connection', async () => {
     answer(401);
     actions();
+    typeVersion('a1b2');
     press('Mark passed');
     await vi.waitFor(() =>
       expect(router.replace).toHaveBeenCalledWith('/sign-in'),

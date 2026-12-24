@@ -147,7 +147,7 @@ The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-u
 
 ### RG-007: Add readiness checks and decisions
 
-**Status:** Done. Step 1 (`rg-007/db-readiness`): the `readiness_checks` and `decision_records` tables with row-level security, composite foreign keys, and integration tests. Step 2 (`rg-007/api-readiness`): the routes to create, list, read, change, delete, and command both, with owners masked and events written. Step 3 (`rg-007/domain-summary`): the readiness and risk rules in `packages/domain` and the two summary routes. Step 4 (`rg-007/web-readiness`): the screens for checks, decisions, and summaries, with the browser flow test extended. The agreed follow-up (`rg-007/check-evidence`) records the tested version and a note with each result.
+**Status:** Done. Step 1 (`rg-007/db-readiness`): the `readiness_checks` and `decision_records` tables with row-level security, composite foreign keys, and integration tests. Step 2 (`rg-007/api-readiness`): the routes to create, list, read, change, delete, and command both, with owners masked and events written. Step 3 (`rg-007/domain-summary`): the readiness and risk rules in `packages/domain` and the two summary routes. Step 4 (`rg-007/web-readiness`): the screens for checks, decisions, and summaries, with the browser flow test extended. The agreed follow-up (`rg-007/check-evidence`) records the tested version and a note with each result. A second (`rg-007/review-history`) makes each result accountable: a required version, a review history naming reviewers by role, and contributors recording results on checks they own.
 
 **Outcome:** A milestone’s readiness is visible and explainable.
 

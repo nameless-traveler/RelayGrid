@@ -41,8 +41,18 @@ describe('readiness summaries (real database, real routes)', () => {
     return (ids[name] = record!.id);
   }
 
-  const command = (path: string) =>
-    world.request('ada', { method: 'POST', url: `${org}/${path}` });
+  const command = async (path: string) => {
+    const response = await world.request('ada', {
+      method: 'POST',
+      url: `${org}/${path}`,
+      // A pass or a fail says which version; the other commands ignore it.
+      ...(/\/(pass|fail)$/.test(path)
+        ? { payload: { testedVersion: 'build-1' } }
+        : {}),
+    });
+
+    expect(response.statusCode).toBe(200);
+  };
 
   beforeAll(async () => {
     world = await createTenantWorld();

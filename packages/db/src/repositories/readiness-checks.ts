@@ -1,18 +1,23 @@
-import { and, asc, eq, gt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 
 import type { Database } from '../client.js';
-import type { Transaction } from '../context.js';
+import { withContext, type Transaction } from '../context.js';
 import {
+  activityEvents,
   checkpoints,
   memberships,
   readinessChecks,
+  users,
   type ReadinessOutcome,
 } from '../schema.js';
 
+import { eventsBefore, eventTimeMicros } from './activity.js';
 import {
   createOwnedRecordRepository,
   type Evidence,
   type OwnedRecord,
+  type RecordContext,
+  type RecordPage,
   type RecordRepository,
 } from './owned-records.js';
 
@@ -26,11 +31,39 @@ export type ReadinessCheckCommand = 'pass' | 'fail' | 'reset';
 /** The `[title, id]` of a check. */
 export type ReadinessCheckKey = readonly [title: string, id: string];
 
-export type ReadinessCheckRepository = RecordRepository<
+/** One review of a check, as its activity row holds it. */
+export interface ReadinessReview {
+  readonly id: string;
+  /** The activity type, such as `readiness_check.passed`. */
+  readonly type: string;
+  readonly payload: Record<string, unknown>;
+  /** The user behind the acting membership, which stays after removal. */
+  readonly reviewerUserId: string;
+  readonly reviewerName: string;
+  readonly reviewerEmail: string;
+  readonly createdAt: Date;
+  /** The exact time, for the cursor (see the activity repository). */
+  readonly createdAtMicros: number;
+}
+
+/** The `[createdAtMicros, id]` of a review. */
+export type ReadinessReviewKey = readonly [createdAtMicros: number, id: string];
+
+export interface ReadinessCheckRepository extends RecordRepository<
   ReadinessCheck,
   ReadinessCheckCommand,
   ReadinessCheckKey
->;
+> {
+  /**
+   * Who passed, failed, or reset a check, newest first, or null when there is
+   * no such check. Every reviewer is named: the caller decides who may see it.
+   */
+  listReviews(
+    context: RecordContext,
+    checkId: string,
+    page: RecordPage<ReadinessReviewKey>,
+  ): Promise<readonly ReadinessReview[] | null>;
+}
 
 function selectChecks(tx: Transaction) {
   return tx
@@ -69,7 +102,12 @@ const one = (organizationId: string, id: string) =>
 export function createReadinessCheckRepository(
   db: Database,
 ): ReadinessCheckRepository {
-  return createOwnedRecordRepository(db, {
+  const records = createOwnedRecordRepository<
+    ReadinessCheck,
+    ReadinessOutcome,
+    ReadinessCheckCommand,
+    ReadinessCheckKey
+  >(db, {
     subject: 'readiness_check',
     idKey: 'checkId',
     parentKey: 'checkpointId',
@@ -167,4 +205,58 @@ export function createReadinessCheckRepository(
       await tx.delete(readinessChecks).where(one(organizationId, id));
     },
   });
+
+  return {
+    ...records,
+    listReviews(context, checkId, { limit, after }) {
+      const { organizationId } = context;
+
+      return withContext(db, context, async (tx) => {
+        const [check] = await tx
+          .select({ id: readinessChecks.id })
+          .from(readinessChecks)
+          .where(one(organizationId, checkId));
+
+        if (!check) {
+          return null;
+        }
+
+        return tx
+          .select({
+            id: activityEvents.id,
+            type: activityEvents.type,
+            payload: activityEvents.payload,
+            reviewerUserId: memberships.userId,
+            reviewerName: users.name,
+            reviewerEmail: users.email,
+            createdAt: activityEvents.createdAt,
+            createdAtMicros: eventTimeMicros,
+          })
+          .from(activityEvents)
+          .innerJoin(
+            memberships,
+            and(
+              eq(memberships.organizationId, activityEvents.organizationId),
+              eq(memberships.id, activityEvents.actorMembershipId),
+            ),
+          )
+          .innerJoin(users, eq(users.id, memberships.userId))
+          .where(
+            and(
+              eq(activityEvents.organizationId, organizationId),
+              eq(activityEvents.subjectType, 'readiness_check'),
+              eq(activityEvents.subjectId, checkId),
+              inArray(activityEvents.type, [
+                'readiness_check.passed',
+                'readiness_check.failed',
+                'readiness_check.reset',
+              ]),
+              after ? eventsBefore(after) : undefined,
+            ),
+          )
+          .orderBy(desc(activityEvents.createdAt), desc(activityEvents.id))
+          .limit(limit);
+      });
+    },
+  };
 }

@@ -31,14 +31,14 @@ const lineSchema = (length: number) =>
     });
 
 /**
- * The optional body of `pass` and `fail`: what the result was recorded
- * against. It replaces the earlier evidence, and what is left out is cleared.
+ * The body of `pass` and `fail`: what the result was recorded against. It
+ * replaces the earlier evidence, so a note left out is cleared.
  */
 export const readinessResultBodySchema = z
   .strictObject({
-    testedVersion: lineSchema(maxTestedVersionLength)
-      .optional()
-      .describe('The version, build, or commit that was tested, as typed.'),
+    testedVersion: lineSchema(maxTestedVersionLength).describe(
+      'The version, build, or commit that was tested, as typed.',
+    ),
     testedNote: lineSchema(maxTestedNoteLength)
       .optional()
       .describe(
@@ -46,6 +46,41 @@ export const readinessResultBodySchema = z
       ),
   })
   .meta({ id: 'RecordReadinessResultRequest' });
+
+/** What a review did: the outcome it set, or `reset` back to pending. */
+export const readinessReviewActions = ['passed', 'failed', 'reset'] as const;
+
+export const readinessReviewSchema = z
+  .object({
+    id: z.uuid(),
+    action: z.enum(readinessReviewActions),
+    title: z
+      .string()
+      .nullable()
+      .describe(
+        "The check's title when the result was recorded; null for a `reset`, and for a result recorded before titles were kept.",
+      ),
+    testedVersion: z.string().nullable(),
+    testedNote: z.string().nullable(),
+    reviewer: z
+      .object({
+        userId: z.uuid(),
+        name: z
+          .string()
+          .describe("The account's current name, or its email if it has none."),
+      })
+      .nullable()
+      .describe(
+        'Who reviewed. Owners and operators see every reviewer; anyone else sees it only when it is themselves, and null otherwise.',
+      ),
+    createdAt: z.iso.datetime().describe('When the database recorded it.'),
+  })
+  .meta({ id: 'ReadinessReview' });
+
+/** `GET .../readiness-checks/{checkId}/reviews`, newest first. */
+export const readinessReviewPageSchema = pageSchema(readinessReviewSchema).meta(
+  { id: 'ReadinessReviewPage' },
+);
 
 /** The values of the database check on `decision_records.state`; a test compares them. */
 export const decisionStates = ['open', 'decided', 'cancelled'] as const;

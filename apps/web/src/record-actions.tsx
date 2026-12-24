@@ -22,7 +22,7 @@ const stale =
 /**
  * The buttons that change a check's outcome or a decision's state, and the one
  * that deletes it, which asks a second time. A request has a body, and so a
- * `content-type`, only when a result is recorded with what was tested. The
+ * `content-type`, only when it records a result. The
  * message takes focus, since the button pressed may go away, and the page is
  * read again.
  */
@@ -31,7 +31,7 @@ export function RecordActions({
   noun,
   backHref,
   commands,
-  recorded,
+  canDelete = true,
 }: {
   /** The API's address of the record. */
   url: string;
@@ -39,8 +39,8 @@ export function RecordActions({
   /** Where to go once it is deleted. */
   backHref: string;
   commands: readonly Command[];
-  /** What a check's latest result already holds, to spot a repeat. */
-  recorded?: { testedVersion: string | null; testedNote: string | null };
+  /** Off for a contributor, who may only record a result. */
+  canDelete?: boolean;
 }) {
   const router = useRouter();
   const [notice, setNotice] = useState<string | undefined>();
@@ -91,23 +91,7 @@ export function RecordActions({
         return;
       }
 
-      if (
-        command.again &&
-        checked.kind === 'send' &&
-        evidence.testedVersion.trim() === (recorded?.testedVersion ?? '') &&
-        evidence.testedNote.trim() === (recorded?.testedNote ?? '')
-      ) {
-        // The API would write nothing, so do not say it was recorded.
-        setNotice('That is already what is recorded, so nothing changed.');
-        return;
-      }
-
-      if (checked.kind === 'send') {
-        body = JSON.stringify(checked.body);
-      } else if (command.again) {
-        setNotice('Enter a version or a note to record it again.');
-        return;
-      }
+      body = JSON.stringify(checked.body);
     }
 
     setSending(true);
@@ -192,7 +176,7 @@ export function RecordActions({
             {command.label}
           </Button>
         ))}
-        {confirming ? (
+        {!canDelete ? null : confirming ? (
           <>
             <Button ref={confirm} type="button" onClick={() => send('delete')}>
               Confirm delete
