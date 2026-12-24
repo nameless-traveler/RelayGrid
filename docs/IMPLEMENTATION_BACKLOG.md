@@ -169,7 +169,7 @@ The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-u
 
 ### RG-008: Build the delivery map and timeline
 
-**Status:** Not started
+**Status:** In progress. Step 1 (`rg-008/api-map`): one read of an initiative's checkpoints, dependencies, dates, and readiness levels, capped for large initiatives, with assignees masked. Still to do: the structured view with filters, then the visual map and timeline with a first performance figure.
 
 **Outcome:** Users can understand the initiative’s critical relationships at a glance.
 

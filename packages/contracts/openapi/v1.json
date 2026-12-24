@@ -2562,6 +2562,53 @@
         }
       }
     },
+    "/v1/orgs/{orgSlug}/initiatives/{initiativeId}/map": {
+      "get": {
+        "operationId": "getDeliveryMap",
+        "summary": "Get the delivery map of an initiative",
+        "description": "Its checkpoints with their dates, readiness level, and what each depends on, in one read. Every member of the organization may read it. At most 500 checkpoints, the most severe first, and 50 blockers of each; the response counts what it left out.",
+        "tags": [
+          "Delivery map"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/InitiativeId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The map.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryMapResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/v1/orgs/{orgSlug}/activity": {
       "get": {
         "operationId": "listActivity",
@@ -3329,6 +3376,231 @@
           "open",
           "decided",
           "cancelled"
+        ]
+      },
+      "DeliveryMapBlocker": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CheckpointStatus"
+          },
+          "workstreamId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "initiativeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "May differ from the map: a dependency can cross initiatives."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "workstreamId",
+          "initiativeId"
+        ]
+      },
+      "DeliveryMapCheckpoint": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workstreamId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CheckpointStatus"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "level": {
+            "$ref": "#/components/schemas/ReadinessLevel"
+          },
+          "checks": {
+            "type": "object",
+            "properties": {
+              "passed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "pending": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "passed",
+              "failed",
+              "pending"
+            ]
+          },
+          "assigneeUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Owners and operators see every assignee; anyone else sees only themselves, when they are one, and nobody else."
+          },
+          "blockers": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryMapBlocker"
+            },
+            "description": "The checkpoints this one depends on: the dependency edges into it. Unfinished ones first."
+          },
+          "moreBlockers": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "workstreamId",
+          "status",
+          "dueDate",
+          "completedAt",
+          "level",
+          "checks",
+          "assigneeUserIds",
+          "blockers",
+          "moreBlockers"
+        ]
+      },
+      "DeliveryMapResponse": {
+        "type": "object",
+        "properties": {
+          "map": {
+            "type": "object",
+            "properties": {
+              "asOf": {
+                "type": "string",
+                "format": "date",
+                "description": "The day, in UTC, that due dates were compared with."
+              },
+              "initiative": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "$ref": "#/components/schemas/InitiativeStatus"
+                  },
+                  "dueDate": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "status",
+                  "dueDate"
+                ]
+              },
+              "workstreams": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ]
+                },
+                "description": "Those of the checkpoints listed, by name."
+              },
+              "checkpoints": {
+                "maxItems": 500,
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DeliveryMapCheckpoint"
+                },
+                "description": "Blocked first, then at risk, on track, and closed; within each by due date (none last), then title."
+              },
+              "moreCheckpoints": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "How many further checkpoints are not listed."
+              }
+            },
+            "required": [
+              "asOf",
+              "initiative",
+              "workstreams",
+              "checkpoints",
+              "moreCheckpoints"
+            ]
+          }
+        },
+        "required": [
+          "map"
         ]
       },
       "Dependency": {
