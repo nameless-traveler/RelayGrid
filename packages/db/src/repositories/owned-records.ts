@@ -27,6 +27,12 @@ export interface RecordInput {
   readonly dueDate?: string | null | undefined;
 }
 
+/** What a test result was recorded against. */
+export interface Evidence {
+  readonly testedVersion: string | null;
+  readonly testedNote: string | null;
+}
+
 /** A field left out stays; null clears the owner or the due date. */
 export type RecordChanges = Partial<{
   [Field in keyof RecordInput]: RecordInput[Field] | undefined;
@@ -72,6 +78,12 @@ export interface CommandRule<Status> {
   readonly already: readonly Status[];
   readonly to: Status;
   readonly event: string;
+  /**
+   * The command records a result: the evidence given replaces the old one,
+   * and none clears it, so a result is never shown against another version.
+   * Given again on a record already in `to`, new evidence is a retest.
+   */
+  readonly recordsEvidence?: boolean;
 }
 
 export interface RecordPage<Key> {
@@ -113,6 +125,10 @@ export interface RecordRepository<
     context: RecordContext,
     id: string,
     command: Command,
+    evidence?: {
+      readonly testedVersion?: string | undefined;
+      readonly testedNote?: string | undefined;
+    },
   ): Promise<RecordCommandResult<R>>;
   /** Hard-deletes a record; the activity row outlives it (ADR 0006). */
   remove(context: RecordContext, id: string): Promise<RemoveRecordResult>;
@@ -129,6 +145,8 @@ export interface RowValues {
   readonly title?: string;
   readonly ownerMembershipId?: string | null;
   readonly dueDate?: string | null;
+  readonly testedVersion?: string | null;
+  readonly testedNote?: string | null;
 }
 
 /** What differs between the two kinds of record. */
@@ -391,7 +409,7 @@ export function createOwnedRecordRepository<
       });
     },
 
-    command(context, id, command) {
+    command(context, id, command, evidence) {
       const { organizationId } = context;
       const rule = definition.commands[command];
 
@@ -404,17 +422,43 @@ export function createOwnedRecordRepository<
 
         const status = current[statusKey] as Status;
 
-        if (rule.already.includes(status)) {
-          return { ok: true, record: current };
-        }
+        const recorded = rule.recordsEvidence
+          ? {
+              testedVersion: evidence?.testedVersion ?? null,
+              testedNote: evidence?.testedNote ?? null,
+            }
+          : undefined;
+        // Only those given go into the activity row.
+        const given = Object.fromEntries(
+          Object.entries(recorded ?? {}).filter(([, value]) => value !== null),
+        );
 
-        if (!rule.from.includes(status)) {
+        if (rule.already.includes(status)) {
+          const held = current as unknown as Evidence;
+          const retest =
+            Object.keys(given).length > 0 &&
+            (recorded!.testedVersion !== held.testedVersion ||
+              recorded!.testedNote !== held.testedNote);
+
+          if (!retest) {
+            return { ok: true, record: current };
+          }
+        } else if (!rule.from.includes(status)) {
           return { ok: false, reason: 'invalid_status_change', status };
         }
 
-        await definition.write(tx, organizationId, id, { status: rule.to });
+        await definition.write(tx, organizationId, id, {
+          status: rule.to,
+          ...recorded,
+        });
         const change = { from: status, to: rule.to };
-        await record(id, current[parentKey], rule.event, change, change);
+        await record(
+          id,
+          current[parentKey],
+          rule.event,
+          { ...change, ...given },
+          change,
+        );
 
         return { ok: true, record: await reread(tx, organizationId, id) };
       });

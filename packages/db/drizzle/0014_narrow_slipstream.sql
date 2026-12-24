@@ -1,0 +1,4 @@
+ALTER TABLE "readiness_checks" ADD COLUMN "tested_version" text;--> statement-breakpoint
+ALTER TABLE "readiness_checks" ADD COLUMN "tested_note" text;--> statement-breakpoint
+ALTER TABLE "readiness_checks" ADD CONSTRAINT "readiness_checks_tested_version_valid" CHECK (char_length("readiness_checks"."tested_version") <= 120 and "readiness_checks"."tested_version" ~ '[^[:space:]]');--> statement-breakpoint
+ALTER TABLE "readiness_checks" ADD CONSTRAINT "readiness_checks_tested_note_valid" CHECK (char_length("readiness_checks"."tested_note") <= 500 and "readiness_checks"."tested_note" ~ '[^[:space:]]');

@@ -3,6 +3,9 @@ import {
   createReadinessCheckBodySchema,
   errorBodySchema,
   maxCheckpointTitleLength,
+  maxTestedNoteLength,
+  maxTestedVersionLength,
+  readinessResultBodySchema,
   updateDecisionBodySchema,
   updateReadinessCheckBodySchema,
 } from '@relaygrid/contracts';
@@ -144,4 +147,54 @@ export async function recordOutcome(
   return outcome.kind === 'fields'
     ? { kind: 'failed', failure: 'unavailable' }
     : outcome;
+}
+
+/** What was tested, as typed. Empty means not said. */
+export interface EvidenceValues {
+  testedVersion: string;
+  testedNote: string;
+}
+
+export const emptyEvidence: EvidenceValues = {
+  testedVersion: '',
+  testedNote: '',
+};
+
+export type EvidenceCheck =
+  | { kind: 'nothing' }
+  | { kind: 'problems'; problems: Partial<EvidenceValues> }
+  | { kind: 'send'; body: object };
+
+const evidenceLimits = {
+  testedVersion: maxTestedVersionLength,
+  testedNote: maxTestedNoteLength,
+};
+
+/** What a pass or a fail sends: only the fields that were filled in. */
+export function checkEvidence(values: EvidenceValues): EvidenceCheck {
+  const filled = Object.fromEntries(
+    Object.entries(values).filter(([, value]) => value.trim() !== ''),
+  );
+
+  if (Object.keys(filled).length === 0) {
+    return { kind: 'nothing' };
+  }
+
+  const result = readinessResultBodySchema.safeParse(filled);
+
+  if (result.success) {
+    return { kind: 'send', body: result.data };
+  }
+
+  const problems: Partial<EvidenceValues> = {};
+
+  for (const issue of result.error.issues) {
+    const field = issue.path[0] as keyof EvidenceValues;
+    problems[field] ??=
+      issue.code === 'too_big'
+        ? `Use ${evidenceLimits[field]} characters or fewer.`
+        : 'Use one line of text, without control characters.';
+  }
+
+  return { kind: 'problems', problems };
 }

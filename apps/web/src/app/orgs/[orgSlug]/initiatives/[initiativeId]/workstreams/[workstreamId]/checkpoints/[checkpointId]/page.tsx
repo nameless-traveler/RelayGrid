@@ -36,7 +36,7 @@ import {
   checkHref,
   checksHref,
   newCheckHref,
-  outcomeLabel,
+  outcomeText,
 } from '../../../../../../../../../readiness-shared';
 import { ReadinessSummary } from '../../../../../../../../../readiness-summary';
 import { RecordList } from '../../../../../../../../../record-list';
@@ -193,7 +193,7 @@ export default async function CheckpointPage({ params, searchParams }: Props) {
           id: check.id,
           title: check.title,
           href: checkHref(...place, check.id),
-          facts: outcomeLabel(check.outcome),
+          facts: outcomeText(check.outcome, check.testedVersion),
           owner: ownerText(check.ownerUserId, user.id, ownerNames),
         }))}
         newHref={members === undefined ? undefined : newCheckHref(...place)}

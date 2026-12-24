@@ -15,7 +15,7 @@ import { ownerText } from '../../../../../../../../../../../owners';
 import { fetchCheck } from '../../../../../../../../../../../readiness';
 import {
   checkCommands,
-  outcomeLabel,
+  outcomeText,
 } from '../../../../../../../../../../../readiness-shared';
 import { RecordActions } from '../../../../../../../../../../../record-actions';
 import { RecordForm } from '../../../../../../../../../../../record-editor';
@@ -88,7 +88,13 @@ export default async function CheckPage({ params }: Props) {
       <h1>{check.title}</h1>
       <dl className="initiative-facts">
         <dt>Outcome</dt>
-        <dd>{outcomeLabel(check.outcome)}</dd>
+        <dd>{outcomeText(check.outcome, check.testedVersion)}</dd>
+        {check.testedNote === null ? null : (
+          <>
+            <dt>What was tested</dt>
+            <dd>{check.testedNote}</dd>
+          </>
+        )}
         {owner === null ? null : (
           <>
             <dt>Ownership</dt>
@@ -104,6 +110,7 @@ export default async function CheckPage({ params }: Props) {
             noun="check"
             backHref={back}
             commands={checkCommands(check.outcome)}
+            recorded={check}
           />
           <RecordForm
             key={check.id}

@@ -6,6 +6,7 @@ import {
   checksHref,
   decisionCommandsFor,
   decisionsHref,
+  outcomeText,
   testingText,
 } from './readiness-shared';
 
@@ -57,11 +58,20 @@ describe('counts, commands, and addresses', () => {
 
   it('offers only the commands that change something', () => {
     expect(names(checkCommands('pending'))).toEqual(['pass', 'fail']);
-    expect(names(checkCommands('passed'))).toEqual(['fail', 'reset']);
-    expect(names(checkCommands('failed'))).toEqual(['pass', 'reset']);
+    expect(names(checkCommands('passed'))).toEqual(['pass', 'fail', 'reset']);
+    expect(names(checkCommands('failed'))).toEqual(['pass', 'fail', 'reset']);
     expect(names(decisionCommandsFor('open'))).toEqual(['decide', 'cancel']);
     expect(names(decisionCommandsFor('decided'))).toEqual(['reopen']);
     expect(names(decisionCommandsFor('cancelled'))).toEqual(['reopen']);
+  });
+
+  it('says which version a result was recorded on', () => {
+    expect(outcomeText('passed', null)).toBe('Passed');
+    expect(outcomeText('passed', 'a1b2')).toBe('Passed on version a1b2');
+    expect(outcomeText('failed', 'a1b2')).toBe('Failed on version a1b2');
+    expect(outcomeText('pending', 'a1b2')).toBe(
+      'Pending. Last tested on version a1b2',
+    );
   });
 
   it('puts a cursor in the list’s own parameter', () => {

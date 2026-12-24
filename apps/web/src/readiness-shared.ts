@@ -89,6 +89,20 @@ export function outcomeLabel(outcome: CheckOutcome): string {
   return outcomeLabels[outcome];
 }
 
+/** The outcome with what it was recorded against, when a version was typed. */
+export function outcomeText(
+  outcome: CheckOutcome,
+  testedVersion: string | null,
+): string {
+  if (testedVersion === null) {
+    return outcomeLabels[outcome];
+  }
+
+  return outcome === 'pending'
+    ? `Pending. Last tested on version ${testedVersion}`
+    : `${outcomeLabels[outcome]} on version ${testedVersion}`;
+}
+
 const stateLabels: Record<DecisionState, string> = {
   open: 'Open',
   decided: 'Decided',
@@ -105,17 +119,35 @@ export interface Command {
   readonly label: string;
   /** What is said once it is done. */
   readonly done: string;
+  /** It records a result, so it takes what was tested. */
+  readonly records?: boolean;
+  /** The outcome stays, so it needs something new to record. */
+  readonly again?: boolean;
 }
 
 const pass = {
   name: 'pass',
   label: 'Mark passed',
   done: 'The check is marked passed.',
+  records: true,
 };
 const fail = {
   name: 'fail',
   label: 'Mark failed',
   done: 'The check is marked failed.',
+  records: true,
+};
+const passAgain = {
+  ...pass,
+  label: 'Passed again',
+  done: 'The new pass is recorded.',
+  again: true,
+};
+const failAgain = {
+  ...fail,
+  label: 'Failed again',
+  done: 'The new failure is recorded.',
+  again: true,
 };
 const reset = {
   name: 'reset',
@@ -123,12 +155,12 @@ const reset = {
   done: 'The check is pending again.',
 };
 
-/** The commands that change something from each outcome. */
+/** The commands that change something from each outcome, retests included. */
 export function checkCommands(outcome: CheckOutcome): readonly Command[] {
   return {
     pending: [pass, fail],
-    passed: [fail, reset],
-    failed: [pass, reset],
+    passed: [passAgain, fail, reset],
+    failed: [pass, failAgain, reset],
   }[outcome];
 }
 

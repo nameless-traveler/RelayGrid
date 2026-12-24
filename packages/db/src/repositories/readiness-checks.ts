@@ -11,11 +11,12 @@ import {
 
 import {
   createOwnedRecordRepository,
+  type Evidence,
   type OwnedRecord,
   type RecordRepository,
 } from './owned-records.js';
 
-export interface ReadinessCheck extends OwnedRecord {
+export interface ReadinessCheck extends OwnedRecord, Evidence {
   readonly checkpointId: string;
   readonly outcome: ReadinessOutcome;
 }
@@ -38,6 +39,8 @@ function selectChecks(tx: Transaction) {
       checkpointId: readinessChecks.checkpointId,
       title: readinessChecks.title,
       outcome: readinessChecks.outcome,
+      testedVersion: readinessChecks.testedVersion,
+      testedNote: readinessChecks.testedNote,
       ownerUserId: memberships.userId,
       createdAt: readinessChecks.createdAt,
       updatedAt: readinessChecks.updatedAt,
@@ -78,12 +81,14 @@ export function createReadinessCheckRepository(
         already: ['passed'],
         to: 'passed',
         event: 'readiness_check.passed',
+        recordsEvidence: true,
       },
       fail: {
         from: ['pending', 'passed'],
         already: ['failed'],
         to: 'failed',
         event: 'readiness_check.failed',
+        recordsEvidence: true,
       },
       reset: {
         from: ['passed', 'failed'],
@@ -142,13 +147,18 @@ export function createReadinessCheckRepository(
         ownerMembershipId: row.ownerMembershipId ?? null,
       });
     },
-    async write(tx, organizationId, id, { title, ownerMembershipId, status }) {
+    async write(tx, organizationId, id, values) {
+      const { title, ownerMembershipId, status, testedVersion, testedNote } =
+        values;
+
       await tx
         .update(readinessChecks)
         .set({
           ...(title !== undefined ? { title } : {}),
           ...(ownerMembershipId !== undefined ? { ownerMembershipId } : {}),
           ...(status ? { outcome: status } : {}),
+          ...(testedVersion !== undefined ? { testedVersion } : {}),
+          ...(testedNote !== undefined ? { testedNote } : {}),
           updatedAt: sql`now()`,
         })
         .where(one(organizationId, id));

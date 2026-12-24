@@ -26,6 +26,8 @@ const check = {
   checkpointId: id,
   title: 'Crane tested',
   outcome: 'pending',
+  testedVersion: null,
+  testedNote: null,
   ownerUserId: null,
   createdAt: stamp,
   updatedAt: stamp,

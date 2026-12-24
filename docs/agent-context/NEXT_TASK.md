@@ -1,6 +1,6 @@
-# Next task: what a check was tested on, then the delivery map (RG-008)
+# Next task: the delivery map and timeline (RG-008)
 
-RG-003 to RG-007 are done. Start with the small step the owner agreed to (step 1 below), then the backlog entry [RG-008](../IMPLEMENTATION_BACKLOG.md#rg-008-build-the-delivery-map-and-timeline): the initiative's critical relationships are understandable at a glance.
+RG-003 to RG-007 are done. Build the backlog entry [RG-008](../IMPLEMENTATION_BACKLOG.md#rg-008-build-the-delivery-map-and-timeline): the initiative's critical relationships are understandable at a glance.
 
 Keep the web app free of business logic: pages call the API and render what it returns. Tenant isolation is enforced by the API and the database, never by the browser.
 
@@ -28,7 +28,6 @@ Keep the web app free of business logic: pages call the API and render what it r
 
 Proposed; the owner may change them. One branch and one pull request each, in order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md) (Hard rule 2 governs size).
 
-1. `rg-007/check-evidence` (agreed with the owner): a tested version or commit (typed text, not a percentage) and a stage note on a readiness check, through the table, API, and screens; show "passed on version X" so someone can decide to retest, and keep the earlier note when a check is reset (risky: a migration, so one independent review). The app is not connected to git.
-2. `rg-008/api-map`: one read of an initiative's checkpoints, their dependency edges, dates, and readiness level, bounded for large initiatives.
-3. `rg-008/web-map-list`: the keyboard-accessible structured view first, with filters (workstream, owner, status, risk) kept in the address.
-4. `rg-008/web-timeline`: the visual map and timeline on the same data, and a measured first performance figure. Mark RG-008 done and move this file to RG-009.
+1. `rg-008/api-map`: one read of an initiative's checkpoints, their dependency edges, dates, and readiness level, bounded for large initiatives.
+2. `rg-008/web-map-list`: the keyboard-accessible structured view first, with filters (workstream, owner, status, risk) kept in the address.
+3. `rg-008/web-timeline`: the visual map and timeline on the same data, and a measured first performance figure. Mark RG-008 done and move this file to RG-009.

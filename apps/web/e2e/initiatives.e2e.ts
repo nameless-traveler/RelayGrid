@@ -766,10 +766,30 @@ test('an owner records readiness checks and a decision, and sees why the work is
     await page.getByRole('link', { name: 'Login works' }).focus();
     await page.keyboard.press('Enter');
     await expect(page).toHaveTitle('Login works · Testing · Relaygrid');
+    await page.getByLabel('Tested version or commit').fill('build-12');
+    await page
+      .getByLabel('What was tested, and the stage of development')
+      .fill('Payments not built yet');
     await press('Mark passed');
     await expect(said).toHaveText('The check is marked passed.');
     await expect(said).toBeFocused();
+    await expect(
+      page.getByText('Passed on version build-12', { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText('Payments not built yet')).toBeVisible();
     await expectAccessible(page);
+
+    await page.getByLabel('Tested version or commit').fill('build-20');
+    await press('Passed again');
+    await expect(said).toHaveText('The new pass is recorded.');
+    await press('Reset to pending');
+    await expect(
+      page.getByText('Pending. Last tested on version build-20'),
+    ).toBeVisible();
+    await press('Mark passed');
+    await expect(
+      page.locator('dd').getByText('Passed', { exact: true }),
+    ).toBeVisible();
 
     await page.goto(testingUrl);
     await expect(summary).toContainText(
