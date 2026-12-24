@@ -15,6 +15,7 @@ export default defineConfig({
       // The more specific alias must come first, or the prefix would win.
       '@relaygrid/db/testing': source('packages/db/src/testing.ts'),
       '@relaygrid/db': source('packages/db/src/index.ts'),
+      '@relaygrid/domain': source('packages/domain/src/index.ts'),
       '@relaygrid/observability': source('packages/observability/src/index.ts'),
     },
   },

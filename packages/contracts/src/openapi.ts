@@ -30,7 +30,9 @@ import {
 } from './dependencies.js';
 import {
   createDecisionBodySchema,
+  checkpointReadinessResponseSchema,
   createReadinessCheckBodySchema,
+  initiativeReadinessResponseSchema,
   decisionPageSchema,
   decisionResponseSchema,
   readinessCheckPageSchema,
@@ -882,6 +884,38 @@ const operations: readonly OperationSpec[] = [
   }),
   {
     method: 'get',
+    path: '/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/readiness',
+    operationId: 'getCheckpointReadiness',
+    summary: 'Get the readiness of a checkpoint',
+    description:
+      'Every member of the organization may read it. Worked out from the records on each request: a completed or cancelled checkpoint is `closed`; a failed check or an unfinished blocker makes it `blocked`; each reason names the record that causes it.',
+    tag: 'Readiness',
+    pathParameters: ['orgSlug', 'checkpointId'],
+    success: {
+      status: '200',
+      description: 'The summary.',
+      schema: checkpointReadinessResponseSchema,
+    },
+    errors: ['Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'get',
+    path: '/v1/orgs/{orgSlug}/initiatives/{initiativeId}/readiness',
+    operationId: 'getInitiativeReadiness',
+    summary: 'Get the readiness of an initiative',
+    description:
+      'Every member of the organization may read it. The reasons of its checkpoints, plus `at_risk` for an open decision or the initiative itself past its due date. A completed or cancelled initiative is `closed`.',
+    tag: 'Readiness',
+    pathParameters: ['orgSlug', 'initiativeId'],
+    success: {
+      status: '200',
+      description: 'The summary.',
+      schema: initiativeReadinessResponseSchema,
+    },
+    errors: ['Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'get',
     path: '/v1/orgs/{orgSlug}/activity',
     operationId: 'listActivity',
     summary: 'List the activity of an organization',
@@ -1097,6 +1131,11 @@ export function buildOpenApiDocument(): OpenApiDocument {
       {
         name: 'Decisions',
         description: 'Questions an initiative has to settle.',
+      },
+      {
+        name: 'Readiness',
+        description:
+          'Summaries derived from checks, dependencies, decisions, and due dates.',
       },
       {
         name: 'Activity',

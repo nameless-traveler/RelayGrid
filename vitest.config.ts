@@ -14,6 +14,9 @@ export default defineConfig({
       '@relaygrid/design-system': fileURLToPath(
         new URL('./packages/design-system/src/index.ts', import.meta.url),
       ),
+      '@relaygrid/domain': fileURLToPath(
+        new URL('./packages/domain/src/index.ts', import.meta.url),
+      ),
       '@relaygrid/observability': fileURLToPath(
         new URL('./packages/observability/src/index.ts', import.meta.url),
       ),
@@ -51,6 +54,7 @@ export default defineConfig({
         'packages/config/src/**/*.ts',
         'packages/contracts/src/**/*.ts',
         'packages/design-system/src/**/*.{ts,tsx}',
+        'packages/domain/src/**/*.ts',
         'packages/observability/src/**/*.ts',
       ],
       provider: 'v8',

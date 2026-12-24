@@ -16,6 +16,7 @@ import type { DependencyService } from './dependencies/port.js';
 import type {
   DecisionService,
   ReadinessCheckService,
+  ReadinessFactsService,
 } from './readiness/port.js';
 import type { InitiativeService } from './initiatives/port.js';
 import type { OrganizationService } from './organizations/port.js';
@@ -42,6 +43,8 @@ export interface ApiServerOptions {
   checks?: ReadinessCheckService;
   /** Adds the decision routes inside the organization routes. */
   decisions?: DecisionService;
+  /** Adds the readiness summary routes inside the organization routes. */
+  summaries?: ReadinessFactsService;
   /** Adds the initiative routes inside the organization routes. */
   initiatives?: InitiativeService;
   /** Adds the workstream routes inside the organization routes. */
@@ -63,6 +66,7 @@ export function createApiServer({
   dependencies,
   checks,
   decisions,
+  summaries,
   initiatives,
   logger,
   organizations,
@@ -98,6 +102,7 @@ export function createApiServer({
         dependencies,
         checks,
         decisions,
+        summaries,
         initiatives,
         organizations,
         requireSession,

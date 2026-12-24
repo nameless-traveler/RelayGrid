@@ -84,6 +84,12 @@ export {
   type SaveRecordResult,
 } from './repositories/owned-records.js';
 export {
+  createReadinessFactsRepository,
+  type CheckpointReadinessFacts,
+  type InitiativeReadinessFacts,
+  type ReadinessFactsRepository,
+} from './repositories/readiness-facts.js';
+export {
   createReadinessCheckRepository,
   type ReadinessCheck,
   type ReadinessCheckCommand,

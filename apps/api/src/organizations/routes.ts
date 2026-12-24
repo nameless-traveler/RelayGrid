@@ -14,11 +14,13 @@ import type { InitiativeService } from '../initiatives/port.js';
 import type {
   DecisionService,
   ReadinessCheckService,
+  ReadinessFactsService,
 } from '../readiness/port.js';
 import {
   registerDecisionRoutes,
   registerReadinessCheckRoutes,
 } from '../readiness/routes.js';
+import { registerReadinessSummaryRoutes } from '../readiness/summary-routes.js';
 import { registerInitiativeRoutes } from '../initiatives/routes.js';
 import type { WorkstreamService } from '../workstreams/port.js';
 import { registerWorkstreamRoutes } from '../workstreams/routes.js';
@@ -42,6 +44,7 @@ export interface OrganizationRoutesOptions {
   readonly dependencies?: DependencyService | undefined;
   readonly checks?: ReadinessCheckService | undefined;
   readonly decisions?: DecisionService | undefined;
+  readonly summaries?: ReadinessFactsService | undefined;
   readonly initiatives?: InitiativeService | undefined;
   readonly workstreams?: WorkstreamService | undefined;
   /** Rejects requests without a session; sets `request.authSession`. */
@@ -64,6 +67,7 @@ export function registerOrganizationRoutes(
     initiatives,
     organizations,
     requireSession,
+    summaries,
     workstreams,
   }: OrganizationRoutesOptions,
 ): void {
@@ -150,6 +154,10 @@ export function registerOrganizationRoutes(
 
       if (decisions) {
         registerDecisionRoutes(scope, { decisions });
+      }
+
+      if (summaries) {
+        registerReadinessSummaryRoutes(scope, { summaries });
       }
 
       if (activity) {

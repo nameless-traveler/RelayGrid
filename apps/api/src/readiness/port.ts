@@ -3,6 +3,7 @@ export type {
   DecisionRepository as DecisionService,
   ReadinessCheck,
   ReadinessCheckRepository as ReadinessCheckService,
+  ReadinessFactsRepository as ReadinessFactsService,
   OwnedRecord,
   RecordCommandResult,
   RecordRepository,
