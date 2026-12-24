@@ -136,6 +136,13 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
     url: '/v1/orgs/:orgSlug/dependencies/:dependencyId',
     allowedRoles: ['owner', 'operator'],
   },
+  ...['checkpoints/:checkpointId', 'initiatives/:initiativeId'].map(
+    (parent): TenantRouteSpec => ({
+      method: 'GET',
+      url: `/v1/orgs/:orgSlug/${parent}/readiness`,
+      allowedRoles: membershipRoles,
+    }),
+  ),
   // The readiness checks and decisions (RG-007). Each command list is in an
   // order in which every command applies to what the one before it left.
   ...(

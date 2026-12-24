@@ -126,3 +126,106 @@ export const decisionResponseSchema = z
 export const decisionPageSchema = pageSchema(decisionSchema).meta({
   id: 'DecisionPage',
 });
+
+/**
+ * The values of the readiness rules in `packages/domain`; a test compares
+ * them. `closed` is a completed or cancelled record.
+ */
+export const readinessLevels = [
+  'closed',
+  'blocked',
+  'at_risk',
+  'on_track',
+] as const;
+
+export const reasonCodes = [
+  'check_failed',
+  'blocker_unfinished',
+  'blocker_cancelled',
+  'initiative_overdue',
+  'checkpoint_overdue',
+  'decision_overdue',
+  'check_pending',
+] as const;
+
+/** A summary lists at most this many reasons and says how many more exist. */
+export const maxReasons = 100;
+
+export const readinessLevelSchema = z
+  .enum(readinessLevels)
+  .meta({ id: 'ReadinessLevel' });
+
+export const readinessReasonSchema = z
+  .object({
+    code: z
+      .enum(reasonCodes)
+      .describe(
+        '`check_failed` and `blocker_unfinished` block. `blocker_cancelled`, `initiative_overdue`, `checkpoint_overdue`, `decision_overdue` (an open decision), and `check_pending` (still pending within 7 days of the due date, or after it) put at risk.',
+      ),
+    level: z.enum(['blocked', 'at_risk']),
+    record: z
+      .object({
+        type: z.enum([
+          'readiness_check',
+          'checkpoint',
+          'decision',
+          'initiative',
+        ]),
+        id: z.uuid(),
+        title: z.string(),
+      })
+      .describe('The record that causes the reason.'),
+    checkpoint: z
+      .object({
+        id: z.uuid(),
+        title: z.string(),
+        workstreamId: z.uuid(),
+      })
+      .nullable()
+      .describe(
+        "The checkpoint held back; null for an initiative's own reasons.",
+      ),
+  })
+  .meta({ id: 'ReadinessReason' });
+
+const summaryFields = {
+  asOf: z.iso
+    .date()
+    .describe('The day, in UTC, that due dates were compared with.'),
+  level: readinessLevelSchema,
+  reasons: z
+    .array(readinessReasonSchema)
+    .max(maxReasons)
+    .describe('Blocking reasons first.'),
+  moreReasons: z
+    .int()
+    .nonnegative()
+    .describe('How many further reasons are not listed.'),
+};
+
+const count = z.int().nonnegative();
+
+export const checkpointReadinessResponseSchema = z
+  .object({
+    readiness: z.object({
+      ...summaryFields,
+      checks: z.object({ passed: count, failed: count, pending: count }),
+    }),
+  })
+  .meta({ id: 'CheckpointReadinessResponse' });
+
+export const initiativeReadinessResponseSchema = z
+  .object({
+    readiness: z.object({
+      ...summaryFields,
+      checkpoints: z
+        .object({
+          closed: count,
+          blocked: count,
+          at_risk: count,
+          on_track: count,
+        })
+        .describe('How many checkpoints are at each level.'),
+    }),
+  })
+  .meta({ id: 'InitiativeReadinessResponse' });

@@ -45,6 +45,10 @@
       "description": "Questions an initiative has to settle."
     },
     {
+      "name": "Readiness",
+      "description": "Summaries derived from checks, dependencies, decisions, and due dates."
+    },
+    {
       "name": "Activity",
       "description": "The append-only record of what members did."
     }
@@ -2365,6 +2369,100 @@
         }
       }
     },
+    "/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/readiness": {
+      "get": {
+        "operationId": "getCheckpointReadiness",
+        "summary": "Get the readiness of a checkpoint",
+        "description": "Every member of the organization may read it. Worked out from the records on each request: a completed or cancelled checkpoint is `closed`; a failed check or an unfinished blocker makes it `blocked`; each reason names the record that causes it.",
+        "tags": [
+          "Readiness"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/CheckpointId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The summary.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckpointReadinessResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgSlug}/initiatives/{initiativeId}/readiness": {
+      "get": {
+        "operationId": "getInitiativeReadiness",
+        "summary": "Get the readiness of an initiative",
+        "description": "Every member of the organization may read it. The reasons of its checkpoints, plus `at_risk` for an open decision or the initiative itself past its due date. A completed or cancelled initiative is `closed`.",
+        "tags": [
+          "Readiness"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/InitiativeId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The summary.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitiativeReadinessResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/v1/orgs/{orgSlug}/activity": {
       "get": {
         "operationId": "listActivity",
@@ -2718,6 +2816,73 @@
         "required": [
           "items",
           "nextCursor"
+        ]
+      },
+      "CheckpointReadinessResponse": {
+        "type": "object",
+        "properties": {
+          "readiness": {
+            "type": "object",
+            "properties": {
+              "asOf": {
+                "type": "string",
+                "format": "date",
+                "description": "The day, in UTC, that due dates were compared with."
+              },
+              "level": {
+                "$ref": "#/components/schemas/ReadinessLevel"
+              },
+              "reasons": {
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReadinessReason"
+                },
+                "description": "Blocking reasons first."
+              },
+              "moreReasons": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "How many further reasons are not listed."
+              },
+              "checks": {
+                "type": "object",
+                "properties": {
+                  "passed": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "failed": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "pending": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "passed",
+                  "failed",
+                  "pending"
+                ]
+              }
+            },
+            "required": [
+              "asOf",
+              "level",
+              "reasons",
+              "moreReasons",
+              "checks"
+            ]
+          }
+        },
+        "required": [
+          "readiness"
         ]
       },
       "CheckpointResponse": {
@@ -3255,6 +3420,80 @@
           "nextCursor"
         ]
       },
+      "InitiativeReadinessResponse": {
+        "type": "object",
+        "properties": {
+          "readiness": {
+            "type": "object",
+            "properties": {
+              "asOf": {
+                "type": "string",
+                "format": "date",
+                "description": "The day, in UTC, that due dates were compared with."
+              },
+              "level": {
+                "$ref": "#/components/schemas/ReadinessLevel"
+              },
+              "reasons": {
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReadinessReason"
+                },
+                "description": "Blocking reasons first."
+              },
+              "moreReasons": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "How many further reasons are not listed."
+              },
+              "checkpoints": {
+                "type": "object",
+                "properties": {
+                  "closed": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "blocked": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "at_risk": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "on_track": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "closed",
+                  "blocked",
+                  "at_risk",
+                  "on_track"
+                ],
+                "description": "How many checkpoints are at each level."
+              }
+            },
+            "required": [
+              "asOf",
+              "level",
+              "reasons",
+              "moreReasons",
+              "checkpoints"
+            ]
+          }
+        },
+        "required": [
+          "readiness"
+        ]
+      },
       "InitiativeResponse": {
         "type": "object",
         "properties": {
@@ -3474,12 +3713,108 @@
           "readinessCheck"
         ]
       },
+      "ReadinessLevel": {
+        "type": "string",
+        "enum": [
+          "closed",
+          "blocked",
+          "at_risk",
+          "on_track"
+        ]
+      },
       "ReadinessOutcome": {
         "type": "string",
         "enum": [
           "pending",
           "passed",
           "failed"
+        ]
+      },
+      "ReadinessReason": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "check_failed",
+              "blocker_unfinished",
+              "blocker_cancelled",
+              "initiative_overdue",
+              "checkpoint_overdue",
+              "decision_overdue",
+              "check_pending"
+            ],
+            "description": "`check_failed` and `blocker_unfinished` block. `blocker_cancelled`, `initiative_overdue`, `checkpoint_overdue`, `decision_overdue` (an open decision), and `check_pending` (still pending within 7 days of the due date, or after it) put at risk."
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "blocked",
+              "at_risk"
+            ]
+          },
+          "record": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "readiness_check",
+                  "checkpoint",
+                  "decision",
+                  "initiative"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "title"
+            ],
+            "description": "The record that causes the reason."
+          },
+          "checkpoint": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "workstreamId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "workstreamId"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The checkpoint held back; null for an initiative's own reasons."
+          }
+        },
+        "required": [
+          "code",
+          "level",
+          "record",
+          "checkpoint"
         ]
       },
       "UpdateCheckpointRequest": {

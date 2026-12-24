@@ -9,6 +9,7 @@ import type { DependencyService } from './dependencies/port.js';
 import type {
   DecisionService,
   ReadinessCheckService,
+  ReadinessFactsService,
 } from './readiness/port.js';
 import type { InitiativeService } from './initiatives/port.js';
 import type { OrganizationService } from './organizations/port.js';
@@ -36,6 +37,7 @@ describe('OpenAPI document and the API routes', () => {
     dependencies: {} as DependencyService,
     checks: {} as ReadinessCheckService,
     decisions: {} as DecisionService,
+    summaries: {} as ReadinessFactsService,
     initiatives: {} as InitiativeService,
     organizations: {} as OrganizationService,
     workstreams: {} as WorkstreamService,

@@ -1,1 +1,1 @@
-export const packageName = '@relaygrid/domain';
+export * from './readiness.js';

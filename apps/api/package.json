@@ -8,6 +8,7 @@
     "@relaygrid/config": "workspace:*",
     "@relaygrid/contracts": "workspace:^",
     "@relaygrid/db": "workspace:*",
+    "@relaygrid/domain": "workspace:*",
     "@relaygrid/observability": "workspace:*",
     "better-auth": "^1.7.30",
     "fastify": "^5.12.9",
