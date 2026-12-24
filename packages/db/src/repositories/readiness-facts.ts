@@ -1,4 +1,4 @@
-import { and, eq, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { Database } from '../client.js';
@@ -16,11 +16,13 @@ import {
   type ReadinessOutcome,
 } from '../schema.js';
 
+import { assignmentsOf } from './checkpoints.js';
 import type { RecordContext } from './owned-records.js';
 
 /*
  * What the readiness rules (packages/domain) read. No owner or assignee is
- * selected, so a summary cannot tell one member about another.
+ * selected for a summary, so it cannot tell one member about another. The
+ * delivery map adds assignees, which its route masks.
  */
 
 export interface CheckpointReadinessFacts {
@@ -56,6 +58,28 @@ export interface InitiativeReadinessFacts {
   }[];
 }
 
+export interface MapCheckpointFacts extends CheckpointReadinessFacts {
+  readonly completedAt: Date | null;
+  /** Every assignee: the caller decides who may see them. */
+  readonly assigneeUserIds: readonly string[];
+  readonly blockers: readonly (CheckpointReadinessFacts['blockers'][number] & {
+    readonly workstreamId: string;
+    readonly initiativeId: string;
+  })[];
+}
+
+export interface DeliveryMapFacts {
+  readonly initiative: Pick<
+    InitiativeReadinessFacts,
+    'id' | 'name' | 'status' | 'dueDate'
+  >;
+  readonly workstreams: readonly {
+    readonly id: string;
+    readonly name: string;
+  }[];
+  readonly checkpoints: readonly MapCheckpointFacts[];
+}
+
 export interface ReadinessFactsRepository {
   /** The facts about one checkpoint of the context's organization, or null. */
   forCheckpoint(
@@ -67,6 +91,11 @@ export interface ReadinessFactsRepository {
     context: RecordContext,
     initiativeId: string,
   ): Promise<InitiativeReadinessFacts | null>;
+  /** An initiative's checkpoints and what each depends on, or null. */
+  forMap(
+    context: RecordContext,
+    initiativeId: string,
+  ): Promise<DeliveryMapFacts | null>;
 }
 
 /**
@@ -152,6 +181,62 @@ async function loadCheckpoints(
   }));
 }
 
+async function findInitiative(
+  tx: Transaction,
+  organizationId: string,
+  initiativeId: string,
+) {
+  const [initiative] = await tx
+    .select({
+      id: initiatives.id,
+      name: initiatives.name,
+      status: initiatives.status,
+      dueDate: initiatives.dueDate,
+    })
+    .from(initiatives)
+    .where(
+      and(
+        eq(initiatives.organizationId, organizationId),
+        eq(initiatives.id, initiativeId),
+      ),
+    );
+
+  return initiative;
+}
+
+/** Where each of these checkpoints is, by id. */
+async function placesOf(
+  tx: Transaction,
+  organizationId: string,
+  checkpointIds: readonly string[],
+) {
+  const rows =
+    checkpointIds.length === 0
+      ? []
+      : await tx
+          .select({
+            id: checkpoints.id,
+            workstreamId: checkpoints.workstreamId,
+            initiativeId: workstreams.initiativeId,
+          })
+          .from(checkpoints)
+          .innerJoin(
+            workstreams,
+            and(
+              eq(workstreams.organizationId, checkpoints.organizationId),
+              eq(workstreams.id, checkpoints.workstreamId),
+            ),
+          )
+          .where(
+            and(
+              eq(checkpoints.organizationId, organizationId),
+              inArray(checkpoints.id, [...checkpointIds]),
+            ),
+          );
+
+  return new Map(rows.map(({ id, ...place }) => [id, place]));
+}
+
 /** Read access for readiness summaries, under row-level security (ADR 0004). */
 export function createReadinessFactsRepository(
   db: Database,
@@ -173,20 +258,11 @@ export function createReadinessFactsRepository(
       const { organizationId } = context;
 
       return withContext(db, context, async (tx) => {
-        const [initiative] = await tx
-          .select({
-            id: initiatives.id,
-            name: initiatives.name,
-            status: initiatives.status,
-            dueDate: initiatives.dueDate,
-          })
-          .from(initiatives)
-          .where(
-            and(
-              eq(initiatives.organizationId, organizationId),
-              eq(initiatives.id, initiativeId),
-            ),
-          );
+        const initiative = await findInitiative(
+          tx,
+          organizationId,
+          initiativeId,
+        );
 
         if (!initiative) {
           return null;
@@ -215,6 +291,88 @@ export function createReadinessFactsRepository(
             organizationId,
             eq(workstreams.initiativeId, initiativeId),
           ),
+        };
+      });
+    },
+    forMap(context, initiativeId) {
+      const { organizationId } = context;
+
+      return withContext(db, context, async (tx) => {
+        const initiative = await findInitiative(
+          tx,
+          organizationId,
+          initiativeId,
+        );
+
+        if (!initiative) {
+          return null;
+        }
+
+        const found = await loadCheckpoints(
+          tx,
+          organizationId,
+          eq(workstreams.initiativeId, initiativeId),
+        );
+        const completed = await tx
+          .select({
+            id: checkpoints.id,
+            completedAt: checkpoints.completedAt,
+          })
+          .from(checkpoints)
+          .innerJoin(
+            workstreams,
+            and(
+              eq(workstreams.organizationId, checkpoints.organizationId),
+              eq(workstreams.id, checkpoints.workstreamId),
+            ),
+          )
+          .where(
+            and(
+              eq(checkpoints.organizationId, organizationId),
+              eq(workstreams.initiativeId, initiativeId),
+            ),
+          );
+        const completedAt = new Map(
+          completed.map((row) => [row.id, row.completedAt]),
+        );
+        const assignees = await assignmentsOf(
+          tx,
+          organizationId,
+          found.map((checkpoint) => checkpoint.id),
+        );
+        const places = await placesOf(tx, organizationId, [
+          ...new Set(
+            found.flatMap((checkpoint) =>
+              checkpoint.blockers.map((blocker) => blocker.id),
+            ),
+          ),
+        ]);
+        const names = await tx
+          .select({ id: workstreams.id, name: workstreams.name })
+          .from(workstreams)
+          .where(
+            and(
+              eq(workstreams.organizationId, organizationId),
+              eq(workstreams.initiativeId, initiativeId),
+            ),
+          )
+          .orderBy(asc(workstreams.name), asc(workstreams.id));
+
+        return {
+          initiative,
+          workstreams: names,
+          checkpoints: found.map((checkpoint) => ({
+            ...checkpoint,
+            completedAt: completedAt.get(checkpoint.id) ?? null,
+            assigneeUserIds: (assignees.get(checkpoint.id) ?? []).map(
+              ({ userId }) => userId,
+            ),
+            // A checkpoint is never deleted, so every blocker has its place.
+            blockers: checkpoint.blockers.map((blocker) => ({
+              ...blocker,
+              ...places.get(blocker.id)!,
+            })),
+          })),
         };
       });
     },

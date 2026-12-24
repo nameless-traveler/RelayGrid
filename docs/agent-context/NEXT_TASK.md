@@ -1,13 +1,13 @@
 # Next task: the delivery map and timeline (RG-008)
 
-RG-003 to RG-007 are done. Build the backlog entry [RG-008](../IMPLEMENTATION_BACKLOG.md#rg-008-build-the-delivery-map-and-timeline): the initiative's critical relationships are understandable at a glance.
+RG-003 to RG-007 are done, and so is step 1 of RG-008 below; step 2 (`rg-008/web-map-list`) is next. Build the backlog entry [RG-008](../IMPLEMENTATION_BACKLOG.md#rg-008-build-the-delivery-map-and-timeline): the initiative's critical relationships are understandable at a glance.
 
 Keep the web app free of business logic: pages call the API and render what it returns. Tenant isolation is enforced by the API and the database, never by the browser.
 
 ## Where things stand
 
 - **Readiness** is complete from tables to screens: see [`README.md`](README.md) ("Conventions the code relies on") and [`DATA_MODEL.md`](../DATA_MODEL.md).
-- **Dependencies** are listed per checkpoint (`GET .../checkpoints/{checkpointId}/dependencies`). Nothing yet answers the whole graph of an initiative, which the map needs.
+- **The map's data** is `GET .../initiatives/{initiativeId}/map` (see the OpenAPI document): no screen reads it yet.
 - **Patterns to follow:** repositories in `packages/db/src/repositories/`, routes in `apps/api/src/`, contracts in `packages/contracts/src/`, rules in `packages/domain/src/`, screens under `apps/web/src/app/orgs/[orgSlug]/initiatives/`, and `apps/web/e2e/initiatives.e2e.ts`, which every new screen extends.
 
 ## Decisions carried over
@@ -28,6 +28,6 @@ Keep the web app free of business logic: pages call the API and render what it r
 
 Proposed; the owner may change them. One branch and one pull request each, in order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md) (Hard rule 2 governs size).
 
-1. `rg-008/api-map`: one read of an initiative's checkpoints, their dependency edges, dates, and readiness level, bounded for large initiatives.
+1. Done. `rg-008/api-map`: one read of an initiative's checkpoints, their dependency edges, dates, and readiness level, bounded for large initiatives.
 2. `rg-008/web-map-list`: the keyboard-accessible structured view first, with filters (workstream, owner, status, risk) kept in the address.
 3. `rg-008/web-timeline`: the visual map and timeline on the same data, and a measured first performance figure. Mark RG-008 done and move this file to RG-009.

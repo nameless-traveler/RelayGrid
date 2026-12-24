@@ -9,6 +9,7 @@ import {
   createDependencyBodySchema,
   dependencyResponseSchema,
   createInitiativeBodySchema,
+  deliveryMapResponseSchema,
   createOrganizationBodySchema,
   errorBodySchema,
   initiativePageSchema,
@@ -748,6 +749,32 @@ describe('API responses match @relaygrid/contracts', () => {
     ]);
     expect(errorBodySchema.parse(bad.json()).error.fields).toEqual(
       expect.arrayContaining([{ path: 'name', code: 'too_small' }]),
+    );
+  });
+
+  it('describes the delivery map and its missing initiative', async () => {
+    const base = `/v1/orgs/${world.acme.slug}/initiatives`;
+    const { initiative } = initiativeResponseSchema.parse(
+      (
+        await world.request('ada', {
+          method: 'POST',
+          url: base,
+          payload: { name: 'Contract map' },
+        })
+      ).json(),
+    );
+
+    expectContract(
+      deliveryMapResponseSchema,
+      await world.request('vic', { url: `${base}/${initiative.id}/map` }),
+      200,
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('vic', {
+        url: `${base}/99999999-9999-4999-8999-999999999999/map`,
+      }),
+      404,
     );
   });
 });

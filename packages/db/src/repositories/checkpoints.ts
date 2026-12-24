@@ -269,7 +269,7 @@ interface Assignment {
 }
 
 /** The assignees of each checkpoint, by checkpoint id, ordered by user id. */
-async function assignmentsOf(
+export async function assignmentsOf(
   tx: Transaction,
   organizationId: string,
   checkpointIds: readonly string[],

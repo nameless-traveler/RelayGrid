@@ -87,7 +87,9 @@ export {
 export {
   createReadinessFactsRepository,
   type CheckpointReadinessFacts,
+  type DeliveryMapFacts,
   type InitiativeReadinessFacts,
+  type MapCheckpointFacts,
   type ReadinessFactsRepository,
 } from './repositories/readiness-facts.js';
 export {

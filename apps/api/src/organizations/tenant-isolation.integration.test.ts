@@ -145,6 +145,11 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
   ),
   {
     method: 'GET',
+    url: '/v1/orgs/:orgSlug/initiatives/:initiativeId/map',
+    allowedRoles: membershipRoles,
+  },
+  {
+    method: 'GET',
     url: '/v1/orgs/:orgSlug/readiness-checks/:checkId/reviews',
     allowedRoles: membershipRoles,
   },

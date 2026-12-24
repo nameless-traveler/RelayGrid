@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { errorBodySchema } from './errors.js';
 import { activityPageSchema, activityQuerySchema } from './activity.js';
+import { deliveryMapResponseSchema } from './delivery-map.js';
 import {
   createInitiativeBodySchema,
   initiativePageSchema,
@@ -942,6 +943,22 @@ const operations: readonly OperationSpec[] = [
       status: '200',
       description: 'The summary.',
       schema: initiativeReadinessResponseSchema,
+    },
+    errors: ['Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'get',
+    path: '/v1/orgs/{orgSlug}/initiatives/{initiativeId}/map',
+    operationId: 'getDeliveryMap',
+    summary: 'Get the delivery map of an initiative',
+    description:
+      'Its checkpoints with their dates, readiness level, and what each depends on, in one read. Every member of the organization may read it. At most 500 checkpoints, the most severe first, and 50 blockers of each; the response counts what it left out.',
+    tag: 'Delivery map',
+    pathParameters: ['orgSlug', 'initiativeId'],
+    success: {
+      status: '200',
+      description: 'The map.',
+      schema: deliveryMapResponseSchema,
     },
     errors: ['Unauthenticated', 'NotFound'],
   },
