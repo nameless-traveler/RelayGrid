@@ -25,6 +25,17 @@ const levels: readonly ReadinessLevel[] = [
 /** The owner choice for work nobody is assigned to. */
 export const noOwner = 'none';
 
+/** The same data as a list, a dependency diagram, or a timeline. */
+export const mapViews = ['list', 'diagram', 'timeline'] as const;
+
+export type MapView = (typeof mapViews)[number];
+
+export function viewFromSearch(
+  search: Readonly<Record<string, string | string[] | undefined>>,
+): MapView {
+  return mapViews.find((view) => view === search['view']) ?? 'list';
+}
+
 export const filterNames = ['workstream', 'owner', 'status', 'risk'] as const;
 
 export type FilterName = (typeof filterNames)[number];
@@ -87,6 +98,21 @@ export function filtersFromSearch(
 
 export function isFiltered(filters: MapFilters): boolean {
   return filterNames.some((name) => filters[name] !== '');
+}
+
+/** The address of one view with these filters. */
+export function mapViewHref(
+  mapAddress: string,
+  view: MapView,
+  filters?: MapFilters,
+): string {
+  const query = new URLSearchParams(view === 'list' ? {} : { view });
+
+  for (const name of filterNames) {
+    if (filters?.[name]) query.set(name, filters[name]);
+  }
+
+  return query.size === 0 ? mapAddress : `${mapAddress}?${query.toString()}`;
 }
 
 /** The checkpoints that pass every filter, in the order the API gave. */

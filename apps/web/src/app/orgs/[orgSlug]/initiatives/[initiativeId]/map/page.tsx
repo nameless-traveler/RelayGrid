@@ -9,8 +9,9 @@ import {
 import {
   filterChoices,
   filtersFromSearch,
+  viewFromSearch,
 } from '../../../../../../map-filters';
-import { MapList } from '../../../../../../map-list';
+import { MapView } from '../../../../../../map-view';
 import {
   fetchMembers,
   memberName,
@@ -53,8 +54,12 @@ export default async function MapPage({ params, searchParams }: Props) {
     })),
   );
 
+  const search = await searchParams;
+
+  const view = viewFromSearch(search);
+
   return (
-    <main>
+    <main className={view === 'list' ? undefined : 'map-wide'}>
       <p>
         <NextLink
           className="rg-link"
@@ -64,13 +69,14 @@ export default async function MapPage({ params, searchParams }: Props) {
         </NextLink>
       </p>
       <h1>Delivery map</h1>
-      <MapList
+      <MapView
         slug={organization.slug}
         map={map}
         userId={user.id}
         names={members === undefined ? undefined : ownerNamesOf(members)}
         choices={choices}
-        filters={filtersFromSearch(await searchParams, choices)}
+        filters={filtersFromSearch(search, choices)}
+        view={view}
       />
     </main>
   );

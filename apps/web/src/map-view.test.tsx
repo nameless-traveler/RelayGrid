@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { DeliveryMap } from './delivery-map';
 import { filterChoices } from './map-filters';
-import { MapList } from './map-list';
+import { MapView } from './map-view';
 
 const map: DeliveryMap = {
   asOf: '2026-01-01',
@@ -37,11 +37,11 @@ const map: DeliveryMap = {
 const any = { workstream: '', owner: '', status: '', risk: '' };
 
 const html = (
-  more: Partial<Parameters<typeof MapList>[0]> = {},
+  more: Partial<Parameters<typeof MapView>[0]> = {},
   names: Record<string, string> | undefined = { me: 'Ada', u2: 'Ben' },
 ) =>
   renderToStaticMarkup(
-    <MapList
+    <MapView
       slug="acme"
       map={map}
       userId="me"
@@ -52,7 +52,7 @@ const html = (
     />,
   );
 
-describe('MapList', () => {
+describe('MapView', () => {
   it('names each checkpoint, what it depends on, and where both are', () => {
     const page = html();
 
@@ -91,6 +91,47 @@ describe('MapList', () => {
     expect(page).toContain('4 more that are less severe');
     expect(html({ map: { ...map, checkpoints: [] } })).toContain(
       'This initiative has no checkpoints yet.',
+    );
+  });
+});
+
+describe('MapView pictures', () => {
+  it('draws a linked mark for each end of a dependency and keeps the view in the form', () => {
+    const page = html({ view: 'diagram' });
+
+    for (const text of [
+      'aria-label="Gate, Blocked, 2 more not drawn, waits for Parts"',
+      'aria-label="Parts, In progress, another initiative"',
+      'href="/orgs/acme/checkpoints/b1"',
+      '<input type="hidden" name="view" value="diagram"/>',
+      'aria-current="page" href="/orgs/acme/initiatives/i1/map?view=diagram"',
+    ]) {
+      expect(page).toContain(text);
+    }
+    // The pictures say nothing about who is assigned, and carry no inline style.
+    expect(page).not.toContain('Assigned to Ada');
+    expect(page).not.toContain('Ben,');
+    expect(page).not.toContain('style=');
+  });
+
+  it('places each checkpoint on the timeline with its date', () => {
+    const page = html({ view: 'timeline' });
+
+    expect(page).toContain('aria-label="Gate, Blocked, Due 2026-02-01"');
+    expect(page).toContain('Today 2026-01-01');
+    expect(page).not.toContain('Initiative due');
+    expect(page).not.toContain('style=');
+  });
+
+  it('names a cut title as it is shown, then in full', () => {
+    const title = 'Commission the north loading bay doors';
+    const long = {
+      ...map,
+      checkpoints: [{ ...map.checkpoints[0]!, title }],
+    };
+
+    expect(html({ view: 'timeline', map: long })).toContain(
+      `aria-label="Commission the north l…, Blocked, Due 2026-02-01, in full: ${title}"`,
     );
   });
 });

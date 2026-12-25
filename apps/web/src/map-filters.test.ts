@@ -7,6 +7,8 @@ import {
   filtersFromSearch,
   isFiltered,
   mapHref,
+  mapViewHref,
+  viewFromSearch,
   noOwner,
 } from './map-filters';
 
@@ -75,5 +77,31 @@ describe('the delivery map filters', () => {
 
   it('is at the map of its initiative', () => {
     expect(mapHref('acme', 'i1')).toBe('/orgs/acme/initiatives/i1/map');
+  });
+});
+
+describe('map views', () => {
+  const filters = {
+    workstream: '',
+    owner: 'none',
+    status: '',
+    risk: 'blocked',
+  };
+
+  it('reads the view from the address and falls back to the list', () => {
+    expect(viewFromSearch({ view: 'timeline' })).toBe('timeline');
+    expect(viewFromSearch({ view: 'other' })).toBe('list');
+    expect(viewFromSearch({ view: ['diagram', 'list'] })).toBe('list');
+  });
+
+  it('keeps the filters when the view changes', () => {
+    expect(mapViewHref('/map', 'diagram', filters)).toBe(
+      '/map?view=diagram&owner=none&risk=blocked',
+    );
+    expect(mapViewHref('/map', 'list', filters)).toBe(
+      '/map?owner=none&risk=blocked',
+    );
+    expect(mapViewHref('/map', 'timeline')).toBe('/map?view=timeline');
+    expect(mapViewHref('/map', 'list')).toBe('/map');
   });
 });
