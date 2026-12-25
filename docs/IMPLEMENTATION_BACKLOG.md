@@ -169,7 +169,7 @@ The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-u
 
 ### RG-008: Build the delivery map and timeline
 
-**Status:** Done. Step 1 (`rg-008/api-map`): one read of an initiative's checkpoints, dependencies, dates, and readiness levels, capped for large initiatives, with assignees masked. Step 2 (`rg-008/web-map-list`): the keyboard-accessible list view, with workstream, assignee, status, and readiness filters kept in the address. Step 3 (`rg-008/web-timeline`): a dependency diagram and a timeline by due date on the same data and filters, and a first performance figure (recorded in [`agent-context/README.md`](agent-context/README.md)). Large initiatives are bounded by the API's cap, which the screen states; the page does not load them progressively.
+**Status:** Done. Step 1 (`rg-008/api-map`): one read of an initiative's checkpoints, dependencies, dates, and readiness levels, capped for large initiatives, with assignees masked. Step 2 (`rg-008/web-map-list`): the keyboard-accessible list view, with workstream, assignee, status, and readiness filters kept in the address. Step 3 (`rg-008/web-timeline`): a dependency diagram and a timeline by due date on the same data and filters, and a first performance figure (recorded in [`agent-context/README.md`](agent-context/README.md)). Large initiatives are bounded by the API's cap, which the screen states, and each view shows 100 at a time (`?show=`), most severe first.
 
 **Outcome:** Users can understand the initiative’s critical relationships at a glance.
 

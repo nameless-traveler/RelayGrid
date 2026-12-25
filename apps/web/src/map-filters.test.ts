@@ -7,6 +7,7 @@ import {
   filtersFromSearch,
   isFiltered,
   mapHref,
+  showFromSearch,
   mapViewHref,
   viewFromSearch,
   noOwner,
@@ -103,5 +104,17 @@ describe('map views', () => {
     );
     expect(mapViewHref('/map', 'timeline')).toBe('/map?view=timeline');
     expect(mapViewHref('/map', 'list')).toBe('/map');
+  });
+
+  it('shows a page at first, more when asked, and never more than a map holds', () => {
+    expect(showFromSearch({})).toBe(100);
+    expect(showFromSearch({ show: '200' })).toBe(200);
+    expect(showFromSearch({ show: '9999' })).toBe(500);
+    for (const show of ['5', '150.5', 'all', ['200', '300']]) {
+      expect(showFromSearch({ show })).toBe(100);
+    }
+    expect(mapViewHref('/map', 'timeline', filters, 200)).toBe(
+      '/map?view=timeline&owner=none&risk=blocked&show=200',
+    );
   });
 });

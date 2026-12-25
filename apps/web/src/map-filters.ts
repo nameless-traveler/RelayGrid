@@ -1,4 +1,4 @@
-import { checkpointStatuses } from '@relaygrid/contracts';
+import { checkpointStatuses, maxMapCheckpoints } from '@relaygrid/contracts';
 
 import { checkpointStatusLabel } from './checkpoint-shared';
 import type { MapCheckpoint } from './delivery-map';
@@ -100,17 +100,34 @@ export function isFiltered(filters: MapFilters): boolean {
   return filterNames.some((name) => filters[name] !== '');
 }
 
-/** The address of one view with these filters. */
+/** How many checkpoints a view shows at first, and adds each time. */
+export const mapPageSize = 100;
+
+/** How many the address asks for: at least a page, at most a whole map. */
+export function showFromSearch(
+  search: Readonly<Record<string, string | string[] | undefined>>,
+): number {
+  const asked = Number(search['show']);
+
+  return Number.isInteger(asked) && asked > mapPageSize
+    ? Math.min(asked, maxMapCheckpoints)
+    : mapPageSize;
+}
+
+/** The address of one view with these filters, showing this many. */
 export function mapViewHref(
   mapAddress: string,
   view: MapView,
   filters?: MapFilters,
+  show = mapPageSize,
 ): string {
   const query = new URLSearchParams(view === 'list' ? {} : { view });
 
   for (const name of filterNames) {
     if (filters?.[name]) query.set(name, filters[name]);
   }
+
+  if (show > mapPageSize) query.set('show', String(show));
 
   return query.size === 0 ? mapAddress : `${mapAddress}?${query.toString()}`;
 }
