@@ -37,6 +37,10 @@
       "description": "Which checkpoint blocks which."
     },
     {
+      "name": "Next actions",
+      "description": "What the signed-in member should look at next."
+    },
+    {
       "name": "Readiness checks",
       "description": "What must be verified before a checkpoint is ready."
     },
@@ -2609,6 +2613,50 @@
         }
       }
     },
+    "/v1/orgs/{orgSlug}/next-actions": {
+      "get": {
+        "operationId": "listNextActions",
+        "summary": "List what you should look at next",
+        "description": "Your own open work only, whatever your role: checkpoints assigned to you, readiness checks you own that have not passed, and open decisions you own. Work of a completed or cancelled checkpoint or initiative is left out. At most 100 items.",
+        "tags": [
+          "Next actions"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The queue.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextActionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/v1/orgs/{orgSlug}/activity": {
       "get": {
         "operationId": "listActivity",
@@ -3904,6 +3952,163 @@
         },
         "required": [
           "user"
+        ]
+      },
+      "NextAction": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "checkpoint",
+              "readiness_check",
+              "decision"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Of the record that `kind` names."
+          },
+          "title": {
+            "type": "string"
+          },
+          "because": {
+            "type": "string",
+            "enum": [
+              "assigned_to_you",
+              "you_own_it"
+            ],
+            "description": "Why it is in your queue."
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "attention",
+              "due_soon",
+              "ready",
+              "waiting"
+            ],
+            "description": "`attention`: past due, a failed check, or a cancelled blocker. `due_soon`: due within 7 days. `ready`: the rest. `waiting`: a checkpoint that still depends on an unfinished one."
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A readiness check is due when its checkpoint is."
+          },
+          "initiative": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          },
+          "checkpoint": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "workstreamId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "workstreamId"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The checkpoint it is, or is on; null for a decision."
+          },
+          "reasons": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadinessReason"
+            },
+            "description": "What holds it back or puts it at risk, blocking first."
+          },
+          "moreReasons": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "because",
+          "group",
+          "dueDate",
+          "initiative",
+          "checkpoint",
+          "reasons",
+          "moreReasons"
+        ]
+      },
+      "NextActionsResponse": {
+        "type": "object",
+        "properties": {
+          "nextActions": {
+            "type": "object",
+            "properties": {
+              "asOf": {
+                "type": "string",
+                "format": "date",
+                "description": "The day, in UTC, that due dates were compared with."
+              },
+              "items": {
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/NextAction"
+                },
+                "description": "By `group` in the order of its values as described, then due date (none last), then title."
+              },
+              "moreItems": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "asOf",
+              "items",
+              "moreItems"
+            ]
+          }
+        },
+        "required": [
+          "nextActions"
         ]
       },
       "Organization": {

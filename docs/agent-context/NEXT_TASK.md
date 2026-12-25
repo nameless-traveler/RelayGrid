@@ -1,6 +1,6 @@
 # Next task: personal next actions and notifications (RG-009)
 
-RG-003 to RG-008 are done; step 1 (`rg-009/api-next-actions`) is next. Build the backlog entry [RG-009](../IMPLEMENTATION_BACKLOG.md#rg-009-add-personal-next-actions-and-notifications): contributors know what needs their attention next.
+RG-003 to RG-008 are done; step 1 below is done and step 2 (`rg-009/web-next-actions`) is next. Build the backlog entry [RG-009](../IMPLEMENTATION_BACKLOG.md#rg-009-add-personal-next-actions-and-notifications): contributors know what needs their attention next.
 
 Keep the web app free of business logic: pages call the API and render what it returns. Tenant isolation is enforced by the API and the database, never by the browser.
 
@@ -30,7 +30,7 @@ Keep the web app free of business logic: pages call the API and render what it r
 
 Proposed; the owner may change them. One branch and one pull request each, in order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md) (Hard rule 2 governs size).
 
-1. `rg-009/api-next-actions`: one read of the signed-in member's own open work (assigned checkpoints, owned checks and decisions), ordered by deterministic rules, each item saying why it is there.
+1. Done. `rg-009/api-next-actions`: one read of the signed-in member's own open work (assigned checkpoints, owned checks and decisions), ordered by deterministic rules, each item saying why it is there.
 2. `rg-009/web-next-actions`: the screen for it.
 3. `rg-009/outbox-relay`: the worker claims outbox rows and records in-app notifications once per event and member. A migration with row-level security: a risky step under the Definition of Done.
 4. `rg-009/inbox`: the inbox API and screen, with preferences.

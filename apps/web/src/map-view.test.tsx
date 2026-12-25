@@ -135,3 +135,34 @@ describe('MapView pictures', () => {
     );
   });
 });
+
+describe('MapView in parts', () => {
+  const many = {
+    ...map,
+    checkpoints: Array.from({ length: 230 }, (_, index) => ({
+      ...map.checkpoints[0]!,
+      id: `c${index}`,
+      title: `Number ${index}`,
+      blockers: [],
+    })),
+  };
+
+  it('shows the first hundred and links to the next, at the first one added', () => {
+    const page = html({ map: many });
+
+    expect(page).toContain('Showing 100 of 230.');
+    expect(page).toContain('130 more are not shown yet');
+    expect(page).toContain('Number 99<');
+    expect(page).not.toContain('Number 100<');
+    expect(page).toContain(
+      'href="/orgs/acme/initiatives/i1/map?show=200#checkpoint-c100">Show 100 more',
+    );
+  });
+
+  it('offers only what is left, and nothing once all are shown', () => {
+    expect(html({ map: many, show: 200, view: 'timeline' })).toContain(
+      'href="/orgs/acme/initiatives/i1/map?view=timeline&amp;show=300#results">Show 30 more',
+    );
+    expect(html({ map: many, show: 300 })).not.toContain(' more</a>');
+  });
+});

@@ -8,6 +8,7 @@ import {
   filterNames,
   isFiltered,
   mapHref,
+  mapPageSize,
   mapViewHref,
   mapViews,
   type FilterChoices,
@@ -68,6 +69,7 @@ export function MapView({
   choices,
   filters,
   view = 'list',
+  show = mapPageSize,
 }: {
   slug: string;
   map: DeliveryMap;
@@ -77,9 +79,14 @@ export function MapView({
   choices: FilterChoices;
   filters: MapFilters;
   view?: View;
+  /** How many of the checkpoints that match to show. */
+  show?: number;
 }) {
   const href = mapHref(slug, map.initiative.id);
-  const shown = filterCheckpoints(map.checkpoints, filters);
+  const matched = filterCheckpoints(map.checkpoints, filters);
+  // The most severe first; the rest follow on request, so a large map stays light.
+  const shown = matched.slice(0, show);
+  const hidden = matched.length - shown.length;
   const workstreams = new Map(
     map.workstreams.map(({ id, name }) => [id, name]),
   );
@@ -87,7 +94,7 @@ export function MapView({
     const assigned = assignedText(checkpoint.assigneeUserIds, userId, names);
 
     return (
-      <li key={checkpoint.id}>
+      <li key={checkpoint.id} id={`checkpoint-${checkpoint.id}`}>
         <p className="initiative-name">
           <NextLink
             className="rg-link"
@@ -149,7 +156,7 @@ export function MapView({
           <NextLink
             key={each}
             className="rg-link"
-            href={mapViewHref(href, each, filters)}
+            href={mapViewHref(href, each, filters, show)}
             aria-current={each === view ? 'page' : undefined}
           >
             {viewLabels[each]}
@@ -192,6 +199,9 @@ export function MapView({
         {view === 'list'
           ? ' Blocked first, then at risk, on track, and closed.'
           : null}
+        {hidden === 0
+          ? null
+          : ` ${hidden} more are not shown yet; the most severe come first.`}
       </p>
       {map.moreCheckpoints === 0 ? null : (
         <p>
@@ -220,6 +230,19 @@ export function MapView({
         <ol className="initiative-list" aria-labelledby="results">
           {shown.map(item)}
         </ol>
+      )}
+      {hidden === 0 ? null : (
+        <p>
+          {/* A plain link: the browser then starts at the first one added. */}
+          <a
+            className="rg-link"
+            href={`${mapViewHref(href, view, filters, show + mapPageSize)}#${
+              view === 'list' ? `checkpoint-${matched[show]!.id}` : 'results'
+            }`}
+          >
+            Show {Math.min(mapPageSize, hidden)} more
+          </a>
+        </p>
       )}
     </>
   );

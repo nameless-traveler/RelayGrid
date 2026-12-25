@@ -25,6 +25,8 @@ describe('readiness summary routes', () => {
 
   function createServer(found: boolean) {
     const summaries: ReadinessFactsService = {
+      forMap: () => Promise.resolve(null),
+      forMember: () => Promise.resolve({ checkpoints: [], decisions: [] }),
       forCheckpoint: () => Promise.resolve(found ? checkpoint : null),
       forInitiative: () =>
         Promise.resolve(

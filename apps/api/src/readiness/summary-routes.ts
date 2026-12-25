@@ -1,9 +1,12 @@
 import {
   maxMapBlockers,
   maxMapCheckpoints,
+  maxNextActionReasons,
+  maxNextActions,
   maxReasons,
 } from '@relaygrid/contracts';
 import {
+  listNextActions,
   summarizeCheckpoint,
   summarizeInitiative,
   type ReadinessLevel,
@@ -88,6 +91,26 @@ export function registerReadinessSummaryRoutes(
     const { level, checkpoints, reasons } = summarizeInitiative(facts, asOf);
 
     return { readiness: { asOf, level, checkpoints, ...capped(reasons) } };
+  });
+
+  // The caller's own work only, so there is nothing to mask: whose it is
+  // comes from the session, and no request value can name another member.
+  scope.get('/next-actions', async (request) => {
+    const facts = await summaries.forMember(contextOf(request));
+    const asOf = todayInUtc();
+    const all = listNextActions(facts, asOf);
+
+    return {
+      nextActions: {
+        asOf,
+        items: all.slice(0, maxNextActions).map((item) => ({
+          ...item,
+          reasons: item.reasons.slice(0, maxNextActionReasons),
+          moreReasons: Math.max(0, item.reasons.length - maxNextActionReasons),
+        })),
+        moreItems: Math.max(0, all.length - maxNextActions),
+      },
+    };
   });
 
   scope.get('/initiatives/:initiativeId/map', async (request) => {

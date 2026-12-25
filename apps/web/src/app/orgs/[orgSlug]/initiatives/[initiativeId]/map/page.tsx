@@ -9,6 +9,7 @@ import {
 import {
   filterChoices,
   filtersFromSearch,
+  showFromSearch,
   viewFromSearch,
 } from '../../../../../../map-filters';
 import { MapView } from '../../../../../../map-view';
@@ -77,6 +78,7 @@ export default async function MapPage({ params, searchParams }: Props) {
         choices={choices}
         filters={filtersFromSearch(search, choices)}
         view={view}
+        show={showFromSearch(search)}
       />
     </main>
   );

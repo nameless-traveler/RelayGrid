@@ -90,6 +90,7 @@ export {
   type DeliveryMapFacts,
   type InitiativeReadinessFacts,
   type MapCheckpointFacts,
+  type MemberWorkFacts,
   type ReadinessFactsRepository,
 } from './repositories/readiness-facts.js';
 export {

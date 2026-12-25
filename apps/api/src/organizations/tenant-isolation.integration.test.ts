@@ -45,6 +45,11 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
   },
   {
     method: 'GET',
+    url: '/v1/orgs/:orgSlug/next-actions',
+    allowedRoles: membershipRoles,
+  },
+  {
+    method: 'GET',
     url: '/v1/orgs/:orgSlug/activity',
     allowedRoles: ['owner', 'operator'],
   },
