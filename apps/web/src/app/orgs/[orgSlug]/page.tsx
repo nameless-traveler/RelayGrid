@@ -26,6 +26,12 @@ export default async function OrganizationPage({ params }: Props) {
       <nav aria-label="Organization">
         <NextLink
           className="rg-link"
+          href={`/orgs/${organization.slug}/next-actions`}
+        >
+          Your next actions
+        </NextLink>
+        <NextLink
+          className="rg-link"
           href={`/orgs/${organization.slug}/initiatives`}
         >
           Initiatives

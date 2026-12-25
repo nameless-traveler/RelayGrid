@@ -189,7 +189,7 @@ The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-u
 
 ### RG-009: Add personal next actions and notifications
 
-**Status:** In progress. Step 1 (`rg-009/api-next-actions`): one read of the member's own open work, ordered by fixed rules, each item saying why it is there.
+**Status:** In progress. Step 1 (`rg-009/api-next-actions`): one read of the member's own open work, ordered by fixed rules, each item saying why it is there. Step 2 (`rg-009/web-next-actions`): the screen for it at `/orgs/{slug}/next-actions`.
 
 **Outcome:** Contributors know what needs their attention next.
 
