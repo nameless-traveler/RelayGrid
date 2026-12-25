@@ -15,7 +15,7 @@ import {
 type Reason = CheckpointReadiness['reasons'][number];
 
 /** Where a reason's record is, or nothing for the record whose page this is. */
-function recordHref(
+export function recordHref(
   slug: string,
   initiativeId: string,
   here: string,

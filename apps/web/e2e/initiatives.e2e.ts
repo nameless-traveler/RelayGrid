@@ -963,6 +963,36 @@ test('an owner records readiness checks and a decision, and sees why the work is
     );
   });
 
+  await test.step('the queue lists the member’s own open work and why', async () => {
+    const me = (await (await page.request.get('/v1/me')).json()).user.id;
+    const changed = await page.request.patch(
+      `/v1/orgs/${slug}/checkpoints/${testing}`,
+      { data: { assigneeUserIds: [me] } },
+    );
+    expect(changed.status()).toBe(200);
+    const waiting = page.getByRole('region', { name: 'Waiting' });
+
+    await page.goto(`/orgs/${slug}`);
+    await page.getByRole('link', { name: 'Your next actions' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`/orgs/${slug}/next-actions`);
+    await expect(page).toHaveTitle(
+      `Your next actions · Ready ${run} · Relaygrid`,
+    );
+    await expect(waiting).toContainText('Checkpoint · assigned to you');
+    await expect(waiting.getByRole('list', { name: 'Reasons' })).toContainText(
+      'Waits for an unfinished checkpoint: Development',
+    );
+    await expectAccessible(page);
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expectNoSidewaysScroll(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await waiting.getByRole('link', { name: 'Testing' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Testing');
+  });
+
   await test.step('a check under the wrong checkpoint is not found, and a signed-out visitor is sent to sign-in', async () => {
     const response = await page.goto(
       `${testingUrl}/checks/00000000-0000-4000-8000-000000000000`,

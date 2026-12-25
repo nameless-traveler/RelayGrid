@@ -293,8 +293,13 @@ nav a,
   padding-inline-start: var(--rg-space-6);
 }
 
-/* A blocker is a line of its card, not a card of its own. */
-.initiative-list .map-blockers li {
+/* A blocker or a reason is a line of its card, not a card of its own. */
+.initiative-list .readiness-reasons {
+  margin: 0;
+}
+
+.initiative-list .map-blockers li,
+.initiative-list .readiness-reasons li {
   padding: 0;
   border: 0;
 }
