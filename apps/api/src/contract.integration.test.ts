@@ -11,6 +11,16 @@ import {
   createInitiativeBodySchema,
   deliveryMapResponseSchema,
   createOrganizationBodySchema,
+  updateReadinessCheckBodySchema,
+  updateDecisionBodySchema,
+  readinessReviewPageSchema,
+  readinessResultBodySchema,
+  readinessCheckResponseSchema,
+  readinessCheckPageSchema,
+  initiativeReadinessResponseSchema,
+  decisionResponseSchema,
+  decisionPageSchema,
+  checkpointReadinessResponseSchema,
   errorBodySchema,
   initiativePageSchema,
   initiativeResponseSchema,
@@ -776,5 +786,122 @@ describe('API responses match @relaygrid/contracts', () => {
       }),
       404,
     );
+  });
+
+  it('describes the readiness check, decision, review, and summary routes', async () => {
+    const org = `/v1/orgs/${world.acme.slug}`;
+    const post = async (url: string, payload?: object) => {
+      const response = await world.request('ada', {
+        method: 'POST',
+        url,
+        ...(payload ? { payload: { ...payload } } : {}),
+      });
+
+      expect(response.statusCode).toBeLessThan(300);
+
+      return response;
+    };
+    const { initiative } = initiativeResponseSchema.parse(
+      (await post(`${org}/initiatives`, { name: 'Contract readiness' })).json(),
+    );
+    const workstreams = `${org}/initiatives/${initiative.id}/workstreams`;
+    const { workstream } = workstreamResponseSchema.parse(
+      (await post(workstreams, { name: 'Contract stream' })).json(),
+    );
+    const { checkpoint } = checkpointResponseSchema.parse(
+      (
+        await post(`${workstreams}/${workstream.id}/checkpoints`, {
+          title: 'Contract checkpoint',
+        })
+      ).json(),
+    );
+    const checks = `${org}/checkpoints/${checkpoint.id}/readiness-checks`;
+    const decisions = `${org}/initiatives/${initiative.id}/decisions`;
+    const madeCheck = await post(checks, { title: 'Contract check' });
+    const madeDecision = await post(decisions, { title: 'Contract decision' });
+
+    expectContract(readinessCheckResponseSchema, madeCheck, 201);
+    expectContract(decisionResponseSchema, madeDecision, 201);
+
+    const check = `${org}/readiness-checks/${readinessCheckResponseSchema.parse(madeCheck.json()).readinessCheck.id}`;
+    const decision = `${org}/decisions/${decisionResponseSchema.parse(madeDecision.json()).decision.id}`;
+    const tested = { testedVersion: 'build-1', testedNote: 'All of it' };
+
+    expect(readinessResultBodySchema.safeParse(tested).success).toBe(true);
+
+    for (const [url, payload, schema] of [
+      [`${check}/pass`, tested, readinessCheckResponseSchema],
+      [`${check}/fail`, tested, readinessCheckResponseSchema],
+      [`${check}/reset`, undefined, readinessCheckResponseSchema],
+      [`${decision}/decide`, undefined, decisionResponseSchema],
+      [`${decision}/reopen`, undefined, decisionResponseSchema],
+      [`${decision}/cancel`, undefined, decisionResponseSchema],
+    ] as const) {
+      expectContract(schema, await post(url, payload), 200);
+    }
+
+    for (const [url, schema] of [
+      [check, readinessCheckResponseSchema],
+      [decision, decisionResponseSchema],
+      [checks, readinessCheckPageSchema],
+      [decisions, decisionPageSchema],
+      [`${check}/reviews`, readinessReviewPageSchema],
+      [
+        `${org}/checkpoints/${checkpoint.id}/readiness`,
+        checkpointReadinessResponseSchema,
+      ],
+      [
+        `${org}/initiatives/${initiative.id}/readiness`,
+        initiativeReadinessResponseSchema,
+      ],
+    ] as const) {
+      expectContract(schema, await world.request('vic', { url }), 200);
+    }
+
+    for (const [url, schema] of [
+      [check, updateReadinessCheckBodySchema],
+      [decision, updateDecisionBodySchema],
+    ] as const) {
+      const payload = { title: 'Contract, renamed' };
+
+      expect(schema.safeParse(payload).success).toBe(true);
+      expectContract(
+        url === check ? readinessCheckResponseSchema : decisionResponseSchema,
+        await world.request('ada', { method: 'PATCH', url, payload }),
+        200,
+      );
+    }
+
+    expectContract(
+      errorBodySchema,
+      await world.request('ada', { method: 'POST', url: `${check}/pass` }),
+      400,
+    );
+    expectContract(
+      errorBodySchema,
+      await world.request('con', {
+        method: 'POST',
+        url: `${check}/pass`,
+        payload: tested,
+      }),
+      403,
+    );
+    await post(`${decision}/reopen`);
+    await post(`${decision}/decide`);
+    expectContract(
+      errorBodySchema,
+      await world.request('ada', {
+        method: 'POST',
+        url: `${decision}/cancel`,
+      }),
+      409,
+    );
+
+    for (const url of [check, decision]) {
+      expect(
+        (await world.request('ada', { method: 'DELETE', url })).statusCode,
+      ).toBe(204);
+      expectContract(errorBodySchema, await world.request('vic', { url }), 404);
+    }
   });
 });

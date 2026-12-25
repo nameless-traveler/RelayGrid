@@ -152,3 +152,48 @@ nav a,
   margin: 0 0 var(--rg-space-6);
   padding-inline-start: var(--rg-space-6);
 }
+
+/* The delivery map: its filters side by side, wrapping on a narrow screen. */
+.map-filters {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--rg-space-3);
+  margin-bottom: var(--rg-space-6);
+}
+
+.map-filters > * {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.map-filters > button {
+  flex: none;
+}
+
+/* A select is as wide as its longest choice unless told otherwise. */
+.map-filters select {
+  width: 100%;
+  min-width: 0;
+}
+
+.initiative-list li {
+  overflow-wrap: anywhere;
+}
+
+.map-blockers {
+  margin: 0;
+  padding-inline-start: var(--rg-space-6);
+}
+
+/* A blocker is a line of its card, not a card of its own. */
+.initiative-list .map-blockers li {
+  padding: 0;
+  border: 0;
+}
+
+.map-blockers a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--rg-target-min);
+}

@@ -877,6 +877,45 @@ test('an owner records readiness checks and a decision, and sees why the work is
     await expect(page.getByText('Decision past its due date')).toHaveCount(0);
   });
 
+  await test.step('the delivery map lists the work, and a filter is kept in the address', async () => {
+    const mapUrl = `${initiativeUrl}/map`;
+    const list = page.getByRole('list', { name: 'Checkpoints' });
+    const titles = list.locator('.initiative-name');
+
+    await page.goto(initiativeUrl);
+    await page.getByRole('link', { name: 'Delivery map' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(mapUrl);
+    await expect(page).toHaveTitle('Delivery map · Launch · Relaygrid');
+    // Blocked first, with what it waits for.
+    await expect(titles).toHaveText(['Testing', 'Development']);
+    await expect(list).toContainText('Depends on:');
+    await expectAccessible(page);
+
+    await page.getByLabel('Readiness').selectOption({ label: 'Blocked' });
+    await press('Apply filters');
+    await expect(page).toHaveURL(/\/map\?.*risk=blocked.*#results$/);
+    await expect(titles).toHaveText(['Testing']);
+    await expect(page.getByText('Showing 1 of 2.')).toBeVisible();
+    await expect(page.getByLabel('Readiness')).toHaveValue('blocked');
+
+    await page.getByRole('link', { name: 'Clear filters' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(mapUrl);
+    await expect(titles).toHaveText(['Testing', 'Development']);
+    await expect(page.getByLabel('Readiness')).toHaveValue('');
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expectNoSidewaysScroll(page);
+    await expectAccessible(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await list.getByRole('link', { name: 'Development' }).first().focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Development',
+    );
+  });
+
   await test.step('a check under the wrong checkpoint is not found, and a signed-out visitor is sent to sign-in', async () => {
     const response = await page.goto(
       `${testingUrl}/checks/00000000-0000-4000-8000-000000000000`,

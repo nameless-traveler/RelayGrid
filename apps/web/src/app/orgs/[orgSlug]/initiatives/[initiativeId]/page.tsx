@@ -6,6 +6,7 @@ import {
   listHref,
 } from '../../../../../initiative-shared';
 import { cursorFromSearch, fetchInitiative } from '../../../../../initiatives';
+import { mapHref } from '../../../../../map-filters';
 import { fetchMembers, memberName, ownerNamesOf } from '../../../../../members';
 import { fetchOrganization } from '../../../../../organizations';
 import { ownerText } from '../../../../../owners';
@@ -78,6 +79,14 @@ export default async function InitiativePage({ params, searchParams }: Props) {
         </NextLink>
       </p>
       <h1>{initiative.name}</h1>
+      <p>
+        <NextLink
+          className="rg-link"
+          href={mapHref(organization.slug, initiative.id)}
+        >
+          Delivery map
+        </NextLink>
+      </p>
       <ReadinessSummary
         slug={organization.slug}
         initiativeId={initiative.id}
