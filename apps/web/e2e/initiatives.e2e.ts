@@ -909,6 +909,53 @@ test('an owner records readiness checks and a decision, and sees why the work is
     await expectNoSidewaysScroll(page);
     await expectAccessible(page);
     await page.setViewportSize({ width: 1280, height: 720 });
+
+    // The same checkpoints drawn, with the filter kept from view to view.
+    const views = page.getByRole('navigation', { name: 'View' });
+    const diagram = page.getByRole('region', { name: 'Dependency diagram' });
+    const timeline = page.getByRole('region', { name: 'Timeline' });
+
+    await views.getByRole('link', { name: 'Diagram' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`${mapUrl}?view=diagram`);
+    await expect(
+      diagram.getByRole('link', {
+        name: 'Testing, Blocked, waits for Development',
+      }),
+    ).toBeVisible();
+    await expectAccessible(page);
+
+    await page.getByLabel('Readiness').selectOption({ label: 'Blocked' });
+    await press('Apply filters');
+    await expect(page).toHaveURL(
+      /\/map\?view=diagram&.*risk=blocked.*#results$/,
+    );
+    await expect(
+      diagram.getByRole('link', { name: /^Development, .*not in this view$/ }),
+    ).toBeVisible();
+
+    await views.getByRole('link', { name: 'Timeline' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`${mapUrl}?view=timeline&risk=blocked`);
+    await expect(
+      timeline.getByRole('link', { name: /^Testing, Blocked, / }),
+    ).toBeVisible();
+    await expect(timeline.getByRole('link')).toHaveCount(1);
+    await expectAccessible(page);
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expectNoSidewaysScroll(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // A mark is a link to the checkpoint itself.
+    await page.goto(`${mapUrl}?view=diagram`);
+    await diagram.getByRole('link', { name: /^Development, / }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Development',
+    );
+
+    await page.goto(mapUrl);
     await list.getByRole('link', { name: 'Development' }).first().focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(

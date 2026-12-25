@@ -8,10 +8,14 @@ import {
   filterNames,
   isFiltered,
   mapHref,
+  mapViewHref,
+  mapViews,
   type FilterChoices,
   type FilterName,
   type MapFilters,
+  type MapView as View,
 } from './map-filters';
+import { MapDiagram, MapTimeline } from './map-pictures';
 import {
   checkpointByIdHref,
   levelLabel,
@@ -23,6 +27,12 @@ const fields: Record<FilterName, { label: string; any: string }> = {
   owner: { label: 'Assigned to', any: 'Anyone' },
   status: { label: 'Status', any: 'Any status' },
   risk: { label: 'Readiness', any: 'Any readiness' },
+};
+
+const viewLabels: Record<View, string> = {
+  list: 'List',
+  diagram: 'Diagram',
+  timeline: 'Timeline',
 };
 
 /**
@@ -46,16 +56,18 @@ function assignedText(
 }
 
 /**
- * The delivery map as a list: a form of filters that works as any page
- * address does, and each checkpoint with what it depends on.
+ * The delivery map: a form of filters that works as any page address does, and
+ * the checkpoints that pass it as a list, a diagram, or a timeline. The list
+ * holds everything the pictures show.
  */
-export function MapList({
+export function MapView({
   slug,
   map,
   userId,
   names,
   choices,
   filters,
+  view = 'list',
 }: {
   slug: string;
   map: DeliveryMap;
@@ -64,6 +76,7 @@ export function MapList({
   names: Record<string, string> | undefined;
   choices: FilterChoices;
   filters: MapFilters;
+  view?: View;
 }) {
   const href = mapHref(slug, map.initiative.id);
   const shown = filterCheckpoints(map.checkpoints, filters);
@@ -131,14 +144,29 @@ export function MapList({
 
   return (
     <>
+      <nav aria-label="View" className="map-views">
+        {mapViews.map((each) => (
+          <NextLink
+            key={each}
+            className="rg-link"
+            href={mapViewHref(href, each, filters)}
+            aria-current={each === view ? 'page' : undefined}
+          >
+            {viewLabels[each]}
+          </NextLink>
+        ))}
+      </nav>
       {/* The key makes the choices follow the address when only that changes. */}
       <form
-        key={filterNames.map((name) => filters[name]).join('|')}
+        key={[view, ...filterNames.map((name) => filters[name])].join('|')}
         className="map-filters"
         method="get"
         action={`${href}#results`}
         aria-label="Filters"
       >
+        {view === 'list' ? null : (
+          <input type="hidden" name="view" value={view} />
+        )}
         {filterNames.map((name) => (
           <SelectField
             key={name}
@@ -160,8 +188,10 @@ export function MapList({
         Checkpoints
       </h2>
       <p>
-        Showing {shown.length} of {map.checkpoints.length}. Blocked first, then
-        at risk, on track, and closed.
+        Showing {shown.length} of {map.checkpoints.length}.
+        {view === 'list'
+          ? ' Blocked first, then at risk, on track, and closed.'
+          : null}
       </p>
       {map.moreCheckpoints === 0 ? null : (
         <p>
@@ -171,7 +201,7 @@ export function MapList({
       )}
       {isFiltered(filters) ? (
         <p>
-          <NextLink className="rg-link" href={href}>
+          <NextLink className="rg-link" href={mapViewHref(href, view)}>
             Clear filters
           </NextLink>
         </p>
@@ -182,6 +212,10 @@ export function MapList({
             ? 'This initiative has no checkpoints yet.'
             : 'No checkpoint matches these filters.'}
         </p>
+      ) : view === 'diagram' ? (
+        <MapDiagram slug={slug} map={map} shown={shown} />
+      ) : view === 'timeline' ? (
+        <MapTimeline slug={slug} map={map} shown={shown} />
       ) : (
         <ol className="initiative-list" aria-labelledby="results">
           {shown.map(item)}
