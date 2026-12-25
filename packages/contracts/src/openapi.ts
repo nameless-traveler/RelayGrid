@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { errorBodySchema } from './errors.js';
 import { activityPageSchema, activityQuerySchema } from './activity.js';
 import { deliveryMapResponseSchema } from './delivery-map.js';
+import { nextActionsResponseSchema } from './next-actions.js';
 import {
   createInitiativeBodySchema,
   initiativePageSchema,
@@ -964,6 +965,22 @@ const operations: readonly OperationSpec[] = [
   },
   {
     method: 'get',
+    path: '/v1/orgs/{orgSlug}/next-actions',
+    operationId: 'listNextActions',
+    summary: 'List what you should look at next',
+    description:
+      'Your own open work only, whatever your role: checkpoints assigned to you, readiness checks you own that have not passed, and open decisions you own. Work of a completed or cancelled checkpoint or initiative is left out. At most 100 items.',
+    tag: 'Next actions',
+    pathParameters: ['orgSlug'],
+    success: {
+      status: '200',
+      description: 'The queue.',
+      schema: nextActionsResponseSchema,
+    },
+    errors: ['Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'get',
     path: '/v1/orgs/{orgSlug}/activity',
     operationId: 'listActivity',
     summary: 'List the activity of an organization',
@@ -1171,6 +1188,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
       {
         name: 'Dependencies',
         description: 'Which checkpoint blocks which.',
+      },
+      {
+        name: 'Next actions',
+        description: 'What the signed-in member should look at next.',
       },
       {
         name: 'Readiness checks',

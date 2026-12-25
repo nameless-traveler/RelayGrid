@@ -10,6 +10,7 @@ import {
   dependencyResponseSchema,
   createInitiativeBodySchema,
   deliveryMapResponseSchema,
+  nextActionsResponseSchema,
   createOrganizationBodySchema,
   updateReadinessCheckBodySchema,
   updateDecisionBodySchema,
@@ -760,6 +761,17 @@ describe('API responses match @relaygrid/contracts', () => {
     expect(errorBodySchema.parse(bad.json()).error.fields).toEqual(
       expect.arrayContaining([{ path: 'name', code: 'too_small' }]),
     );
+  });
+
+  it("describes the member's next actions", async () => {
+    const url = `/v1/orgs/${world.acme.slug}/next-actions`;
+
+    expectContract(
+      nextActionsResponseSchema,
+      await world.request('vic', { url }),
+      200,
+    );
+    expectContract(errorBodySchema, await world.request(null, { url }), 401);
   });
 
   it('describes the delivery map and its missing initiative', async () => {

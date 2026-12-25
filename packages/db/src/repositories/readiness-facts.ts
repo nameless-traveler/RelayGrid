@@ -1,13 +1,15 @@
-import { and, asc, eq, inArray, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { Database } from '../client.js';
 import { withContext, type Transaction } from '../context.js';
 import {
+  checkpointAssignees,
   checkpoints,
   decisionRecords,
   dependencyEdges,
   initiatives,
+  memberships,
   readinessChecks,
   workstreams,
   type CheckpointStatus,
@@ -80,6 +82,28 @@ export interface DeliveryMapFacts {
   readonly checkpoints: readonly MapCheckpointFacts[];
 }
 
+interface InitiativePlace {
+  readonly id: string;
+  readonly name: string;
+  readonly status: InitiativeStatus;
+}
+
+export interface MemberWorkFacts {
+  /** Those assigned to the member, and those holding a check they own. */
+  readonly checkpoints: readonly (CheckpointReadinessFacts & {
+    readonly initiative: InitiativePlace;
+    readonly assigned: boolean;
+    readonly ownedCheckIds: readonly string[];
+  })[];
+  /** The open decisions the member owns. */
+  readonly decisions: readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly dueDate: string | null;
+    readonly initiative: InitiativePlace;
+  }[];
+}
+
 export interface ReadinessFactsRepository {
   /** The facts about one checkpoint of the context's organization, or null. */
   forCheckpoint(
@@ -96,6 +120,8 @@ export interface ReadinessFactsRepository {
     context: RecordContext,
     initiativeId: string,
   ): Promise<DeliveryMapFacts | null>;
+  /** The open work of the context's own user, and nobody else's. */
+  forMember(context: RecordContext): Promise<MemberWorkFacts>;
 }
 
 /**
@@ -372,6 +398,142 @@ export function createReadinessFactsRepository(
               ...blocker,
               ...places.get(blocker.id)!,
             })),
+          })),
+        };
+      });
+    },
+
+    forMember(context) {
+      const { organizationId, userId } = context;
+
+      return withContext(db, context, async (tx) => {
+        const isTheirs = and(
+          eq(memberships.organizationId, organizationId),
+          eq(memberships.userId, userId),
+        );
+        const assigned = await tx
+          .select({ checkpointId: checkpointAssignees.checkpointId })
+          .from(checkpointAssignees)
+          .innerJoin(
+            memberships,
+            and(
+              eq(
+                memberships.organizationId,
+                checkpointAssignees.organizationId,
+              ),
+              eq(memberships.id, checkpointAssignees.membershipId),
+            ),
+          )
+          .where(
+            and(
+              eq(checkpointAssignees.organizationId, organizationId),
+              isTheirs,
+            ),
+          );
+        const owned = await tx
+          .select({
+            id: readinessChecks.id,
+            checkpointId: readinessChecks.checkpointId,
+          })
+          .from(readinessChecks)
+          .innerJoin(
+            memberships,
+            and(
+              eq(memberships.organizationId, readinessChecks.organizationId),
+              eq(memberships.id, readinessChecks.ownerMembershipId),
+            ),
+          )
+          .where(
+            and(
+              eq(readinessChecks.organizationId, organizationId),
+              ne(readinessChecks.outcome, 'passed'),
+              isTheirs,
+            ),
+          );
+        const assignedIds = new Set(assigned.map((row) => row.checkpointId));
+        const ids = [
+          ...new Set([...assignedIds, ...owned.map((row) => row.checkpointId)]),
+        ];
+        const initiativeColumns = {
+          id: initiatives.id,
+          name: initiatives.name,
+          status: initiatives.status,
+        };
+        const found =
+          ids.length === 0
+            ? []
+            : await loadCheckpoints(
+                tx,
+                organizationId,
+                inArray(checkpoints.id, ids),
+              );
+        const places =
+          found.length === 0
+            ? []
+            : await tx
+                .select({
+                  workstreamId: workstreams.id,
+                  initiative: initiativeColumns,
+                })
+                .from(workstreams)
+                .innerJoin(
+                  initiatives,
+                  and(
+                    eq(initiatives.organizationId, workstreams.organizationId),
+                    eq(initiatives.id, workstreams.initiativeId),
+                  ),
+                )
+                .where(
+                  and(
+                    eq(workstreams.organizationId, organizationId),
+                    inArray(
+                      workstreams.id,
+                      found.map((checkpoint) => checkpoint.workstreamId),
+                    ),
+                  ),
+                );
+        const initiativeOf = new Map(
+          places.map((place) => [place.workstreamId, place.initiative]),
+        );
+        const decisions = await tx
+          .select({
+            id: decisionRecords.id,
+            title: decisionRecords.title,
+            dueDate: decisionRecords.dueDate,
+            initiative: initiativeColumns,
+          })
+          .from(decisionRecords)
+          .innerJoin(
+            memberships,
+            and(
+              eq(memberships.organizationId, decisionRecords.organizationId),
+              eq(memberships.id, decisionRecords.ownerMembershipId),
+            ),
+          )
+          .innerJoin(
+            initiatives,
+            and(
+              eq(initiatives.organizationId, decisionRecords.organizationId),
+              eq(initiatives.id, decisionRecords.initiativeId),
+            ),
+          )
+          .where(
+            and(
+              eq(decisionRecords.organizationId, organizationId),
+              eq(decisionRecords.state, 'open'),
+              isTheirs,
+            ),
+          );
+
+        return {
+          decisions,
+          checkpoints: found.map((checkpoint) => ({
+            ...checkpoint,
+            initiative: initiativeOf.get(checkpoint.workstreamId)!,
+            assigned: assignedIds.has(checkpoint.id),
+            ownedCheckIds: owned
+              .filter((row) => row.checkpointId === checkpoint.id)
+              .map((row) => row.id),
           })),
         };
       });
