@@ -12,6 +12,8 @@ const workerConfigurationSchema = z.object({
     .enum(['development', 'test', 'production'])
     .default('development'),
   REDIS_URL: z.string().url(),
+  /** Connects as `relaygrid_relay`, which only the outbox relay uses. */
+  RELAY_DATABASE_URL: z.string().url(),
 });
 
 export type WorkerConfiguration = z.infer<typeof workerConfigurationSchema>;

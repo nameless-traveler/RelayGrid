@@ -5,6 +5,8 @@ import { loadWorkerConfiguration } from './environment.js';
 const requiredEnvironment = {
   DATABASE_URL: 'postgresql://relaygrid:relaygrid@localhost:5432/relaygrid',
   REDIS_URL: 'redis://localhost:6379',
+  RELAY_DATABASE_URL:
+    'postgresql://relaygrid_relay:relaygrid_relay@localhost:5432/relaygrid',
 };
 
 describe('loadWorkerConfiguration', () => {
