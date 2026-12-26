@@ -107,6 +107,16 @@ describe('API responses match @relaygrid/contracts', () => {
     expect(notificationReasonValues).toEqual(databaseReasons);
   });
 
+  it('describes the change stream as server-sent events', async () => {
+    const response = await world.request('vic', {
+      url: `/v1/orgs/${world.acme.slug}/changes`,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('text/event-stream');
+    expect(response.headers['x-request-id']).toBeDefined();
+  });
+
   it('describes the inbox and the notification preferences', async () => {
     const org = `/v1/orgs/${world.acme.slug}`;
 

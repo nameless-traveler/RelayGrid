@@ -18,6 +18,7 @@ import { createTestDatabase, type TestDatabase } from '@relaygrid/db/testing';
 import { createLogger } from '@relaygrid/observability';
 
 import type { AuthenticatedSession, AuthPort } from '../auth/port.js';
+import type { ChangeStreamTiming } from '../notifications/stream.js';
 import { createApiServer } from '../server.js';
 import { pathsInRouteTable } from './route-table.js';
 
@@ -82,7 +83,10 @@ export interface TenantWorld {
   close(): Promise<void>;
 }
 
-export async function createTenantWorld(): Promise<TenantWorld> {
+export async function createTenantWorld({
+  // The stream says where things stand and ends, so a request completes.
+  changeStream = { lifetimeMs: 0 },
+}: { changeStream?: ChangeStreamTiming } = {}): Promise<TenantWorld> {
   const database = await createTestDatabase({ prefix: 'relaygrid_tenant_it' });
   const sessions = new Map<string, AuthenticatedSession>();
   const accounts = new Map<string, { id: string; email: string }>();
@@ -98,6 +102,7 @@ export async function createTenantWorld(): Promise<TenantWorld> {
     logger: createLogger({ level: 'silent', service: 'api' }),
     activity: createActivityRepository(db),
     inbox: createInboxRepository(db),
+    changeStream,
     auth,
     checkpoints: createCheckpointRepository(db),
     dependencies: createDependencyRepository(db),

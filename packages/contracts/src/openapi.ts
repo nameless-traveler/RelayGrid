@@ -248,6 +248,13 @@ interface OperationSpec {
         readonly description: string;
         readonly schema: z.ZodType;
       }
+    // A stream of server-sent events.
+    | {
+        readonly status: '200';
+        readonly description: string;
+        readonly mediaType: 'text/event-stream';
+        readonly schema?: undefined;
+      }
     // No body.
     | {
         readonly status: '204';
@@ -1028,6 +1035,22 @@ const operations: readonly OperationSpec[] = [
   },
   {
     method: 'get',
+    path: '/v1/orgs/{orgSlug}/changes',
+    operationId: 'watchChanges',
+    summary: 'Be told when to read again',
+    description:
+      'Server-sent events. A `version` event, on connecting and whenever it differs, carries an opaque value: when it is not the one you last saw, something you can see may have changed, so read it again. Nothing is replayed, and reconnecting is enough to recover. The server ends the stream after a while; reconnect.',
+    tag: 'Notifications',
+    pathParameters: ['orgSlug'],
+    success: {
+      status: '200',
+      description: 'The stream.',
+      mediaType: 'text/event-stream',
+    },
+    errors: ['Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'get',
     path: '/v1/orgs/{orgSlug}/notification-preferences',
     operationId: 'getNotificationPreferences',
     summary: 'Read which notifications you want',
@@ -1168,7 +1191,13 @@ function buildOperation(spec: OperationSpec): JsonObject {
       headers: { 'x-request-id': requestIdHeader },
       ...(spec.success.schema
         ? { content: jsonContent(schemaRef(spec.success.schema)) }
-        : {}),
+        : 'mediaType' in spec.success
+          ? {
+              content: {
+                [spec.success.mediaType]: { schema: { type: 'string' } },
+              },
+            }
+          : {}),
     },
   };
   const errorStatuses = [...spec.errors, 'InternalError' as const]

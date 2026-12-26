@@ -30,3 +30,5 @@ The request flow is: `route → schema/auth → use case → repository/transact
 ## Implementation notes
 
 First implemented in RG-004 (transaction helper and outbox persistence pattern). The table shape, how the relay reads across tenants, and retention are settled in [ADR 0008](0008-outbox-table-relay-access-and-retention.md). Update this ADR if the delivery mechanism changes.
+
+Live updates (RG-009 step 6) are not delivered by the worker. The API's `GET /changes` stream asks the database every few seconds and sends an opaque value that differs when the organization's events or the caller's inbox have changed; the page reads the data again through the ordinary routes. Nothing is stored or replayed for it, a client that was away compares one value, and no second authorization path can leak a record. The cost is one short transaction per visible tab per interval, and a member holds at most eight streams in one API process; `LISTEN`/`NOTIFY` or a broker can replace the polling behind the same stream if that grows.

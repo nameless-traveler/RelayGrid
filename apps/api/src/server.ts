@@ -20,6 +20,7 @@ import type {
 } from './readiness/port.js';
 import type { InitiativeService } from './initiatives/port.js';
 import type { InboxService } from './notifications/port.js';
+import type { ChangeStreamTiming } from './notifications/stream.js';
 import type { OrganizationService } from './organizations/port.js';
 import { registerOrganizationRoutes } from './organizations/routes.js';
 import type { WorkstreamService } from './workstreams/port.js';
@@ -38,6 +39,8 @@ export interface ApiServerOptions {
   activity?: ActivityService;
   /** Adds the notification routes inside the organization routes. */
   inbox?: InboxService;
+  /** How often the change stream looks and how long it lasts; tests shorten it. */
+  changeStream?: ChangeStreamTiming;
   /** Adds the checkpoint routes inside the organization routes. */
   checkpoints?: CheckpointService;
   /** Adds the dependency routes inside the organization routes. */
@@ -66,6 +69,7 @@ export function createApiServer({
   auth,
   activity,
   inbox,
+  changeStream,
   checkpoints,
   dependencies,
   checks,
@@ -103,6 +107,7 @@ export function createApiServer({
       registerOrganizationRoutes(server, {
         activity,
         inbox,
+        changeStream,
         checkpoints,
         dependencies,
         checks,

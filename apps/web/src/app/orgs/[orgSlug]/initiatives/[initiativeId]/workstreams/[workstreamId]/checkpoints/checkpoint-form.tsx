@@ -18,6 +18,7 @@ import {
 } from '../../../../../../../../initiative-form';
 import { workstreamHref } from '../../../../../../../../initiative-shared';
 import type { OwnerChoice } from '../../../../../../../../owner-select';
+import { useEditedRecord } from '../../../../../../../../edited-record';
 
 /**
  * Creates a checkpoint of a workstream, or changes one (when `checkpoint` is
@@ -41,8 +42,9 @@ export function CheckpointForm({
   members: readonly OwnerChoice[];
 }) {
   const router = useRouter();
-  const [saved, setSaved] = useState(checkpoint?.initial ?? emptyCheckpoint);
-  const [values, setValues] = useState(saved);
+  const { saved, values, setSaved, setValues } = useEditedRecord(
+    checkpoint?.initial ?? emptyCheckpoint,
+  );
   const [problems, setProblems] = useState<CheckpointProblems>({});
   const [failure, setFailure] = useState<Failure | undefined>();
   const [notice, setNotice] = useState<string | undefined>();

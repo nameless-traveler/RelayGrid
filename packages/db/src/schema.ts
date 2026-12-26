@@ -169,6 +169,9 @@ export const verifications = pgTable(
  */
 export const outboxEventTypePattern = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
 
+/** The outbox event that asks for one email; it names a notification. */
+export const emailRequested = 'notification.email';
+
 /**
  * Domain events, written in the same transaction as the change that caused
  * them and delivered later by a relay (ADR 0001, ADR 0008). Tenant-owned.

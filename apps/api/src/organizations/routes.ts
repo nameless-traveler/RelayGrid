@@ -8,6 +8,10 @@ import type { ActivityService } from '../activity/port.js';
 import { registerActivityRoutes } from '../activity/routes.js';
 import type { InboxService } from '../notifications/port.js';
 import { registerNotificationRoutes } from '../notifications/routes.js';
+import {
+  registerChangeStream,
+  type ChangeStreamTiming,
+} from '../notifications/stream.js';
 import type { CheckpointService } from '../checkpoints/port.js';
 import { registerCheckpointRoutes } from '../checkpoints/routes.js';
 import type { DependencyService } from '../dependencies/port.js';
@@ -43,6 +47,7 @@ export interface OrganizationRoutesOptions {
   /** Enables the initiative routes under `/v1/orgs/:orgSlug`. */
   readonly activity?: ActivityService | undefined;
   readonly inbox?: InboxService | undefined;
+  readonly changeStream?: ChangeStreamTiming | undefined;
   readonly checkpoints?: CheckpointService | undefined;
   readonly dependencies?: DependencyService | undefined;
   readonly checks?: ReadinessCheckService | undefined;
@@ -64,6 +69,7 @@ export function registerOrganizationRoutes(
   {
     activity,
     inbox,
+    changeStream,
     checkpoints,
     checks,
     decisions,
@@ -170,6 +176,7 @@ export function registerOrganizationRoutes(
 
       if (inbox) {
         registerNotificationRoutes(scope, { inbox });
+        registerChangeStream(scope, { inbox, ...changeStream });
       }
 
       done();

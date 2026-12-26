@@ -9,6 +9,7 @@ import {
   checkpointAssignees,
   checkpoints,
   decisionRecords,
+  emailRequested,
   dependencyEdges,
   memberships,
   notificationDeliveries,
@@ -53,8 +54,7 @@ export interface EmailReminder {
 /** Resolves once the mail server has the message; rejects to be retried. */
 export type SendReminder = (reminder: EmailReminder) => Promise<void>;
 
-/** The outbox event that asks for one email; it names a notification. */
-export const emailRequested = 'notification.email';
+export { emailRequested };
 
 /** A reminder that could not be sent for this long is dropped. */
 const reminderLifetimeMilliseconds = 24 * 60 * 60 * 1000;
