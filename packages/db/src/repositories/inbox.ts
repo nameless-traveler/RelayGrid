@@ -49,6 +49,7 @@ export interface NotificationChoices {
   readonly assigned: boolean;
   readonly owner: boolean;
   readonly blockerFinished: boolean;
+  readonly email: boolean;
 }
 
 /** A change to some of them. */
@@ -89,12 +90,14 @@ const everything: NotificationChoices = {
   assigned: true,
   owner: true,
   blockerFinished: true,
+  email: false,
 };
 
 const choiceColumns = {
   assigned: notificationPreferences.assigned,
   owner: notificationPreferences.owner,
   blockerFinished: notificationPreferences.blockerFinished,
+  email: notificationPreferences.email,
 };
 
 const inInbox = (organizationId: string, membershipId: string) =>
@@ -207,7 +210,7 @@ async function findPlaces(
 }
 
 /** What deleted records were called, from their history (ADR 0006). */
-async function findDeletedTitles(
+export async function findDeletedTitles(
   tx: Transaction,
   organizationId: string,
   ids: readonly string[],

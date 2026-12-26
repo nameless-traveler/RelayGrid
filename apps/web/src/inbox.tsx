@@ -219,7 +219,10 @@ export function InboxList({ slug, inbox }: { slug: string; inbox: Inbox }) {
   );
 }
 
-const choices: readonly [keyof NotificationPreferences, string][] = [
+const choices: readonly [
+  Exclude<keyof NotificationPreferences, 'email'>,
+  string,
+][] = [
   ['assigned', 'Changes to checkpoints assigned to me'],
   ['owner', 'Changes to readiness checks and decisions I own'],
   ['blockerFinished', 'When something my checkpoint waits on is finished'],
@@ -261,6 +264,19 @@ export function NotificationChoicesForm({
             {label}
           </label>
         ))}
+      </fieldset>
+      <fieldset className="assignees">
+        <legend>By email</legend>
+        <label>
+          <input
+            type="checkbox"
+            checked={values.email}
+            onChange={(event) =>
+              setValues({ ...values, email: event.target.checked })
+            }
+          />
+          Also email me these
+        </label>
       </fieldset>
       <p>This applies to notifications sent from now on.</p>
       <Button type="submit">Save choices</Button>

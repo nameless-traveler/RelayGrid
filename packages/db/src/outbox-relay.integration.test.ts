@@ -122,7 +122,9 @@ describe('the relay role and notification rows', () => {
       expect(await read(ids.acme, ids.cal)).toHaveLength(1);
       // An owner of the organization does not read a member's notifications.
       expect(await read(ids.acme, ids.ada)).toEqual([]);
-      expect(await read(ids.acme)).toEqual([]);
+      // The worker reads them, to email one; it names no user.
+      expect(await read(ids.acme)).toHaveLength(1);
+      expect(await read(ids.bolt)).toEqual([]);
       expect(await read(ids.bolt, ids.bob)).toEqual([]);
       expect(await read(ids.bolt, ids.cal)).toEqual([]);
     });

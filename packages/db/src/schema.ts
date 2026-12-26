@@ -752,6 +752,8 @@ export const notificationPreferences = pgTable(
     assigned: boolean('assigned').notNull().default(true),
     owner: boolean('owner').notNull().default(true),
     blockerFinished: boolean('blocker_finished').notNull().default(true),
+    /** Whether the three are also emailed. Off until the member turns it on. */
+    email: boolean('email').notNull().default(false),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

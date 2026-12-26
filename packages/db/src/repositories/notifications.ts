@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { and, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 
 import type { Database } from '../client.js';
@@ -11,10 +13,14 @@ import {
   memberships,
   notificationDeliveries,
   notificationPreferences,
+  organizations,
+  outboxEvents,
   readinessChecks,
   type NotificationReason,
   type NotificationSubject,
+  users,
 } from '../schema.js';
+import { findDeletedTitles } from './inbox.js';
 
 /** Who an event concerns; the rules in `packages/domain` name them. */
 export type NotificationAudience =
@@ -35,16 +41,49 @@ export interface NotifiedEvent {
   readonly type: string;
 }
 
+/** What an email tells a member: nothing that is not their own. */
+export interface EmailReminder {
+  readonly to: string;
+  readonly reason: NotificationReason;
+  /** The record's title; null when it cannot be found. */
+  readonly title: string | null;
+  readonly organizationSlug: string;
+}
+
+/** Resolves once the mail server has the message; rejects to be retried. */
+export type SendReminder = (reminder: EmailReminder) => Promise<void>;
+
+/** The outbox event that asks for one email; it names a notification. */
+export const emailRequested = 'notification.email';
+
+/** A reminder that could not be sent for this long is dropped. */
+const reminderLifetimeMilliseconds = 24 * 60 * 60 * 1000;
+
 export interface NotificationRepository {
   /**
    * Records an in-app notification for each active member the audiences name,
    * except whoever caused the event. Repeating it changes nothing. Answers how
    * many members the event concerns.
+   *
+   * For each new one whose member turned email on, an `emailRequested` event
+   * goes into the outbox in the same transaction. So who is emailed is settled
+   * here, once, however long sending then takes.
    */
   notify(
     event: NotifiedEvent,
     audiences: readonly NotificationAudience[],
   ): Promise<number>;
+
+  /**
+   * Emails one notification, unless it went already, or its member has since
+   * left or turned that off. `expired` when it is too old to be worth sending.
+   * Rejects, recording nothing, when the send does.
+   */
+  remind(
+    organizationId: string,
+    notificationId: string,
+    send: SendReminder,
+  ): Promise<'sent' | 'skipped' | 'expired'>;
 }
 
 interface Recipient {
@@ -229,17 +268,13 @@ async function recipientsOf(
   }));
 }
 
-/** The reasons each member turned off; most members have none. */
-async function turnedOff(
-  tx: Transaction,
-  organizationId: string,
-): Promise<Map<string, Set<NotificationReason>>> {
+/** What members turned off or on; most members have no row. */
+async function choicesOf(tx: Transaction, organizationId: string) {
   const rows = await tx
     .select()
     .from(notificationPreferences)
     .where(eq(notificationPreferences.organizationId, organizationId));
-
-  return new Map(
+  const off = new Map(
     rows.map((row) => [
       row.membershipId,
       new Set<NotificationReason>([
@@ -249,6 +284,36 @@ async function turnedOff(
       ]),
     ]),
   );
+  const email = new Set(
+    rows.filter((row) => row.email).map((row) => row.membershipId),
+  );
+
+  return { off, email };
+}
+
+async function titleOf(
+  tx: Transaction,
+  organizationId: string,
+  subjectType: NotificationSubject,
+  subjectId: string,
+): Promise<string | null> {
+  const table = {
+    checkpoint: checkpoints,
+    readiness_check: readinessChecks,
+    decision: decisionRecords,
+  }[subjectType];
+  const [found] = await tx
+    .select({ title: table.title })
+    .from(table)
+    .where(
+      and(eq(table.organizationId, organizationId), eq(table.id, subjectId)),
+    );
+
+  if (found) return found.title;
+
+  const deleted = await findDeletedTitles(tx, organizationId, [subjectId]);
+
+  return deleted.get(subjectId) ?? null;
 }
 
 /**
@@ -266,7 +331,7 @@ export function createNotificationRepository(
       return withContext(db, { organizationId }, async (tx) => {
         // One each, however many ways an event concerns them: the first wins.
         const byMember = new Map<string, Recipient>();
-        const off = await turnedOff(tx, organizationId);
+        const { off, email } = await choicesOf(tx, organizationId);
 
         for (const audience of audiences) {
           for (const found of await recipientsOf(
@@ -283,26 +348,115 @@ export function createNotificationRepository(
           }
         }
 
-        if (byMember.size > 0) {
-          await tx
+        for (const recipient of byMember.values()) {
+          const id = randomUUID();
+          const added = await tx
             .insert(notificationDeliveries)
-            .values(
-              [...byMember.values()].map((recipient) => ({
-                organizationId,
-                membershipId: recipient.membershipId,
-                outboxEventId: event.id,
-                channel: 'in_app' as const,
-                eventType: event.type,
-                reason: recipient.reason,
-                subjectType: recipient.subjectType,
-                subjectId: recipient.subjectId,
-              })),
-            )
+            .values({
+              id,
+              organizationId,
+              membershipId: recipient.membershipId,
+              outboxEventId: event.id,
+              channel: 'in_app',
+              eventType: event.type,
+              reason: recipient.reason,
+              subjectType: recipient.subjectType,
+              subjectId: recipient.subjectId,
+            })
             // No conflict target: naming one would need the right to read.
             .onConflictDoNothing();
+
+          if (added.rowCount === 1 && email.has(recipient.membershipId)) {
+            await tx.insert(outboxEvents).values({
+              organizationId,
+              actorUserId: null,
+              type: emailRequested,
+              payload: { notificationId: id },
+            });
+          }
         }
 
         return byMember.size;
+      });
+    },
+
+    remind(organizationId, notificationId, send) {
+      // The claim is kept only if the send succeeds, so it goes once, unless
+      // the process dies between the mail server taking it and the commit.
+      return withContext(db, { organizationId }, async (tx) => {
+        const [found] = await tx
+          .select({
+            notification: notificationDeliveries,
+            to: users.email,
+            organizationSlug: organizations.slug,
+          })
+          .from(notificationDeliveries)
+          .innerJoin(
+            memberships,
+            and(
+              eq(memberships.organizationId, organizationId),
+              eq(memberships.id, notificationDeliveries.membershipId),
+              isNull(memberships.removedAt),
+            ),
+          )
+          .innerJoin(users, eq(users.id, memberships.userId))
+          .innerJoin(organizations, eq(organizations.id, organizationId))
+          .where(
+            and(
+              eq(notificationDeliveries.organizationId, organizationId),
+              eq(notificationDeliveries.id, notificationId),
+              eq(notificationDeliveries.channel, 'in_app'),
+            ),
+          );
+
+        if (!found) return 'skipped';
+
+        const { notification } = found;
+        const { off, email } = await choicesOf(tx, organizationId);
+
+        if (
+          !email.has(notification.membershipId) ||
+          off.get(notification.membershipId)?.has(notification.reason)
+        ) {
+          return 'skipped';
+        }
+
+        if (
+          Date.now() - notification.deliveredAt.getTime() >
+          reminderLifetimeMilliseconds
+        ) {
+          return 'expired';
+        }
+
+        const claim = await tx
+          .insert(notificationDeliveries)
+          .values({
+            organizationId,
+            membershipId: notification.membershipId,
+            outboxEventId: notification.outboxEventId,
+            channel: 'email',
+            eventType: notification.eventType,
+            reason: notification.reason,
+            subjectType: notification.subjectType,
+            subjectId: notification.subjectId,
+          })
+          .onConflictDoNothing();
+
+        if (claim.rowCount === 0) return 'skipped';
+
+        await send({
+          to: found.to,
+          reason: notification.reason,
+          title: await titleOf(
+            tx,
+            organizationId,
+            notification.subjectType,
+            notification.subjectId,
+          ),
+          organizationSlug: found.organizationSlug,
+        });
+
+        return 'sent';
       });
     },
   };

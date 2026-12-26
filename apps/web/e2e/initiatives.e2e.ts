@@ -1006,11 +1006,16 @@ test('an owner records readiness checks and a decision, and sees why the work is
     });
     await owned.focus();
     await page.keyboard.press('Space');
+    const email = page.getByRole('checkbox', { name: 'Also email me these' });
+    await expect(email).not.toBeChecked();
+    await email.focus();
+    await page.keyboard.press('Space');
     await page.getByRole('button', { name: 'Save choices' }).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('status').last()).toHaveText('Choices saved.');
     await page.reload();
     await expect(owned).not.toBeChecked();
+    await expect(email).toBeChecked();
 
     await page.setViewportSize({ width: 320, height: 800 });
     await expectNoSidewaysScroll(page);

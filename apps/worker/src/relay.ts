@@ -1,7 +1,9 @@
-import type {
-  NotificationRepository,
-  OutboxRelay,
-  PendingEvent,
+import {
+  emailRequested,
+  type NotificationRepository,
+  type OutboxRelay,
+  type PendingEvent,
+  type SendReminder,
 } from '@relaygrid/db';
 import { notificationAudiences } from '@relaygrid/domain';
 import type { Logger } from '@relaygrid/observability';
@@ -10,13 +12,22 @@ const batchSize = 50;
 const pollMilliseconds = 2000;
 const pruneEveryMilliseconds = 60 * 60 * 1000;
 const logAgainAfterMilliseconds = 60 * 60 * 1000;
+const retryEmailAfterMilliseconds = 60 * 1000;
+/** What one pass may spend sending, so other events are not kept waiting. */
+const emailBudgetMilliseconds = 5000;
+/** An email left for a later pass: not a failure to report. */
+const deferred = new Error('Left for a later pass');
 
 export interface RelayOptions {
   readonly relay: OutboxRelay;
   readonly notifications: NotificationRepository;
-  readonly logger: Pick<Logger, 'error' | 'info'>;
+  /** Emails a reminder; without it none is sent. */
+  readonly send?: SendReminder;
+  readonly logger: Pick<Logger, 'error' | 'info' | 'warn'>;
   /** When each failing event was last logged; kept between passes. */
   readonly logged?: Map<number, number>;
+  /** When each failed email may be tried again; kept likewise. */
+  readonly retryAt?: Map<number, number>;
 }
 
 /** Turns one event into the notifications it calls for. Safe to repeat. */
@@ -31,16 +42,68 @@ export async function deliverEvent(
   }
 }
 
+/**
+ * Sends the emails a pass comes across. After a failure that would meet every
+ * other one too, such as the mail server being down, or after its time is up,
+ * the pass leaves the rest.
+ */
+function emailSender(
+  { notifications, send, logger, retryAt = new Map() }: RelayOptions,
+  stopped: () => boolean,
+) {
+  let serverFailed = false;
+  let spent = 0;
+
+  return async (event: PendingEvent): Promise<void> => {
+    // With no way to send, there is nothing to wait for.
+    if (!send) return;
+
+    if (
+      stopped() ||
+      serverFailed ||
+      spent >= emailBudgetMilliseconds ||
+      (retryAt.get(event.id) ?? 0) > Date.now()
+    ) {
+      throw deferred;
+    }
+
+    const began = Date.now();
+
+    try {
+      const outcome = await notifications.remind(
+        event.organizationId,
+        String(event.payload['notificationId']),
+        send,
+      );
+
+      if (outcome === 'expired') {
+        logger.warn({ eventId: event.id }, 'Dropped an email a day overdue');
+      }
+    } catch (error) {
+      retryAt.set(event.id, Date.now() + retryEmailAfterMilliseconds);
+      serverFailed = !(error as { oneMessage?: boolean }).oneMessage;
+      throw error;
+    } finally {
+      spent += Date.now() - began;
+    }
+  };
+}
+
 /** Goes once through everything pending, a batch at a time. */
 export async function drainOutbox(
-  { relay, notifications, logger, logged = new Map() }: RelayOptions,
+  options: RelayOptions,
   stopped: () => boolean = () => false,
 ): Promise<void> {
+  const { relay, notifications, logger, logged = new Map() } = options;
+  const email = emailSender(options, stopped);
   let after = 0;
 
   while (!stopped()) {
     const batch = await relay.deliverBatch(
-      (event) => deliverEvent(notifications, event),
+      (event) =>
+        event.type === emailRequested
+          ? email(event)
+          : deliverEvent(notifications, event),
       { after, limit: batchSize },
     );
 
@@ -48,7 +111,9 @@ export async function drainOutbox(
     for (const { event, error } of batch.failed) {
       const last = logged.get(event.id);
 
-      // It is tried on every pass, which would fill the log.
+      if (error === deferred) continue;
+
+      // It is tried again and again, which would fill the log.
       if (last !== undefined && Date.now() - last < logAgainAfterMilliseconds) {
         continue;
       }
@@ -75,10 +140,11 @@ export function startRelay(options: RelayOptions): { stop(): Promise<void> } {
   let prunedAt = 0;
   let running = Promise.resolve();
   const logged = new Map<number, number>();
+  const retryAt = new Map<number, number>();
 
   const pass = async () => {
     try {
-      await drainOutbox({ ...options, logged }, () => stopped);
+      await drainOutbox({ ...options, logged, retryAt }, () => stopped);
 
       if (Date.now() - prunedAt >= pruneEveryMilliseconds) {
         const deleted = await options.relay.prune();

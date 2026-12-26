@@ -66,6 +66,7 @@ const choices = {
   blockerFinished: z
     .boolean()
     .describe('When something your checkpoint waits on is finished.'),
+  email: z.boolean().describe('Email you those too. Off until you turn it on.'),
 };
 
 export const notificationPreferencesResponseSchema = z

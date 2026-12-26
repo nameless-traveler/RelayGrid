@@ -13,10 +13,12 @@ import {
   withContext,
   type NotificationRepository,
   type OutboxRelay,
+  type SendReminder,
 } from '@relaygrid/db';
 import { createTestDatabase, type TestDatabase } from '@relaygrid/db/testing';
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -47,7 +49,7 @@ describe('the relay, from a saved change to a notification', () => {
   }
 
   async function drain() {
-    const logger = { error: vi.fn(), info: vi.fn() };
+    const logger = { error: vi.fn(), info: vi.fn(), warn: vi.fn() };
 
     await drainOutbox({ relay, notifications, logger });
     expect(logger.error).not.toHaveBeenCalled();
@@ -242,5 +244,162 @@ describe('the relay, from a saved change to a notification', () => {
     await drain();
 
     expect(await told()).toEqual([`dee assigned checkpoint.created ${id}`]);
+  });
+
+  describe('email', () => {
+    const logger = () => ({ error: vi.fn(), info: vi.fn(), warn: vi.fn() });
+    // The first pass queues the emails; the second finds any left in the batch.
+    const pass = async (send: SendReminder) => {
+      const options = { relay, notifications, send, logger: logger() };
+      await drainOutbox(options);
+      await drainOutbox(options);
+    };
+    const emails = async () =>
+      rows(
+        "select membership_id from notification_deliveries where channel = 'email'",
+      );
+
+    beforeEach(async () => {
+      await rows(
+        `insert into notification_preferences (organization_id, membership_id, email)
+         values ($1, $2, true)`,
+        [organizationId, membershipIds.dee],
+      );
+    });
+
+    afterEach(async () => {
+      await rows('delete from notification_preferences');
+    });
+
+    it('goes once, to those who turned it on only', async () => {
+      const send = vi.fn().mockResolvedValue(undefined);
+      const id = await checkpoint('ada', ['cal', 'dee']);
+
+      await pass(send);
+      // Nothing is even queued for cal, who has not turned it on.
+      const queued = await rows(
+        `select 1 from outbox_events o join notification_deliveries d
+           on d.id::text = o.payload->>'notificationId'
+         where o.type = 'notification.email'`,
+      );
+      expect(queued).toHaveLength(1);
+      // The queued email again, as after a crash before it was marked.
+      await rows(
+        "update outbox_events set delivered_at = null where type = 'notification.email'",
+      );
+      await pass(send);
+      // The same event again, as after a crash before it was marked.
+      await rows(
+        "update outbox_events set delivered_at = null where payload->>'checkpointId' = $1",
+        [id],
+      );
+      await pass(send);
+
+      expect(send.mock.calls).toEqual([
+        [
+          {
+            to: 'dee@example.com',
+            reason: 'assigned',
+            title: 'Step',
+            organizationSlug: 'acme',
+          },
+        ],
+      ]);
+    });
+
+    it('is retried after a failure, without holding up the inbox', async () => {
+      const send = vi.fn().mockRejectedValue(new Error('down'));
+      const options = () => ({
+        relay,
+        notifications,
+        send,
+        logger: logger(),
+      });
+      await checkpoint('ada', ['dee']);
+      await checkpoint('ada', ['dee']);
+      await drainOutbox(options());
+
+      await drainOutbox(options());
+
+      // Only tried once in the pass; both are in the inbox all the same.
+      expect(send).toHaveBeenCalledOnce();
+      expect(await rows('select 1 from notification_deliveries')).toHaveLength(
+        2,
+      );
+      expect(await emails()).toEqual([]);
+
+      send.mockResolvedValue(undefined);
+      await drainOutbox(options());
+
+      expect(send).toHaveBeenCalledTimes(3);
+      expect(await emails()).toHaveLength(2);
+    });
+
+    it('does not let one refused address stop the others', async () => {
+      await rows(
+        `insert into notification_preferences (organization_id, membership_id, email)
+         values ($1, $2, true)`,
+        [organizationId, membershipIds.cal],
+      );
+      const send = vi.fn(async ({ to }: { to: string }) => {
+        if (to.startsWith('cal')) {
+          throw Object.assign(new Error('no such box'), { oneMessage: true });
+        }
+      });
+      await checkpoint('ada', ['cal']);
+      await checkpoint('ada', ['dee']);
+
+      await pass(send);
+
+      expect(await emails()).toEqual([{ membership_id: membershipIds.dee }]);
+      await rows(
+        'update outbox_events set delivered_at = now() where delivered_at is null',
+      );
+    });
+
+    it('is settled when the change is noticed, not when it is sent', async () => {
+      const down = vi.fn().mockRejectedValue(new Error('down'));
+      const id = await checkpoint('ada', ['dee']);
+      await pass(down);
+      await rows(
+        `insert into notification_preferences (organization_id, membership_id, email)
+         values ($1, $2, true)`,
+        [organizationId, membershipIds.cal],
+      );
+      await rows(
+        `insert into checkpoint_assignees (organization_id, checkpoint_id, membership_id)
+         values ($1, $2, $3)`,
+        [organizationId, id, membershipIds.cal],
+      );
+      const send = vi.fn().mockResolvedValue(undefined);
+
+      await pass(send);
+
+      expect(send.mock.calls.map(([one]) => one.to)).toEqual([
+        'dee@example.com',
+      ]);
+    });
+
+    it('is not sent to someone who has since turned it off, or a day late', async () => {
+      const send = vi.fn().mockResolvedValue(undefined);
+      const down = vi.fn().mockRejectedValue(new Error('down'));
+      await checkpoint('ada', ['dee']);
+      await pass(down);
+      await rows('update notification_preferences set email = false');
+
+      await pass(send);
+      await rows('update notification_preferences set email = true');
+      await checkpoint('ada', ['dee']);
+      await pass(down);
+      await rows(
+        "update notification_deliveries set delivered_at = now() - interval '25 hours'",
+      );
+      await pass(send);
+
+      expect(send).not.toHaveBeenCalled();
+      expect(
+        await rows('select 1 from outbox_events where delivered_at is null'),
+      ).toEqual([]);
+    });
   });
 });
