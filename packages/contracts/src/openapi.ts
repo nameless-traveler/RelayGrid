@@ -5,6 +5,12 @@ import { activityPageSchema, activityQuerySchema } from './activity.js';
 import { deliveryMapResponseSchema } from './delivery-map.js';
 import { nextActionsResponseSchema } from './next-actions.js';
 import {
+  notificationPageSchema,
+  notificationPreferencesResponseSchema,
+  readAllNotificationsBodySchema,
+  updateNotificationPreferencesBodySchema,
+} from './notifications.js';
+import {
   createInitiativeBodySchema,
   initiativePageSchema,
   initiativeResponseSchema,
@@ -981,6 +987,78 @@ const operations: readonly OperationSpec[] = [
   },
   {
     method: 'get',
+    path: '/v1/orgs/{orgSlug}/notifications',
+    operationId: 'listNotifications',
+    summary: 'List your notifications',
+    description: 'Your own only, whatever your role, newest first.',
+    tag: 'Notifications',
+    pathParameters: ['orgSlug'],
+    paginated: true,
+    success: {
+      status: '200',
+      description: 'One page of your notifications.',
+      schema: notificationPageSchema,
+    },
+    errors: ['ValidationFailed', 'Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'post',
+    path: '/v1/orgs/{orgSlug}/notifications/{notificationId}/read',
+    operationId: 'readNotification',
+    summary: 'Mark one of your notifications read',
+    description:
+      'No body. Repeating it keeps the first time. Another member’s notification is a `404`.',
+    tag: 'Notifications',
+    pathParameters: ['orgSlug', 'notificationId'],
+    success: { status: '204', description: 'It is read.' },
+    errors: ['Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'post',
+    path: '/v1/orgs/{orgSlug}/notifications/read-all',
+    operationId: 'readAllNotifications',
+    summary: 'Mark your notifications read',
+    description:
+      'The one named by `readAllMarker` and those delivered before it; later ones stay unread.',
+    tag: 'Notifications',
+    pathParameters: ['orgSlug'],
+    requestBody: readAllNotificationsBodySchema,
+    success: { status: '204', description: 'They are read.' },
+    errors: ['ValidationFailed', 'Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'get',
+    path: '/v1/orgs/{orgSlug}/notification-preferences',
+    operationId: 'getNotificationPreferences',
+    summary: 'Read which notifications you want',
+    tag: 'Notifications',
+    pathParameters: ['orgSlug'],
+    success: {
+      status: '200',
+      description: 'Your choices; all on until you change them.',
+      schema: notificationPreferencesResponseSchema,
+    },
+    errors: ['Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'patch',
+    path: '/v1/orgs/{orgSlug}/notification-preferences',
+    operationId: 'updateNotificationPreferences',
+    summary: 'Choose which notifications you want',
+    description:
+      'Send only what changes. It applies to notifications sent from now on; what is already in your inbox stays.',
+    tag: 'Notifications',
+    pathParameters: ['orgSlug'],
+    requestBody: updateNotificationPreferencesBodySchema,
+    success: {
+      status: '200',
+      description: 'All your choices.',
+      schema: notificationPreferencesResponseSchema,
+    },
+    errors: ['ValidationFailed', 'Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'get',
     path: '/v1/orgs/{orgSlug}/activity',
     operationId: 'listActivity',
     summary: 'List the activity of an organization',
@@ -1006,6 +1084,13 @@ const pathParameters: Record<string, JsonObject> = {
     description:
       "The organization's slug. The caller must be a member, or the answer is `404`.",
     schema: tidy(z.toJSONSchema(organizationSlugSchema, jsonSchemaOptions)),
+  },
+  notificationId: {
+    name: 'notificationId',
+    in: 'path',
+    required: true,
+    description: 'The `id` of one of your notifications.',
+    schema: { type: 'string', format: 'uuid' },
   },
   initiativeId: {
     name: 'initiativeId',
@@ -1205,6 +1290,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
         name: 'Readiness',
         description:
           'Summaries derived from checks, dependencies, decisions, and due dates.',
+      },
+      {
+        name: 'Notifications',
+        description: 'What the signed-in member was told, and wants to be.',
       },
       {
         name: 'Activity',

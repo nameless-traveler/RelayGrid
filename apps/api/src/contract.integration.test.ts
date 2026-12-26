@@ -11,6 +11,9 @@ import {
   createInitiativeBodySchema,
   deliveryMapResponseSchema,
   nextActionsResponseSchema,
+  notificationPageSchema,
+  notificationPreferencesResponseSchema,
+  notificationReasonValues,
   createOrganizationBodySchema,
   updateReadinessCheckBodySchema,
   updateDecisionBodySchema,
@@ -42,6 +45,7 @@ import {
   checkpointStatuses as databaseCheckpointStatuses,
   initiativeStatuses as databaseStatuses,
   membershipRoles as databaseRoles,
+  notificationReasons as databaseReasons,
 } from '@relaygrid/db';
 import type { ZodType } from 'zod';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -96,6 +100,57 @@ describe('API responses match @relaygrid/contracts', () => {
   it('uses the same subject type rule as the database check', () => {
     expect(contractSubjectTypePattern.source).toBe(
       databaseSubjectTypePattern.source,
+    );
+  });
+
+  it('uses the same notification reasons as the database check', () => {
+    expect(notificationReasonValues).toEqual(databaseReasons);
+  });
+
+  it('describes the inbox and the notification preferences', async () => {
+    const org = `/v1/orgs/${world.acme.slug}`;
+
+    expectContract(
+      notificationPageSchema,
+      await world.request('vic', { url: `${org}/notifications` }),
+      200,
+    );
+    expectContract(
+      notificationPreferencesResponseSchema,
+      await world.request('vic', { url: `${org}/notification-preferences` }),
+      200,
+    );
+    expectContract(
+      notificationPreferencesResponseSchema,
+      await world.request('vic', {
+        method: 'PATCH',
+        url: `${org}/notification-preferences`,
+        payload: { owner: true },
+      }),
+      200,
+    );
+    for (const [method, url, payload] of [
+      ['PATCH', 'notification-preferences', {}],
+      ['POST', 'notifications/read-all', { upTo: 7 }],
+    ] as const) {
+      expectContract(
+        errorBodySchema,
+        await world.request('vic', {
+          method,
+          url: `${org}/${url}`,
+          payload,
+        }),
+        400,
+      );
+    }
+    expectContract(
+      errorBodySchema,
+      await world.request('vic', {
+        method: 'POST',
+        url: `${org}/notifications/99999999-9999-4999-8999-999999999999/read`,
+        payload: {},
+      }),
+      404,
     );
   });
 

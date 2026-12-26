@@ -3,9 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const session = vi.hoisted(() => ({ requireUser: vi.fn() }));
 const organizations = vi.hoisted(() => ({ fetchOrganization: vi.fn() }));
+const notifications = vi.hoisted(() => ({
+  fetchInbox: vi.fn(() => Promise.resolve({ unread: 2 })),
+}));
 
 vi.mock('../../../session', () => session);
 vi.mock('../../../organizations', () => organizations);
+vi.mock('../../../notifications', () => notifications);
 
 import OrganizationPage, { generateMetadata } from './page';
 
@@ -38,6 +42,8 @@ describe('OrganizationPage', () => {
     expect(html).toContain('Your role: operator.');
     expect(html).toContain('href="/orgs/acme/initiatives"');
     expect(html).toContain('href="/orgs/acme/next-actions"');
+    expect(html).toContain('href="/orgs/acme/notifications"');
+    expect(html).toContain('Notifications (2 unread)');
   });
 
   it('puts the organization’s name in the page title', async () => {

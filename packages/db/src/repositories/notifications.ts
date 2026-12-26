@@ -10,6 +10,7 @@ import {
   dependencyEdges,
   memberships,
   notificationDeliveries,
+  notificationPreferences,
   readinessChecks,
   type NotificationReason,
   type NotificationSubject,
@@ -228,6 +229,28 @@ async function recipientsOf(
   }));
 }
 
+/** The reasons each member turned off; most members have none. */
+async function turnedOff(
+  tx: Transaction,
+  organizationId: string,
+): Promise<Map<string, Set<NotificationReason>>> {
+  const rows = await tx
+    .select()
+    .from(notificationPreferences)
+    .where(eq(notificationPreferences.organizationId, organizationId));
+
+  return new Map(
+    rows.map((row) => [
+      row.membershipId,
+      new Set<NotificationReason>([
+        ...(row.assigned ? [] : ['assigned' as const]),
+        ...(row.owner ? [] : ['owner' as const]),
+        ...(row.blockerFinished ? [] : ['blocker_finished' as const]),
+      ]),
+    ]),
+  );
+}
+
 /**
  * Writes notifications under the context of the event's organization and no
  * user (ADR 0008), so row-level security limits every read to that
@@ -243,6 +266,7 @@ export function createNotificationRepository(
       return withContext(db, { organizationId }, async (tx) => {
         // One each, however many ways an event concerns them: the first wins.
         const byMember = new Map<string, Recipient>();
+        const off = await turnedOff(tx, organizationId);
 
         for (const audience of audiences) {
           for (const found of await recipientsOf(
@@ -251,6 +275,8 @@ export function createNotificationRepository(
             audience,
           )) {
             if (found.userId === event.actorUserId) continue;
+            // Before the one-each rule, so another reason can still apply.
+            if (off.get(found.membershipId)?.has(found.reason)) continue;
             if (!byMember.has(found.membershipId)) {
               byMember.set(found.membershipId, found);
             }

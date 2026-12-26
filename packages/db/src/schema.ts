@@ -8,6 +8,7 @@ import {
   index,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -703,6 +704,8 @@ export const notificationDeliveries = pgTable(
     deliveredAt: timestamp('delivered_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    /** Null until its member marks it read. */
+    readAt: timestamp('read_at', { withTimezone: true }),
   },
   (table) => [
     unique('notification_deliveries_once').on(
@@ -719,6 +722,7 @@ export const notificationDeliveries = pgTable(
       table.organizationId,
       table.membershipId,
       table.deliveredAt,
+      table.id,
     ),
     check(
       'notification_deliveries_channel_valid',
@@ -732,5 +736,32 @@ export const notificationDeliveries = pgTable(
       'notification_deliveries_subject_valid',
       sql`${table.subjectType} in (${oneOf(notificationSubjects)})`,
     ),
+  ],
+);
+
+/**
+ * Which notifications a member wants in their inbox. No row means all of them.
+ */
+export const notificationPreferences = pgTable(
+  'notification_preferences',
+  {
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'restrict' }),
+    membershipId: uuid('membership_id').notNull(),
+    assigned: boolean('assigned').notNull().default(true),
+    owner: boolean('owner').notNull().default(true),
+    blockerFinished: boolean('blocker_finished').notNull().default(true),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.organizationId, table.membershipId] }),
+    foreignKey({
+      name: 'notification_preferences_membership_fk',
+      columns: [table.organizationId, table.membershipId],
+      foreignColumns: [memberships.organizationId, memberships.id],
+    }).onDelete('restrict'),
   ],
 );

@@ -12,6 +12,7 @@ import type {
   ReadinessFactsService,
 } from './readiness/port.js';
 import type { InitiativeService } from './initiatives/port.js';
+import type { InboxService } from './notifications/port.js';
 import type { OrganizationService } from './organizations/port.js';
 import { createApiServer } from './server.js';
 import type { WorkstreamService } from './workstreams/port.js';
@@ -33,6 +34,7 @@ describe('OpenAPI document and the API routes', () => {
       getSession: () => Promise.resolve(null),
     } satisfies AuthPort,
     activity: {} as ActivityService,
+    inbox: {} as InboxService,
     checkpoints: {} as CheckpointService,
     dependencies: {} as DependencyService,
     checks: {} as ReadinessCheckService,

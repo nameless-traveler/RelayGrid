@@ -120,6 +120,20 @@
       "when": 1798204204889,
       "tag": "0016_notification_relay_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798262843225,
+      "tag": "0017_notification_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798262843846,
+      "tag": "0018_notification_inbox_policies",
+      "breakpoints": true
     }
   ]
 }
