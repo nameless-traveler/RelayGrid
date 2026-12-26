@@ -55,4 +55,6 @@ Use cases call `withOutbox(db, { userId, organizationId }, (tx, events) => …)`
 ## Implementation notes
 
 - Implemented in RG-004 step 2 (`rg-004/outbox`): the table, its policies, privileges, and `withOutbox`, first used by `OrganizationRepository.create`, which records `organization.created`.
-- Not built yet: the relay, its role and connection, claiming and retention, and anything that consumes events (RG-009 and the activity feed in RG-005).
+- The relay, its role, claiming, and retention were built in RG-009 step 3 (`rg-009/outbox-relay`): it runs in the worker, looks every 2 seconds, and prunes once an hour. The claim's transaction stays open while the batch is handled, and an event whose handling fails stays pending without holding up later ones.
+- Events that were pending when the relay's migration ran were marked delivered, so members were not notified of older history.
+- Still not built: anything that publishes to Redis or a queue.

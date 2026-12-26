@@ -48,7 +48,7 @@ start_db() {
 }
 
 print_env() {
-  echo "export DATABASE_URL=$OWNER_URL RUNTIME_ROLE_PASSWORD=relaygrid_app REDIS_URL=$REDIS_URL"
+  echo "export DATABASE_URL=$OWNER_URL RUNTIME_ROLE_PASSWORD=relaygrid_app RELAY_ROLE_PASSWORD=relaygrid_relay REDIS_URL=$REDIS_URL"
 }
 
 start_app() {
@@ -65,7 +65,8 @@ start_app() {
   [ -z "$stale" ] || die "the build is older than $stale; rebuild: API_INTERNAL_URL=http://127.0.0.1:4000 pnpm build"
   for p in 1025 8025 4000 3000; do busy $p && die "port $p is already in use"; done
   mkdir -p "$RUN" && : >"$RUN/mail.jsonl"
-  (cd "$ROOT" && DATABASE_URL=$OWNER_URL RUNTIME_ROLE_PASSWORD=relaygrid_app pnpm db:migrate >"$RUN/migrate.log" 2>&1) ||
+  (cd "$ROOT" && DATABASE_URL=$OWNER_URL RUNTIME_ROLE_PASSWORD=relaygrid_app \
+    RELAY_ROLE_PASSWORD=relaygrid_relay pnpm db:migrate >"$RUN/migrate.log" 2>&1) ||
     die "migration failed; see $RUN/migrate.log"
   spawn sink node "$HERE/smtp-sink.mjs" "$RUN/mail.jsonl"
   (

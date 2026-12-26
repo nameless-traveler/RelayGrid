@@ -71,5 +71,5 @@ await withOutbox(db, { userId, organizationId }, async (tx, events) => {
 - The change and its events commit together or not at all. If the callback throws or an event cannot be stored, everything is rolled back.
 - Name an event `<noun>.<past-tense verb>`: lowercase words joined by dots, at least two. The database enforces the format.
 - The organization and actor come from the context, never from the payload. Keep the payload small: ids and the facts a consumer needs, no secrets. Add fields to a payload freely, but never rename or remove one; a breaking change gets a new type.
-- Never publish to Redis or anywhere else from inside a use case. A relay (not built yet) delivers events later, at least once, so consumers must be idempotent and must not assume ordering.
+- Never publish to Redis or anywhere else from inside a use case. The worker's relay delivers events later, at least once, so consumers must be idempotent and must not assume ordering.
 - Test the rollback in both directions, as `packages/db/src/outbox.integration.test.ts` does: a failing callback leaves no event, and a failing event leaves no change.

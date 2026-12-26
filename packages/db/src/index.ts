@@ -134,5 +134,17 @@ export {
   type WorkstreamProblem,
   type WorkstreamRepository,
 } from './repositories/workstreams.js';
+export {
+  createOutboxRelay,
+  type OutboxRelay,
+  type PendingEvent,
+  type RelayBatch,
+} from './outbox-relay.js';
+export {
+  createNotificationRepository,
+  type NotificationAudience,
+  type NotificationRepository,
+  type NotifiedEvent,
+} from './repositories/notifications.js';
 export * from './schema.js';
 export * as schema from './schema.js';

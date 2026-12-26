@@ -2,8 +2,10 @@ import { randomBytes } from 'node:crypto';
 
 import { createDatabase, type DatabaseConnection } from './client.js';
 import {
+  relayRoleName,
   runMigrations,
   runtimeRoleName,
+  setRelayRolePassword,
   setRuntimeRolePassword,
 } from './migrations.js';
 
@@ -29,6 +31,11 @@ export function configuredRuntimePassword(): string {
   return process.env['RUNTIME_ROLE_PASSWORD'] ?? 'relaygrid_app';
 }
 
+/** As above, for the relay role. */
+function configuredRelayPassword(): string {
+  return process.env['RELAY_ROLE_PASSWORD'] ?? 'relaygrid_relay';
+}
+
 export interface CreateTestDatabaseOptions {
   /** Lowercase letters, digits, and underscores; a random suffix is added. */
   readonly prefix?: string;
@@ -45,8 +52,10 @@ export interface TestDatabase {
   readonly owner: DatabaseConnection;
   /** The restricted role the API and worker run as; row-level security applies. */
   readonly runtime: DatabaseConnection;
+  /** The role the outbox relay runs as. */
+  readonly relay: DatabaseConnection;
   /** Connection string for the database as the given role. */
-  urlFor(role: 'owner' | 'runtime'): string;
+  urlFor(role: 'owner' | 'runtime' | 'relay'): string;
   /** Closes both connections and drops the database. */
   drop(): Promise<void>;
 }
@@ -69,14 +78,20 @@ export async function createTestDatabase({
   const admin = createDatabase(serverUrl.toString());
   let owner: DatabaseConnection | undefined;
   let runtime: DatabaseConnection | undefined;
+  let relay: DatabaseConnection | undefined;
 
-  function urlFor(role: 'owner' | 'runtime'): string {
+  function urlFor(role: 'owner' | 'runtime' | 'relay'): string {
     const url = new URL(serverUrl);
     url.pathname = `/${name}`;
 
     if (role === 'runtime') {
       url.username = runtimeRoleName;
       url.password = runtimePassword;
+    }
+
+    if (role === 'relay') {
+      url.username = relayRoleName;
+      url.password = configuredRelayPassword();
     }
 
     return url.toString();
@@ -89,6 +104,7 @@ export async function createTestDatabase({
 
     // Close the database's own connections first, or the drop would wait.
     await runtime?.close();
+    await relay?.close();
     await owner?.close();
     await admin.pool.query(`drop database if exists ${name} with (force)`);
     await admin.close();
@@ -100,9 +116,11 @@ export async function createTestDatabase({
     owner = createDatabase(urlFor('owner'));
     await runMigrations(owner.db);
     await setRuntimeRolePassword(owner.pool, runtimePassword);
+    await setRelayRolePassword(owner.pool, configuredRelayPassword());
     runtime = createDatabase(urlFor('runtime'));
+    relay = createDatabase(urlFor('relay'));
 
-    return { name, owner, runtime, urlFor, drop };
+    return { name, owner, runtime, relay, urlFor, drop };
   } catch (error) {
     await drop().catch(() => undefined);
     throw error;

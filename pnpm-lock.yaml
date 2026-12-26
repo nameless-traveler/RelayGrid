@@ -135,6 +135,9 @@ importers:
       '@relaygrid/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@relaygrid/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@relaygrid/observability':
         specifier: workspace:*
         version: link:../../packages/observability

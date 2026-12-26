@@ -78,6 +78,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://relaygrid:relaygrid@127.0.0.1:5432/relaygrid
           RUNTIME_ROLE_PASSWORD: relaygrid_app
+          RELAY_ROLE_PASSWORD: relaygrid_relay
 
       - name: Run integration tests
         run: pnpm test:integration

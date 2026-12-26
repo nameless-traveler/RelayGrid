@@ -189,7 +189,7 @@ The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-u
 
 ### RG-009: Add personal next actions and notifications
 
-**Status:** In progress. Step 1 (`rg-009/api-next-actions`): one read of the member's own open work, ordered by fixed rules, each item saying why it is there. Step 2 (`rg-009/web-next-actions`): the screen for it at `/orgs/{slug}/next-actions`.
+**Status:** In progress. Step 1 (`rg-009/api-next-actions`): one read of the member's own open work, ordered by fixed rules, each item saying why it is there. Step 2 (`rg-009/web-next-actions`): the screen for it at `/orgs/{slug}/next-actions`. Step 3 (`rg-009/outbox-relay`): the worker claims outbox events and records in-app notifications, once per event and member; nothing shows them yet.
 
 **Outcome:** Contributors know what needs their attention next.
 

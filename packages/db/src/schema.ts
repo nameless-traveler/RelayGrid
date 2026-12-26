@@ -658,3 +658,79 @@ export const activityEvents = pgTable(
     ),
   ],
 );
+
+export const notificationChannels = ['in_app', 'email'] as const;
+export type NotificationChannel = (typeof notificationChannels)[number];
+
+/** Why a member was told: what makes the record concern them. */
+export const notificationReasons = [
+  'assigned',
+  'owner',
+  'blocker_finished',
+] as const;
+export type NotificationReason = (typeof notificationReasons)[number];
+
+export const notificationSubjects = [
+  'checkpoint',
+  'readiness_check',
+  'decision',
+] as const;
+export type NotificationSubject = (typeof notificationSubjects)[number];
+
+const oneOf = (values: readonly string[]) =>
+  sql.raw(values.map((value) => `'${value}'`).join(', '));
+
+/**
+ * One notification of one member about one event, on one channel (RG-009).
+ * Written by the worker only. The unique key makes redelivery of an event
+ * harmless. It holds no copy of the record and no foreign key to the event,
+ * which is deleted after its retention.
+ */
+export const notificationDeliveries = pgTable(
+  'notification_deliveries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'restrict' }),
+    membershipId: uuid('membership_id').notNull(),
+    outboxEventId: bigint('outbox_event_id', { mode: 'number' }).notNull(),
+    channel: text('channel').$type<NotificationChannel>().notNull(),
+    eventType: text('event_type').notNull(),
+    reason: text('reason').$type<NotificationReason>().notNull(),
+    subjectType: text('subject_type').$type<NotificationSubject>().notNull(),
+    subjectId: uuid('subject_id').notNull(),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique('notification_deliveries_once').on(
+      table.outboxEventId,
+      table.membershipId,
+      table.channel,
+    ),
+    foreignKey({
+      name: 'notification_deliveries_membership_fk',
+      columns: [table.organizationId, table.membershipId],
+      foreignColumns: [memberships.organizationId, memberships.id],
+    }).onDelete('restrict'),
+    index('notification_deliveries_member_idx').on(
+      table.organizationId,
+      table.membershipId,
+      table.deliveredAt,
+    ),
+    check(
+      'notification_deliveries_channel_valid',
+      sql`${table.channel} in (${oneOf(notificationChannels)})`,
+    ),
+    check(
+      'notification_deliveries_reason_valid',
+      sql`${table.reason} in (${oneOf(notificationReasons)})`,
+    ),
+    check(
+      'notification_deliveries_subject_valid',
+      sql`${table.subjectType} in (${oneOf(notificationSubjects)})`,
+    ),
+  ],
+);
