@@ -134,6 +134,13 @@
       "when": 1798262843846,
       "tag": "0018_notification_inbox_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798296723183,
+      "tag": "0019_notification_email",
+      "breakpoints": true
     }
   ]
 }

@@ -189,7 +189,7 @@ The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-u
 
 ### RG-009: Add personal next actions and notifications
 
-**Status:** In progress. Step 1 (`rg-009/api-next-actions`): one read of the member's own open work, ordered by fixed rules, each item saying why it is there. Step 2 (`rg-009/web-next-actions`): the screen for it at `/orgs/{slug}/next-actions`. Step 3 (`rg-009/outbox-relay`): the worker claims outbox events and records in-app notifications, once per event and member. Step 4 (`rg-009/inbox`): a member reads them at `/orgs/{slug}/notifications`, marks them read, and turns any of the three reasons off.
+**Status:** In progress. Step 1 (`rg-009/api-next-actions`): one read of the member's own open work, ordered by fixed rules, each item saying why it is there. Step 2 (`rg-009/web-next-actions`): the screen for it at `/orgs/{slug}/next-actions`. Step 3 (`rg-009/outbox-relay`): the worker claims outbox events and records in-app notifications, once per event and member. Step 4 (`rg-009/inbox`): a member reads them at `/orgs/{slug}/notifications`, marks them read, and turns any of the three reasons off. Step 5 (`rg-009/email`): a member can have them emailed too, off until they turn it on; the worker sends each once and retries for a day while the mail server is down.
 
 **Outcome:** Contributors know what needs their attention next.
 

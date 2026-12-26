@@ -1035,7 +1035,7 @@ const operations: readonly OperationSpec[] = [
     pathParameters: ['orgSlug'],
     success: {
       status: '200',
-      description: 'Your choices; all on until you change them.',
+      description: 'Your choices; until you change them, all on except email.',
       schema: notificationPreferencesResponseSchema,
     },
     errors: ['Unauthenticated', 'NotFound'],

@@ -7,6 +7,7 @@ import {
 import { createLogger } from '@relaygrid/observability';
 
 import { loadWorkerConfiguration } from './environment.js';
+import { createReminderMailer } from './mailer.js';
 import { checkRedis, createRedisConnection } from './redis.js';
 import { startRelay } from './relay.js';
 import { createWorkerHealthServer } from './server.js';
@@ -54,6 +55,12 @@ async function main(): Promise<void> {
   const relay = startRelay({
     relay: outbox,
     notifications: createNotificationRepository(database.db),
+    send: createReminderMailer({
+      host: configuration.SMTP_HOST,
+      port: configuration.SMTP_PORT,
+      from: configuration.MAIL_FROM,
+      webBaseUrl: configuration.WEB_BASE_URL,
+    }),
     logger,
   });
   stopRelay = () => relay.stop();

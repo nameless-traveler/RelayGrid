@@ -248,17 +248,20 @@ describe('notification routes', () => {
       assigned: true,
       owner: true,
       blockerFinished: true,
+      email: false,
     });
     expect(await choose('con', { owner: false })).toEqual({
       assigned: true,
       owner: false,
       blockerFinished: true,
+      email: false,
     });
     expect(await choose('con', { blockerFinished: false })).toMatchObject({
       owner: false,
       blockerFinished: false,
     });
-    expect(await choose('ada')).toMatchObject({ owner: true });
+    expect(await choose('con', { email: true })).toMatchObject({ email: true });
+    expect(await choose('ada')).toMatchObject({ owner: true, email: false });
 
     await aboutDecision();
     await aboutCheckpoint();

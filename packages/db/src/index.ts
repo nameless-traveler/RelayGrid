@@ -142,6 +142,9 @@ export {
 } from './outbox-relay.js';
 export {
   createNotificationRepository,
+  emailRequested,
+  type EmailReminder,
+  type SendReminder,
   type NotificationAudience,
   type NotificationRepository,
   type NotifiedEvent,

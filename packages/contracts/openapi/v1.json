@@ -2838,7 +2838,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Your choices; all on until you change them.",
+            "description": "Your choices; until you change them, all on except email.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -4551,12 +4551,17 @@
               "blockerFinished": {
                 "type": "boolean",
                 "description": "When something your checkpoint waits on is finished."
+              },
+              "email": {
+                "type": "boolean",
+                "description": "Email you those too. Off until you turn it on."
               }
             },
             "required": [
               "assigned",
               "owner",
-              "blockerFinished"
+              "blockerFinished",
+              "email"
             ]
           }
         },
@@ -5124,6 +5129,10 @@
           "blockerFinished": {
             "type": "boolean",
             "description": "When something your checkpoint waits on is finished."
+          },
+          "email": {
+            "type": "boolean",
+            "description": "Email you those too. Off until you turn it on."
           }
         },
         "additionalProperties": false

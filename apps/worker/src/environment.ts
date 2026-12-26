@@ -11,9 +11,18 @@ const workerConfigurationSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
     .default('development'),
+  MAIL_FROM: z.string().min(1),
   REDIS_URL: z.string().url(),
   /** Connects as `relaygrid_relay`, which only the outbox relay uses. */
   RELAY_DATABASE_URL: z.string().url(),
+  SMTP_HOST: z.string().min(1),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65_535),
+  /** Where the web app is, for the link in a reminder. */
+  WEB_BASE_URL: z
+    .string()
+    .url()
+    // `localhost:3000` is a URL too, with `localhost:` as its scheme.
+    .regex(/^https?:\/\//i, 'Use an http or https address'),
 });
 
 export type WorkerConfiguration = z.infer<typeof workerConfigurationSchema>;

@@ -126,18 +126,24 @@ describe('NotificationChoicesForm', () => {
     await render(
       <NotificationChoicesForm
         slug="acme"
-        preferences={{ assigned: true, owner: true, blockerFinished: false }}
+        preferences={{
+          assigned: true,
+          owner: true,
+          blockerFinished: false,
+          email: false,
+        }}
       />,
     );
 
     await act(async () => container.querySelectorAll('input')[1]!.click());
+    await act(async () => container.querySelectorAll('input')[3]!.click());
     await press('Save choices');
 
     expect(send).toHaveBeenCalledWith(
       '/v1/orgs/acme/notification-preferences',
       expect.objectContaining({
         method: 'PATCH',
-        body: '{"assigned":true,"owner":false,"blockerFinished":false}',
+        body: '{"assigned":true,"owner":false,"blockerFinished":false,"email":true}',
       }),
     );
   });
