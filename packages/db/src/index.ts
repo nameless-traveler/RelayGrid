@@ -146,5 +146,12 @@ export {
   type NotificationRepository,
   type NotifiedEvent,
 } from './repositories/notifications.js';
+export {
+  createInboxRepository,
+  type InboxContext,
+  type InboxEntry,
+  type InboxRepository,
+  type NotificationChoices,
+} from './repositories/inbox.js';
 export * from './schema.js';
 export * as schema from './schema.js';

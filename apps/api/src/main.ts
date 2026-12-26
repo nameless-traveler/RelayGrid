@@ -2,6 +2,7 @@ import {
   checkDatabase,
   createDatabase,
   createActivityRepository,
+  createInboxRepository,
   createCheckpointRepository,
   createDecisionRepository,
   createDependencyRepository,
@@ -45,6 +46,7 @@ async function main(): Promise<void> {
   });
   const server = createApiServer({
     activity: createActivityRepository(database.db),
+    inbox: createInboxRepository(database.db),
     auth,
     checkpoints: createCheckpointRepository(database.db),
     dependencies: createDependencyRepository(database.db),

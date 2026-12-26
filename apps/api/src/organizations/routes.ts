@@ -6,6 +6,8 @@ import { buildPage, parsePage } from '../http/pagination.js';
 import { parseRequest } from '../http/validation.js';
 import type { ActivityService } from '../activity/port.js';
 import { registerActivityRoutes } from '../activity/routes.js';
+import type { InboxService } from '../notifications/port.js';
+import { registerNotificationRoutes } from '../notifications/routes.js';
 import type { CheckpointService } from '../checkpoints/port.js';
 import { registerCheckpointRoutes } from '../checkpoints/routes.js';
 import type { DependencyService } from '../dependencies/port.js';
@@ -40,6 +42,7 @@ export interface OrganizationRoutesOptions {
   readonly organizations: OrganizationService;
   /** Enables the initiative routes under `/v1/orgs/:orgSlug`. */
   readonly activity?: ActivityService | undefined;
+  readonly inbox?: InboxService | undefined;
   readonly checkpoints?: CheckpointService | undefined;
   readonly dependencies?: DependencyService | undefined;
   readonly checks?: ReadinessCheckService | undefined;
@@ -60,6 +63,7 @@ export function registerOrganizationRoutes(
   server: ApiFastifyInstance,
   {
     activity,
+    inbox,
     checkpoints,
     checks,
     decisions,
@@ -162,6 +166,10 @@ export function registerOrganizationRoutes(
 
       if (activity) {
         registerActivityRoutes(scope, { activity });
+      }
+
+      if (inbox) {
+        registerNotificationRoutes(scope, { inbox });
       }
 
       done();

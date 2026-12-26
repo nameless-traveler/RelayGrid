@@ -19,6 +19,7 @@ import type {
   ReadinessFactsService,
 } from './readiness/port.js';
 import type { InitiativeService } from './initiatives/port.js';
+import type { InboxService } from './notifications/port.js';
 import type { OrganizationService } from './organizations/port.js';
 import { registerOrganizationRoutes } from './organizations/routes.js';
 import type { WorkstreamService } from './workstreams/port.js';
@@ -35,6 +36,8 @@ export interface ApiServerOptions {
   organizations?: OrganizationService;
   /** Adds the activity route inside the organization routes. */
   activity?: ActivityService;
+  /** Adds the notification routes inside the organization routes. */
+  inbox?: InboxService;
   /** Adds the checkpoint routes inside the organization routes. */
   checkpoints?: CheckpointService;
   /** Adds the dependency routes inside the organization routes. */
@@ -62,6 +65,7 @@ function getCorrelationId(header: string | string[] | undefined): string {
 export function createApiServer({
   auth,
   activity,
+  inbox,
   checkpoints,
   dependencies,
   checks,
@@ -98,6 +102,7 @@ export function createApiServer({
     if (organizations) {
       registerOrganizationRoutes(server, {
         activity,
+        inbox,
         checkpoints,
         dependencies,
         checks,

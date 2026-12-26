@@ -1,5 +1,6 @@
 import {
   createActivityRepository,
+  createInboxRepository,
   createCheckpointRepository,
   createDecisionRepository,
   createDependencyRepository,
@@ -96,6 +97,7 @@ export async function createTenantWorld(): Promise<TenantWorld> {
   const server = createApiServer({
     logger: createLogger({ level: 'silent', service: 'api' }),
     activity: createActivityRepository(db),
+    inbox: createInboxRepository(db),
     auth,
     checkpoints: createCheckpointRepository(db),
     dependencies: createDependencyRepository(db),

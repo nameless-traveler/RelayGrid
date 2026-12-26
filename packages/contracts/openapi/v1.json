@@ -53,6 +53,10 @@
       "description": "Summaries derived from checks, dependencies, decisions, and due dates."
     },
     {
+      "name": "Notifications",
+      "description": "What the signed-in member was told, and wants to be."
+    },
+    {
       "name": "Activity",
       "description": "The append-only record of what members did."
     }
@@ -2657,6 +2661,264 @@
         }
       }
     },
+    "/v1/orgs/{orgSlug}/notifications": {
+      "get": {
+        "operationId": "listNotifications",
+        "summary": "List your notifications",
+        "description": "Your own only, whatever your role, newest first.",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many items to return, at most 100.",
+            "schema": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The `nextCursor` of the previous page. Treat it as opaque.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of your notifications.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgSlug}/notifications/{notificationId}/read": {
+      "post": {
+        "operationId": "readNotification",
+        "summary": "Mark one of your notifications read",
+        "description": "No body. Repeating it keeps the first time. Another member’s notification is a `404`.",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/NotificationId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is read.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgSlug}/notifications/read-all": {
+      "post": {
+        "operationId": "readAllNotifications",
+        "summary": "Mark your notifications read",
+        "description": "The one named by `readAllMarker` and those delivered before it; later ones stay unread.",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadAllNotificationsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "They are read.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgSlug}/notification-preferences": {
+      "get": {
+        "operationId": "getNotificationPreferences",
+        "summary": "Read which notifications you want",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Your choices; all on until you change them.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferencesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateNotificationPreferences",
+        "summary": "Choose which notifications you want",
+        "description": "Send only what changes. It applies to notifications sent from now on; what is already in your inbox stays.",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNotificationPreferencesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "All your choices.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferencesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/v1/orgs/{orgSlug}/activity": {
       "get": {
         "operationId": "listActivity",
@@ -4111,6 +4373,197 @@
           "nextActions"
         ]
       },
+      "Notification": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "assigned",
+              "owner",
+              "blocker_finished"
+            ],
+            "description": "`assigned`: a checkpoint assigned to you changed. `owner`: a check or decision you own changed. `blocker_finished`: something your checkpoint was waiting on is finished."
+          },
+          "eventType": {
+            "type": "string",
+            "description": "What happened, for example `checkpoint.completed`."
+          },
+          "subject": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "checkpoint",
+                  "readiness_check",
+                  "decision"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "place": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "initiativeId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "workstreamId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "checkpointId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "initiativeId",
+                      "workstreamId",
+                      "checkpointId"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Where to find it; null once it is deleted."
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "place"
+            ],
+            "description": "Your own record that the notification is about."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "readAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "eventType",
+          "subject",
+          "createdAt",
+          "readAt"
+        ]
+      },
+      "NotificationPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            }
+          },
+          "nextCursor": {
+            "description": "Pass it back as `cursor` for the next page; null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unread": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "All your unread ones, not only those on this page."
+          },
+          "readAllMarker": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Send it to `read-all`, so that what arrives after you looked stays unread."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "unread",
+          "readAllMarker"
+        ]
+      },
+      "NotificationPreferencesResponse": {
+        "type": "object",
+        "properties": {
+          "preferences": {
+            "type": "object",
+            "properties": {
+              "assigned": {
+                "type": "boolean",
+                "description": "Changes to checkpoints assigned to you."
+              },
+              "owner": {
+                "type": "boolean",
+                "description": "Changes to checks and decisions you own."
+              },
+              "blockerFinished": {
+                "type": "boolean",
+                "description": "When something your checkpoint waits on is finished."
+              }
+            },
+            "required": [
+              "assigned",
+              "owner",
+              "blockerFinished"
+            ]
+          }
+        },
+        "required": [
+          "preferences"
+        ]
+      },
       "Organization": {
         "type": "object",
         "properties": {
@@ -4207,6 +4660,19 @@
         "required": [
           "organization"
         ]
+      },
+      "ReadAllNotificationsRequest": {
+        "type": "object",
+        "properties": {
+          "upTo": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "upTo"
+        ],
+        "additionalProperties": false
       },
       "ReadinessCheck": {
         "type": "object",
@@ -4644,6 +5110,24 @@
         },
         "additionalProperties": false
       },
+      "UpdateNotificationPreferencesRequest": {
+        "type": "object",
+        "properties": {
+          "assigned": {
+            "type": "boolean",
+            "description": "Changes to checkpoints assigned to you."
+          },
+          "owner": {
+            "type": "boolean",
+            "description": "Changes to checks and decisions you own."
+          },
+          "blockerFinished": {
+            "type": "boolean",
+            "description": "When something your checkpoint waits on is finished."
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateReadinessCheckRequest": {
         "type": "object",
         "properties": {
@@ -4808,6 +5292,16 @@
           "type": "string",
           "maxLength": 63,
           "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        }
+      },
+      "NotificationId": {
+        "name": "notificationId",
+        "in": "path",
+        "required": true,
+        "description": "The `id` of one of your notifications.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
         }
       },
       "InitiativeId": {

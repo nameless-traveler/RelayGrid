@@ -993,6 +993,30 @@ test('an owner records readiness checks and a decision, and sees why the work is
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Testing');
   });
 
+  await test.step('the inbox is empty with one member, and keeps their choices', async () => {
+    await page.goto(`/orgs/${slug}`);
+    await page.getByRole('link', { name: 'Notifications' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`/orgs/${slug}/notifications`);
+    await expect(page.getByText('You have no notifications.')).toBeVisible();
+    await expectAccessible(page);
+
+    const owned = page.getByRole('checkbox', {
+      name: 'Changes to readiness checks and decisions I own',
+    });
+    await owned.focus();
+    await page.keyboard.press('Space');
+    await page.getByRole('button', { name: 'Save choices' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('status').last()).toHaveText('Choices saved.');
+    await page.reload();
+    await expect(owned).not.toBeChecked();
+
+    await page.setViewportSize({ width: 320, height: 800 });
+    await expectNoSidewaysScroll(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+  });
+
   await test.step('a check under the wrong checkpoint is not found, and a signed-out visitor is sent to sign-in', async () => {
     const response = await page.goto(
       `${testingUrl}/checks/00000000-0000-4000-8000-000000000000`,

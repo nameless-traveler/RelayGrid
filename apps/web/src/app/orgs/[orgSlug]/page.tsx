@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import NextLink from 'next/link';
 
+import { fetchInbox } from '../../../notifications';
 import { fetchOrganization } from '../../../organizations';
 import { requireUser } from '../../../session';
 
@@ -18,6 +19,8 @@ export default async function OrganizationPage({ params }: Props) {
   await requireUser();
 
   const organization = await fetchOrganization((await params).orgSlug);
+  // One row is enough: the count is of all of them.
+  const { unread } = await fetchInbox(organization.slug, { limit: 1 });
 
   return (
     <main>
@@ -29,6 +32,12 @@ export default async function OrganizationPage({ params }: Props) {
           href={`/orgs/${organization.slug}/next-actions`}
         >
           Your next actions
+        </NextLink>
+        <NextLink
+          className="rg-link"
+          href={`/orgs/${organization.slug}/notifications`}
+        >
+          {unread === 0 ? 'Notifications' : `Notifications (${unread} unread)`}
         </NextLink>
         <NextLink
           className="rg-link"

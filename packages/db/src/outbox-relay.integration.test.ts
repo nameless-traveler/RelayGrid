@@ -7,7 +7,12 @@ import {
   type PendingEvent,
 } from './outbox-relay.js';
 import { createOrganizationRepository } from './repositories/organizations.js';
-import { memberships, notificationDeliveries, users } from './schema.js';
+import {
+  memberships,
+  notificationDeliveries,
+  notificationPreferences,
+  users,
+} from './schema.js';
 import { createTestDatabase, type TestDatabase } from './testing.js';
 
 describe('the relay role and notification rows', () => {
@@ -136,6 +141,77 @@ describe('the relay role and notification rows', () => {
       await expect(
         write({ organizationId: ids.bolt }, delivery(ids.bolt, ids.calIn)),
       ).rejects.toMatchObject({ cause: { code: '23503' } });
+    });
+
+    it('are marked read by their member only', async () => {
+      await write({ organizationId: ids.acme }, delivery(ids.acme, ids.calIn));
+      const markAll = (organizationId: string, userId?: string) =>
+        withContext(
+          database.runtime.db,
+          { organizationId, ...(userId ? { userId } : {}) },
+          async (tx) =>
+            (
+              await tx
+                .update(notificationDeliveries)
+                .set({ readAt: new Date() })
+            ).rowCount,
+        );
+
+      expect(await markAll(ids.acme, ids.ada)).toBe(0);
+      expect(await markAll(ids.acme)).toBe(0);
+      expect(await markAll(ids.bolt, ids.cal)).toBe(0);
+      expect(await markAll(ids.acme, ids.cal)).toBe(1);
+    });
+
+    it('follow choices only their member can read or change', async () => {
+      const as = (organizationId: string, userId?: string) => ({
+        organizationId,
+        ...(userId ? { userId } : {}),
+      });
+      const choose = (context: ReturnType<typeof as>) =>
+        withContext(database.runtime.db, context, (tx) =>
+          tx.insert(notificationPreferences).values({
+            organizationId: ids.acme,
+            membershipId: ids.calIn,
+            owner: false,
+          }),
+        );
+      const readChoices = (context: ReturnType<typeof as>) =>
+        withContext(database.runtime.db, context, (tx) =>
+          tx.select().from(notificationPreferences),
+        );
+      const turnOn = (context: ReturnType<typeof as>) =>
+        withContext(
+          database.runtime.db,
+          context,
+          async (tx) =>
+            (await tx.update(notificationPreferences).set({ owner: true }))
+              .rowCount,
+        );
+
+      for (const context of [
+        as(ids.acme, ids.ada),
+        as(ids.acme),
+        as(ids.bolt, ids.cal),
+      ]) {
+        await expect(choose(context)).rejects.toMatchObject({
+          cause: { code: '42501' },
+        });
+      }
+      await choose(as(ids.acme, ids.cal));
+
+      expect(await readChoices(as(ids.acme, ids.cal))).toHaveLength(1);
+      // The worker has to read them; an owner of the organization does not.
+      expect(await readChoices(as(ids.acme))).toHaveLength(1);
+      expect(await readChoices(as(ids.acme, ids.ada))).toEqual([]);
+      expect(await readChoices(as(ids.bolt, ids.bob))).toEqual([]);
+      expect(await readChoices(as(ids.bolt))).toEqual([]);
+      expect(await turnOn(as(ids.acme, ids.ada))).toBe(0);
+      expect(await turnOn(as(ids.acme))).toBe(0);
+      expect(await turnOn(as(ids.acme, ids.cal))).toBe(1);
+      await expect(
+        database.runtime.pool.query('delete from notification_preferences'),
+      ).rejects.toMatchObject({ code: '42501' });
     });
 
     it.each([

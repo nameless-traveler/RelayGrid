@@ -55,6 +55,33 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
   },
   {
     method: 'GET',
+    url: '/v1/orgs/:orgSlug/notifications',
+    allowedRoles: membershipRoles,
+  },
+  {
+    method: 'POST',
+    url: '/v1/orgs/:orgSlug/notifications/:notificationId/read',
+    allowedRoles: membershipRoles,
+  },
+  {
+    method: 'POST',
+    url: '/v1/orgs/:orgSlug/notifications/read-all',
+    allowedRoles: membershipRoles,
+    payload: { upTo: ':notificationId' },
+  },
+  {
+    method: 'GET',
+    url: '/v1/orgs/:orgSlug/notification-preferences',
+    allowedRoles: membershipRoles,
+  },
+  {
+    method: 'PATCH',
+    url: '/v1/orgs/:orgSlug/notification-preferences',
+    allowedRoles: membershipRoles,
+    payload: { assigned: true },
+  },
+  {
+    method: 'GET',
     url: '/v1/orgs/:orgSlug/initiatives/:initiativeId',
     allowedRoles: membershipRoles,
   },
@@ -376,6 +403,31 @@ describe('tenant isolation (real database, real routes)', () => {
     return (added.json() as { dependency: { id: string } }).dependency.id;
   }
 
+  /** A notification of the caller's own, or of the first member's. */
+  async function addNotification(
+    slug: 'acme' | 'bolt',
+    as: string | null,
+  ): Promise<string> {
+    const userId = world.user(as ?? 'ada').id;
+    const { rows } = await world.database.owner.pool.query(
+      `insert into notification_deliveries (organization_id, membership_id,
+         outbox_event_id, channel, event_type, reason, subject_type, subject_id)
+       select organization_id, id, nextval('outbox_events_id_seq'), 'in_app',
+         'checkpoint.updated', 'assigned', 'checkpoint', $3
+       from memberships where organization_id = $1 and user_id in ($2, $4)
+       order by user_id = $2 desc limit 1
+       returning id`,
+      [
+        world[slug].id,
+        userId,
+        seededCheckpoint[slug],
+        world.user(slug === 'acme' ? 'ada' : 'bob').id,
+      ],
+    );
+
+    return (rows[0] as { id: string }).id;
+  }
+
   async function call(
     as: string | null,
     spec: TenantRouteSpec,
@@ -407,6 +459,13 @@ describe('tenant isolation (real database, real routes)', () => {
         ? await addRecord(organization, 'decisions')
         : seededDecision[organization];
 
+    const wantsNotification =
+      spec.url.includes(':notificationId') ||
+      Object.values(spec.payload ?? {}).includes(':notificationId');
+    const notificationId = wantsNotification
+      ? await addNotification(organization, as)
+      : '';
+
     const payload = Object.fromEntries(
       Object.entries(extra.payload ?? spec.payload ?? {}).map(
         ([key, value]) => [
@@ -415,7 +474,9 @@ describe('tenant isolation (real database, real routes)', () => {
             ? seededBlocker[organization]
             : value === ':checkpointId'
               ? checkpointId
-              : value,
+              : value === ':notificationId'
+                ? notificationId
+                : value,
         ],
       ),
     );
@@ -429,7 +490,8 @@ describe('tenant isolation (real database, real routes)', () => {
         .replace(':checkpointId', checkpointId)
         .replace(':dependencyId', dependencyId)
         .replace(':checkId', checkId)
-        .replace(':decisionId', decisionId)}${extra.query ?? ''}`,
+        .replace(':decisionId', decisionId)
+        .replace(':notificationId', notificationId)}${extra.query ?? ''}`,
       ...(spec.method === 'GET' ? {} : { payload }),
     });
   }
