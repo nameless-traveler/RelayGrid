@@ -69,6 +69,7 @@ The rules that bind every task are in [`AGENTS.md`](../../AGENTS.md) ("Invariant
 
 ### Open follow-ups
 
+- Saving gives no warning when someone else changed the record since it was opened: the last save wins, including the whole assignee list once it has been touched. The owner agreed on 2026-12-27 to fix this later.
 - A check is marked passed or failed on its own page only; buttons in the checkpoint's list would save a step per check.
 - Completing a checkpoint is not refused while a checkpoint it depends on is unfinished; the summary only warns.
 - The OpenAPI description of `GET /activity` says every member may read it; the route allows owners and operators only.
