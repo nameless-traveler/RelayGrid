@@ -20,14 +20,14 @@ export interface NotificationRoutesOptions {
 }
 
 /** Whose inbox: always the caller's, never a value of the request. */
-function contextOf(request: FastifyRequest) {
+export function contextOf(request: FastifyRequest) {
   const { organization, member } = getTenant(request);
 
   return { userId: member.userId, organizationId: organization.id };
 }
 
 /** Null from the service: the membership ended since the guard looked. */
-function asMember<Result>(result: Result | null): Result {
+export function asMember<Result>(result: Result | null): Result {
   if (result === null) throw notFound('Organization not found.');
 
   return result;

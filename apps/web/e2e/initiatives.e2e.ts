@@ -1022,6 +1022,22 @@ test('an owner records readiness checks and a decision, and sees why the work is
     await page.setViewportSize({ width: 1280, height: 720 });
   });
 
+  await test.step('an open page shows a change made elsewhere, without a reload', async () => {
+    await page.goto(`/orgs/${slug}/initiatives`);
+    // Said once the page is listening.
+    await page.waitForResponse((response) =>
+      response.url().endsWith(`/v1/orgs/${slug}/changes`),
+    );
+    const created = await page.request.post(`/v1/orgs/${slug}/initiatives`, {
+      data: { name: 'Seen live' },
+      headers: { origin: new URL(page.url()).origin },
+    });
+    expect(created.status()).toBe(201);
+    await expect(page.getByRole('link', { name: 'Seen live' })).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+
   await test.step('a check under the wrong checkpoint is not found, and a signed-out visitor is sent to sign-in', async () => {
     const response = await page.goto(
       `${testingUrl}/checks/00000000-0000-4000-8000-000000000000`,

@@ -2821,6 +2821,50 @@
         }
       }
     },
+    "/v1/orgs/{orgSlug}/changes": {
+      "get": {
+        "operationId": "watchChanges",
+        "summary": "Be told when to read again",
+        "description": "Server-sent events. A `version` event, on connecting and whenever it differs, carries an opaque value: when it is not the one you last saw, something you can see may have changed, so read it again. Nothing is replayed, and reconnecting is enough to recover. The server ends the stream after a while; reconnect.",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stream.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/v1/orgs/{orgSlug}/notification-preferences": {
       "get": {
         "operationId": "getNotificationPreferences",

@@ -1,4 +1,14 @@
-import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  max,
+  ne,
+  sql,
+} from 'drizzle-orm';
 
 import type { Database } from '../client.js';
 import { withContext, type Transaction } from '../context.js';
@@ -6,8 +16,10 @@ import {
   activityEvents,
   checkpoints,
   decisionRecords,
+  emailRequested,
   notificationDeliveries,
   notificationPreferences,
+  outboxEvents,
   readinessChecks,
   workstreams,
   type NotificationReason,
@@ -62,6 +74,12 @@ export type ChoiceChanges = {
  * user is not an active member; nothing reaches another member's rows.
  */
 export interface InboxRepository {
+  /**
+   * Changes whenever something the caller can see may have: a record of the
+   * organization, or their own inbox. It says nothing else, and holds the
+   * shared outbox counter, so it must not reach a client as it is.
+   */
+  version(context: InboxContext): Promise<string | null>;
   list(
     context: InboxContext,
     page: { limit: number; before: string | null },
@@ -271,6 +289,34 @@ export function createInboxRepository(db: Database): InboxRepository {
   }
 
   return {
+    version(context) {
+      return asMember(context, async (tx, membershipId) => {
+        // Counted as well as the newest: an event can commit after a later one.
+        const [records] = await tx
+          .select({ count: count(), newest: max(outboxEvents.id) })
+          .from(outboxEvents)
+          .where(
+            and(
+              eq(outboxEvents.organizationId, context.organizationId),
+              ne(outboxEvents.type, emailRequested),
+            ),
+          );
+        const [own] = await tx
+          .select({
+            count: count(),
+            unread: count(
+              sql`case when ${notificationDeliveries.readAt} is null then 1 end`,
+            ),
+          })
+          .from(notificationDeliveries)
+          .where(inInbox(context.organizationId, membershipId));
+
+        return [records!.count, records!.newest, own!.count, own!.unread].join(
+          ':',
+        );
+      });
+    },
+
     list(context, { limit, before }) {
       const { organizationId } = context;
 

@@ -71,6 +71,11 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
   },
   {
     method: 'GET',
+    url: '/v1/orgs/:orgSlug/changes',
+    allowedRoles: membershipRoles,
+  },
+  {
+    method: 'GET',
     url: '/v1/orgs/:orgSlug/notification-preferences',
     allowedRoles: membershipRoles,
   },

@@ -14,6 +14,7 @@ import {
   type RecordType,
   type RecordValues,
 } from './record-form';
+import { useEditedRecord } from './edited-record';
 
 /**
  * Creates a readiness check or a decision, or changes one (when `initial` is
@@ -35,8 +36,9 @@ export function RecordForm({
   members: readonly OwnerChoice[];
 }) {
   const router = useRouter();
-  const [saved, setSaved] = useState(initial);
-  const [values, setValues] = useState(initial ?? emptyRecord);
+  const edited = useEditedRecord(initial ?? emptyRecord);
+  const { values, setSaved, setValues } = edited;
+  const saved = initial === undefined ? undefined : edited.saved;
   const [problems, setProblems] = useState<RecordProblems>({});
   const [failure, setFailure] = useState<Failure | undefined>();
   const [notice, setNotice] = useState<string | undefined>();

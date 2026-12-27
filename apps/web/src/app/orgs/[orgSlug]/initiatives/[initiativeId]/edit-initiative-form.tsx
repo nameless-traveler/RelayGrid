@@ -24,6 +24,7 @@ import { statusOptions } from '../../../../../initiative-shared';
 import { OwnerSelect, type OwnerChoice } from '../../../../../owner-select';
 
 import { checkChanges, type InitiativeValues } from './edit-initiative';
+import { useEditedRecord } from '../../../../../edited-record';
 
 /**
  * Changes an initiative through the web origin (ADR 0009). Only what differs
@@ -44,8 +45,7 @@ export function EditInitiativeForm({
   members: readonly OwnerChoice[];
 }) {
   const router = useRouter();
-  const [saved, setSaved] = useState(initial);
-  const [values, setValues] = useState(initial);
+  const { saved, values, setSaved, setValues } = useEditedRecord(initial);
   const [problems, setProblems] = useState<FieldProblems>({});
   const [failure, setFailure] = useState<Failure | undefined>();
   const [notice, setNotice] = useState<string | undefined>();

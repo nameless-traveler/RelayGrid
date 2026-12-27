@@ -13,6 +13,7 @@ import type {
   NotificationPreferences,
 } from './notifications';
 import { checkHref, decisionHref } from './readiness-shared';
+import { useEditedRecord } from './edited-record';
 
 const api = (slug: string) => `/v1/orgs/${encodeURIComponent(slug)}`;
 
@@ -237,7 +238,7 @@ export function NotificationChoicesForm({
   preferences: NotificationPreferences;
 }) {
   const { change, report } = useChange();
-  const [values, setValues] = useState(preferences);
+  const { values, setValues } = useEditedRecord(preferences);
 
   function save(event: FormEvent) {
     event.preventDefault();

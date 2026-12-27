@@ -19,6 +19,7 @@ import {
   emptyWorkstream,
   type WorkstreamValues,
 } from '../../../../../../workstream-form';
+import { useEditedRecord } from '../../../../../../edited-record';
 
 /**
  * Creates a workstream of an initiative, or changes one (when `workstream` is
@@ -41,8 +42,9 @@ export function WorkstreamForm({
   members: readonly OwnerChoice[];
 }) {
   const router = useRouter();
-  const [saved, setSaved] = useState(workstream?.initial ?? emptyWorkstream);
-  const [values, setValues] = useState(saved);
+  const { saved, values, setSaved, setValues } = useEditedRecord(
+    workstream?.initial ?? emptyWorkstream,
+  );
   const [problems, setProblems] = useState<FieldProblems>({});
   const [failure, setFailure] = useState<Failure | undefined>();
   const [notice, setNotice] = useState<string | undefined>();
