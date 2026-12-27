@@ -36,6 +36,25 @@ describe('contentSecurityPolicy', () => {
     });
   });
 
+  it('lets the browser send files to the storage origin, and nothing else from the setting', () => {
+    const connect = (storageOrigin: string) =>
+      directives(
+        contentSecurityPolicy({
+          nonce: 'abc123',
+          development: false,
+          storageOrigin,
+        }),
+      )['connect-src'];
+
+    expect(connect('https://files.example.com')).toBe(
+      "'self' https://files.example.com",
+    );
+    expect(connect('http://localhost:9000/bucket; script-src *')).toBe(
+      "'self' http://localhost:9000",
+    );
+    expect(connect('')).toBe("'self'");
+  });
+
   it('relaxes eval and inline styles in development only, and never inline scripts', () => {
     const development = directives(
       contentSecurityPolicy({ nonce: 'abc123', development: true }),

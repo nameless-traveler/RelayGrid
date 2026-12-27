@@ -36,7 +36,12 @@ Every chosen rule and limit, including those for RG-010, is in [`DECISIONS.md`](
 Proposed; the owner may change them. One branch and one pull request each, in order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md) (Hard rule 2 governs size).
 
 1. `rg-010/attachments-api`: done.
-2. `rg-010/attachment-screens` (**next**): attach, list, and download on the checkpoint page. The browser sends the file straight to storage, so the bucket needs a CORS rule for the web origin (add it to `storage:setup`) and the Content-Security-Policy `connect-src` needs the storage origin ([ADR 0009](../adr/0009-serve-web-and-api-from-one-origin.md)). A failed upload should also be cancellable: today it holds its place among the 20 for 15 minutes.
-3. `rg-010/observability`: error tracking and traces at service boundaries.
-4. `rg-010/operations`: deployment, rollback, migration, backup and recovery, and incident basics. For the change stream: serve over HTTP/2, and run one API process or give all of them one key for its values.
-5. `rg-010/release-review`: critical journeys in CI, a security review, and an accessibility pass.
+2. `rg-010/attachment-screens`: done.
+3. `rg-010/observability` (**next**): error tracking and traces at service boundaries.
+4. `rg-010/operations`: deployment, rollback, migration, backup and recovery, and incident basics. For the change stream: serve over HTTP/2, and run one API process or give all of them one key for its values. For storage: run `storage:setup` with the deployed `WEB_BASE_URL`, set the web app's `STORAGE_ORIGIN`, serve storage over HTTPS, and use a store that supports bucket CORS rules (`storage:setup` replaces the ones there).
+5. `rg-010/upload-scanning`: scan uploads for viruses before a file can be listed or downloaded (the owner asked for this later). Choosing the scanner is a question for the owner.
+6. `rg-010/release-review`: critical journeys in CI, a security review, and an accessibility pass.
+
+## Asked for later
+
+- **A how-it-works diagram** (the owner, 2026-12-27): an interactive picture, SVG or similar, showing what happens when someone clicks, which parts handle it, and the tech stack at a high level, for someone new to Relaygrid. Not part of a step yet; build it when the owner asks.

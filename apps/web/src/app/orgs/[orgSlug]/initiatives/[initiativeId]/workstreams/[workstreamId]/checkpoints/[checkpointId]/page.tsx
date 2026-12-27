@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import NextLink from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { fileSizeText } from '../../../../../../../../../attachment-shared';
+import { fetchAttachments } from '../../../../../../../../../attachments';
 import { checkpointValuesOf } from '../../../../../../../../../checkpoint-form';
 import {
   checkpointHref,
@@ -37,6 +39,7 @@ import {
   checksHref,
   newCheckHref,
   outcomeText,
+  reviewTimeText,
 } from '../../../../../../../../../readiness-shared';
 import { ReadinessSummary } from '../../../../../../../../../readiness-summary';
 import { RecordList } from '../../../../../../../../../record-list';
@@ -46,6 +49,7 @@ import { fetchWorkstream } from '../../../../../../../../../workstreams';
 import { CheckpointForm } from '../checkpoint-form';
 
 import { CheckpointCommands } from './checkpoint-commands';
+import { CheckpointFiles } from './checkpoint-files';
 import { DependencyList } from './dependency-list';
 
 interface Props {
@@ -100,6 +104,7 @@ export default async function CheckpointPage({ params, searchParams }: Props) {
     checkpoint.id,
     cursor,
   );
+  const files = await fetchAttachments(orgSlug, checkpoint.id);
   // Only owners and operators may read the members (and change the checkpoint).
   const members = canManageInitiatives(organization.role)
     ? await fetchMembers(orgSlug)
@@ -112,6 +117,13 @@ export default async function CheckpointPage({ params, searchParams }: Props) {
     workstream.id,
     checkpoint.id,
   ] as const;
+
+  /** The API names the uploader to nobody else (the privacy rule). */
+  const addedBy = (userId: string | null) => {
+    if (userId === user.id) return ' · added by you';
+    if (userId === null || ownerNames === undefined) return '';
+    return ` · added by ${ownerNames[userId] ?? 'a former member'}`;
+  };
 
   const here = (next?: string) =>
     checkpointHref(
@@ -185,6 +197,23 @@ export default async function CheckpointPage({ params, searchParams }: Props) {
           />
         </>
       )}
+      <CheckpointFiles
+        key={`files-${checkpoint.id}`}
+        slug={organization.slug}
+        checkpointId={checkpoint.id}
+        files={files.map((file) => ({
+          id: file.id,
+          name: file.fileName,
+          facts: `${fileSizeText(file.sizeBytes)} · ${reviewTimeText(file.createdAt)}${addedBy(file.uploadedByUserId)}`,
+        }))}
+        // A contributor adds only where assigned; the API refuses otherwise.
+        canAdd={
+          members !== undefined ||
+          (organization.role === 'contributor' &&
+            checkpoint.assigneeUserIds.includes(user.id))
+        }
+        canDelete={members !== undefined}
+      />
       <RecordList
         id="checks"
         heading="Readiness checks"

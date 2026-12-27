@@ -15,6 +15,7 @@ export function proxy(request: NextRequest) {
   const policy = contentSecurityPolicy({
     nonce: createNonce(),
     development: process.env.NODE_ENV === 'development',
+    storageOrigin: process.env.STORAGE_ORIGIN,
   });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('Content-Security-Policy', policy);

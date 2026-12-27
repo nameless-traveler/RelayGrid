@@ -13,6 +13,7 @@ const readiness = vi.hoisted(() => ({
   fetchCheckpointReadiness: vi.fn(),
   fetchCheckPage: vi.fn(),
 }));
+const attachments = vi.hoisted(() => ({ fetchAttachments: vi.fn() }));
 const members = vi.hoisted(() => ({
   fetchMembers: vi.fn(),
   ownerNamesOf: (list: Array<{ userId: string; name: string }>) =>
@@ -27,6 +28,7 @@ vi.mock('../../../../../../../../../initiatives', () => ({
   cursorFromSearch: (value: string | undefined) => value,
 }));
 vi.mock('../../../../../../../../../workstreams', () => workstreams);
+vi.mock('../../../../../../../../../attachments', () => attachments);
 vi.mock('../../../../../../../../../checkpoints', () => checkpoints);
 vi.mock('../../../../../../../../../members', () => members);
 vi.mock('../../../../../../../../../readiness', () => readiness);
@@ -99,7 +101,18 @@ function arrange(role: string, workstreamId = 'w1', assignees = [me]) {
   members.fetchMembers.mockResolvedValue([
     { userId: me, name: 'Ada', email: 'ada@example.com' },
   ]);
+  attachments.fetchAttachments.mockResolvedValue([]);
 }
+
+const storedFile = (uploadedByUserId: string | null) => ({
+  id: 'f1',
+  checkpointId: 'c1',
+  fileName: 'berth.pdf',
+  contentType: 'application/pdf',
+  sizeBytes: 2048,
+  uploadedByUserId,
+  createdAt: '2026-12-24T09:32:00.000Z',
+});
 
 describe('CheckpointPage', () => {
   it('gives an owner the commands, the form, and the dependencies', async () => {
@@ -147,6 +160,42 @@ describe('CheckpointPage', () => {
       expect(html).toContain('Owned by you');
       expect(html).toContain('/checkpoints/c1/checks/k1"');
       expect(html.includes('New readiness check')).toBe(manages);
+    },
+  );
+
+  it.each([
+    ['owner', [], true],
+    ['contributor', [me], true],
+    ['contributor', [], false],
+    ['viewer', [me], false],
+  ])(
+    'offers a %s assigned %j an upload: %s',
+    async (role, assignees, offered) => {
+      arrange(role, 'w1', assignees);
+
+      const html = await open();
+
+      expect(html).toContain('There are no files yet.');
+      expect(html.includes('type="file"')).toBe(offered);
+    },
+  );
+
+  it.each([
+    ['owner', me, 'added by you', true],
+    ['owner', 'u2', 'added by a former member', true],
+    ['viewer', null, '24 December 2026, 09:32 UTC</p>', false],
+  ])(
+    'shows a %s a file added by %s as "%s"',
+    async (role, uploader, text, deletes) => {
+      arrange(role);
+      attachments.fetchAttachments.mockResolvedValue([storedFile(uploader)]);
+
+      const html = await open();
+
+      expect(html).toContain('2 KB');
+      expect(html).toContain(text);
+      expect(html).toContain('aria-label="Download berth.pdf"');
+      expect(html.includes('aria-label="Delete berth.pdf"')).toBe(deletes);
     },
   );
 

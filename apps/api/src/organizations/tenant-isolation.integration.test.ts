@@ -91,6 +91,11 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
     allowedRoles: ['owner', 'operator', 'contributor'],
   },
   {
+    method: 'POST',
+    url: '/v1/orgs/:orgSlug/attachments/:attachmentId/cancel',
+    allowedRoles: ['owner', 'operator', 'contributor'],
+  },
+  {
     method: 'GET',
     url: '/v1/orgs/:orgSlug/attachments/:attachmentId/download',
     allowedRoles: membershipRoles,
@@ -578,7 +583,7 @@ describe('tenant isolation (real database, real routes)', () => {
     );
 
     const attachmentId = spec.url.includes(':attachmentId')
-      ? await addFile(organization, as, !spec.url.endsWith('/complete'))
+      ? await addFile(organization, as, !/\/(complete|cancel)$/.test(spec.url))
       : '';
     const targetCheckpoint =
       spec.method === 'POST' && spec.url.endsWith('/attachments')

@@ -13,7 +13,7 @@ async function main(): Promise<void> {
     secretAccessKey: configuration.S3_SECRET_ACCESS_KEY,
   });
 
-  await storage.createBucket();
+  await storage.createBucket(new URL(configuration.WEB_BASE_URL).origin);
   storage.close();
   console.log(`Bucket ${configuration.S3_BUCKET} is ready.`);
 }

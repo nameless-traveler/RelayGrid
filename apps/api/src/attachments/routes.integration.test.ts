@@ -20,6 +20,8 @@ const storage = createS3Storage({
     process.env['S3_SECRET_ACCESS_KEY'] ?? 'relaygrid-local-password',
 });
 
+const webOrigin = 'http://web.test';
+
 interface Upload {
   attachmentId: string;
   upload: { url: string; headers: Record<string, string> };
@@ -81,7 +83,7 @@ describe('attachments', () => {
     ).items;
 
   beforeAll(async () => {
-    await storage.createBucket();
+    await storage.createBucket(webOrigin);
     world = await createTenantWorld({ storage });
     org = `/v1/orgs/${world.acme.slug}`;
     const initiative = (
@@ -138,6 +140,53 @@ describe('attachments', () => {
       [upload.attachmentId],
     );
     expect(activity.rows).toEqual([{ type: 'attachment.added' }]);
+  });
+
+  it('lets the web origin, and no other, upload from a browser', async () => {
+    const upload = await start('ada', other, 'cors.txt', 'x');
+    const preflight = (origin: string) =>
+      fetch(upload.upload.url, {
+        method: 'OPTIONS',
+        headers: {
+          origin,
+          'access-control-request-method': 'PUT',
+          'access-control-request-headers': 'content-type',
+        },
+      });
+
+    const allowed = await preflight(webOrigin);
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get('access-control-allow-origin')).toBe(webOrigin);
+    expect(
+      (await preflight('http://elsewhere.test')).headers.get(
+        'access-control-allow-origin',
+      ),
+    ).toBeNull();
+
+    await post('ada', `/attachments/${upload.attachmentId}/cancel`);
+  });
+
+  it('gives back the place of an upload that was cancelled, only to who started it', async () => {
+    const upload = await start('ada', other, 'gone.txt', 'x');
+    const cancel = async (as: string) =>
+      (await post(as, `/attachments/${upload.attachmentId}/cancel`)).statusCode;
+
+    expect(await cancel('oli')).toBe(404);
+    expect(await cancel('ada')).toBe(204);
+    expect(await cancel('ada')).toBe(404);
+    expect(
+      (await post('ada', `/attachments/${upload.attachmentId}/complete`))
+        .statusCode,
+    ).toBe(404);
+
+    // A confirmed file is deleted, not cancelled.
+    const kept = await start('ada', other, 'kept.txt', 'x');
+    await put(kept, 'x');
+    await post('ada', `/attachments/${kept.attachmentId}/complete`);
+    expect(
+      (await post('ada', `/attachments/${kept.attachmentId}/cancel`))
+        .statusCode,
+    ).toBe(404);
   });
 
   it('takes only the size and type that were asked for', async () => {

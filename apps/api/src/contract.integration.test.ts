@@ -155,6 +155,17 @@ describe('API responses match @relaygrid/contracts', () => {
       await world.request('vic', { url: `${org}${file}/download` }),
       200,
     );
+
+    const unfinished = await post(files, {
+      fileName: 'b.txt',
+      contentType: 'text/plain',
+      sizeBytes: 1,
+    });
+    const given = (unfinished.json() as { attachmentId: string }).attachmentId;
+
+    expect((await post(`/attachments/${given}/cancel`, {})).statusCode).toBe(
+      204,
+    );
   });
 
   it('describes the change stream as server-sent events', async () => {

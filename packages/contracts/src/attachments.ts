@@ -59,6 +59,8 @@ export const createAttachmentBodySchema = z
   )
   .meta({ id: 'CreateAttachmentRequest' });
 
+export type CreateAttachmentBody = z.infer<typeof createAttachmentBodySchema>;
+
 export const attachmentSchema = z
   .object({
     id: z.uuid(),
@@ -75,6 +77,8 @@ export const attachmentSchema = z
     createdAt: z.iso.datetime(),
   })
   .meta({ id: 'Attachment' });
+
+export type Attachment = z.infer<typeof attachmentSchema>;
 
 export const attachmentResponseSchema = z
   .object({ attachment: attachmentSchema })

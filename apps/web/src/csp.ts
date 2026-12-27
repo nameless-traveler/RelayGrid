@@ -7,8 +7,8 @@
  * - Scripts run only with the request's nonce (Next.js adds it to its own
  *   scripts), and `'strict-dynamic'` lets those scripts load the rest. There is
  *   no `'unsafe-inline'`.
- * - `connect-src 'self'` is enough because the browser only talks to the web
- *   origin, which forwards the API's paths.
+ * - `connect-src` is `'self'`, since the web origin forwards the API's paths,
+ *   plus the storage origin, where files are sent directly (`STORAGE_ORIGIN`).
  * - Development adds `'unsafe-eval'`, which React needs there to rebuild
  *   server error stacks in the browser, and `'unsafe-inline'` for styles,
  *   because the dev server injects `<style>` tags without a nonce (seen in
@@ -26,9 +26,11 @@ export function createNonce(): string {
 export function contentSecurityPolicy({
   nonce,
   development,
+  storageOrigin,
 }: {
   nonce: string;
   development: boolean;
+  storageOrigin?: string | undefined;
 }): string {
   return [
     "default-src 'self'",
@@ -36,7 +38,9 @@ export function contentSecurityPolicy({
     `style-src 'self'${development ? " 'unsafe-inline'" : ''}`,
     "img-src 'self' data:",
     "font-src 'self'",
-    "connect-src 'self'",
+    // Files go from the browser straight to storage (ADR 0009). Only the
+    // origin, so nothing in the setting can add to the policy.
+    `connect-src 'self'${storageOrigin ? ` ${new URL(storageOrigin).origin}` : ''}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

@@ -198,6 +198,30 @@ export function registerAttachmentRoutes(
     return { attachment: shown(request, confirmed) };
   });
 
+  // A failed upload gives its place back instead of waiting out the 15 minutes.
+  scope.post(
+    '/attachments/:attachmentId/cancel',
+    add,
+    async (request, reply) => {
+      const context = contextOf(request);
+      const id = idOf(request);
+
+      if (!(await attachments.cancel(context, id))) throw fileNotFound();
+
+      // Best effort: the storage rule removes unconfirmed uploads in a day.
+      try {
+        await storage.remove(incomingKey(context.organizationId, id));
+      } catch (error) {
+        request.log.warn(
+          { err: error, attachmentId: id },
+          'A cancelled upload is still in storage',
+        );
+      }
+
+      return reply.code(204).send();
+    },
+  );
+
   scope.get('/attachments/:attachmentId/download', async (request) => {
     const context = contextOf(request);
     const found = await attachments.get(context, idOf(request));

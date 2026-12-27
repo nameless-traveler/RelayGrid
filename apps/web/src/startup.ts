@@ -23,7 +23,11 @@ export function checkStartupEnvironment(
   }
 
   try {
-    loadWebConfiguration(environment);
+    if (!loadWebConfiguration(environment).STORAGE_ORIGIN) {
+      console.warn(
+        'STORAGE_ORIGIN is not set: the browser will block file uploads.',
+      );
+    }
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     exit(1);

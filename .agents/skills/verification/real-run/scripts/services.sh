@@ -82,7 +82,10 @@ start_app() {
   (
     cd "$ROOT/apps/web"
     # The API example env sets PORT, HOST and NODE_ENV; the web app must not inherit them.
-    spawn web env -u PORT -u HOST -u NODE_ENV API_INTERNAL_URL=http://127.0.0.1:4000 pnpm start
+    # STORAGE_ORIGIN lets the browser upload to object storage, which this
+    # script does not start.
+    spawn web env -u PORT -u HOST -u NODE_ENV API_INTERNAL_URL=http://127.0.0.1:4000 \
+      STORAGE_ORIGIN=http://localhost:9000 pnpm start
   )
   wait_for http://localhost:3000/health/live "the web app"
   echo "App is up: web http://localhost:3000, API :4000, mail file $RUN/mail.jsonl"

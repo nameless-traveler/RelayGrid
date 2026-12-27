@@ -123,6 +123,7 @@ describe('the OpenAPI document', () => {
       'PATCH /v1/orgs/:orgSlug/notification-preferences',
       'PATCH /v1/orgs/:orgSlug/readiness-checks/:checkId',
       'POST /v1/orgs',
+      'POST /v1/orgs/:orgSlug/attachments/:attachmentId/cancel',
       'POST /v1/orgs/:orgSlug/attachments/:attachmentId/complete',
       'POST /v1/orgs/:orgSlug/checkpoints/:checkpointId/attachments',
       'POST /v1/orgs/:orgSlug/checkpoints/:checkpointId/cancel',
