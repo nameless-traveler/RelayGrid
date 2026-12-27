@@ -35,8 +35,8 @@ Every chosen rule and limit, including those for RG-010, is in [`DECISIONS.md`](
 
 Proposed; the owner may change them. One branch and one pull request each, in order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md) (Hard rule 2 governs size).
 
-1. `rg-010/attachments-api`: metadata with row-level security, and presigned upload and time-limited download with a type and size policy (RustFS locally, [ADR 0002](../adr/0002-use-rustfs-for-local-object-storage.md)).
-2. `rg-010/attachment-screens`: attach, list, and download.
+1. `rg-010/attachments-api`: done.
+2. `rg-010/attachment-screens` (**next**): attach, list, and download on the checkpoint page. The browser sends the file straight to storage, so the bucket needs a CORS rule for the web origin (add it to `storage:setup`) and the Content-Security-Policy `connect-src` needs the storage origin ([ADR 0009](../adr/0009-serve-web-and-api-from-one-origin.md)). A failed upload should also be cancellable: today it holds its place among the 20 for 15 minutes.
 3. `rg-010/observability`: error tracking and traces at service boundaries.
 4. `rg-010/operations`: deployment, rollback, migration, backup and recovery, and incident basics. For the change stream: serve over HTTP/2, and run one API process or give all of them one key for its values.
 5. `rg-010/release-review`: critical journeys in CI, a security review, and an accessibility pass.

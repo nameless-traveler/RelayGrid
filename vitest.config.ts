@@ -39,6 +39,11 @@ export default defineConfig({
         // runs without PostgreSQL, so apps/api/src/auth/auth.integration.test.ts
         // covers it (pnpm test:integration, which CI runs).
         'apps/api/src/auth/better-auth.ts',
+        // What a signed address accepts only the store can say, so
+        // apps/api/src/attachments/routes.integration.test.ts covers these two
+        // against RustFS (pnpm test:integration, which CI runs).
+        'apps/api/src/attachments/storage.ts',
+        'apps/api/src/attachments/setup-storage.ts',
         // Next.js route wiring: a page reads its parameters and renders a
         // component that has its own tests. The guard calls in orgs/layout.tsx
         // and orgs/page.tsx have their own unit tests; the browser flow test

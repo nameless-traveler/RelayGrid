@@ -141,6 +141,20 @@
       "when": 1798296723183,
       "tag": "0019_notification_email",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798354149402,
+      "tag": "0020_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798354150191,
+      "tag": "0021_attachments_policies",
+      "breakpoints": true
     }
   ]
 }

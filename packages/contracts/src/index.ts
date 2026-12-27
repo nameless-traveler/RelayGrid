@@ -12,3 +12,4 @@ export * from './organizations.js';
 export * from './pagination.js';
 export * from './openapi.js';
 export * from './notifications.js';
+export * from './attachments.js';

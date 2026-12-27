@@ -211,7 +211,7 @@ The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-u
 
 ### RG-010: Add secure attachments and production safeguards
 
-**Status:** Not started
+**Status:** In progress. Step 1 (`rg-010/attachments-api`): attachment records and the upload, download, and delete API are done.
 
 **Outcome:** Teams can safely attach supporting material and deploy a dependable MVP.
 

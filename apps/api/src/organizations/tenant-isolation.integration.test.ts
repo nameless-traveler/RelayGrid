@@ -71,6 +71,37 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
   },
   {
     method: 'GET',
+    url: '/v1/orgs/:orgSlug/checkpoints/:checkpointId/attachments',
+    allowedRoles: membershipRoles,
+  },
+  {
+    method: 'POST',
+    url: '/v1/orgs/:orgSlug/checkpoints/:checkpointId/attachments',
+    // A contributor too, where they are assigned (`filesCheckpoint`).
+    allowedRoles: ['owner', 'operator', 'contributor'],
+    payload: {
+      fileName: 'matrix.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: 10,
+    },
+  },
+  {
+    method: 'POST',
+    url: '/v1/orgs/:orgSlug/attachments/:attachmentId/complete',
+    allowedRoles: ['owner', 'operator', 'contributor'],
+  },
+  {
+    method: 'GET',
+    url: '/v1/orgs/:orgSlug/attachments/:attachmentId/download',
+    allowedRoles: membershipRoles,
+  },
+  {
+    method: 'DELETE',
+    url: '/v1/orgs/:orgSlug/attachments/:attachmentId',
+    allowedRoles: ['owner', 'operator'],
+  },
+  {
+    method: 'GET',
     url: '/v1/orgs/:orgSlug/changes',
     allowedRoles: membershipRoles,
   },
@@ -301,6 +332,66 @@ describe('tenant isolation (real database, real routes)', () => {
     return (body.readinessCheck ?? body.decision)!.id;
   }
 
+  /** A checkpoint of its own for files, assigned to the contributor. */
+  async function filesCheckpoint(slug: 'acme' | 'bolt'): Promise<string> {
+    const response = await world.request(slug === 'acme' ? 'ada' : 'bob', {
+      method: 'POST',
+      url: `/v1/orgs/${slug}/initiatives/${seeded[slug]}/workstreams/${seededWorkstream[slug]}/checkpoints`,
+      payload: {
+        title: 'Files',
+        assigneeUserIds: [world.user(slug === 'acme' ? 'con' : 'bob').id],
+      },
+    });
+
+    expect(response.statusCode).toBe(201);
+
+    return (response.json() as { checkpoint: { id: string } }).checkpoint.id;
+  }
+
+  /** A file there, started by the caller if they may, confirmed if asked. */
+  async function addFile(
+    slug: 'acme' | 'bolt',
+    as: string | null,
+    confirm: boolean,
+  ): Promise<string> {
+    const may = [
+      world.roleUsers.owner,
+      world.roleUsers.operator,
+      world.roleUsers.contributor,
+    ];
+    const writer = slug === 'bolt' ? 'bob' : 'ada';
+    // `dual` owns Acme, and only its owners there confirm their own uploads.
+    const own =
+      as !== null &&
+      (slug === 'acme' ? [...may, 'dual'] : ['bob']).includes(as);
+    const who = own ? as : writer;
+    const name = slug === 'acme' ? 'Acme' : 'Bolt';
+    const started = await world.request(who, {
+      method: 'POST',
+      url: `/v1/orgs/${slug}/checkpoints/${await filesCheckpoint(slug)}/attachments`,
+      payload: {
+        fileName: `${name} secret file.pdf`,
+        contentType: 'application/pdf',
+        sizeBytes: 10,
+      },
+    });
+
+    expect(started.statusCode).toBe(201);
+    const { attachmentId } = started.json() as { attachmentId: string };
+
+    if (confirm) {
+      const done = await world.request(who, {
+        method: 'POST',
+        url: `/v1/orgs/${slug}/attachments/${attachmentId}/complete`,
+        payload: {},
+      });
+
+      expect(done.statusCode).toBe(200);
+    }
+
+    return attachmentId;
+  }
+
   beforeAll(async () => {
     world = await createTenantWorld();
 
@@ -486,13 +577,22 @@ describe('tenant isolation (real database, real routes)', () => {
       ),
     );
 
+    const attachmentId = spec.url.includes(':attachmentId')
+      ? await addFile(organization, as, !spec.url.endsWith('/complete'))
+      : '';
+    const targetCheckpoint =
+      spec.method === 'POST' && spec.url.endsWith('/attachments')
+        ? await filesCheckpoint(organization)
+        : checkpointId;
+
     return world.request(as, {
       method: spec.method,
       url: `${spec.url
         .replace(':orgSlug', slug)
         .replace(':initiativeId', initiativeId)
         .replace(':workstreamId', workstreamId)
-        .replace(':checkpointId', checkpointId)
+        .replace(':checkpointId', targetCheckpoint)
+        .replace(':attachmentId', attachmentId)
         .replace(':dependencyId', dependencyId)
         .replace(':checkId', checkId)
         .replace(':decisionId', decisionId)
@@ -535,6 +635,7 @@ describe('tenant isolation (real database, real routes)', () => {
           'Acme secret blocker',
           'Acme secret check',
           'Acme secret decision',
+          'Acme secret file',
           // The assignee of the seeded checkpoint.
           world.user('oli').id,
         ]
@@ -548,6 +649,7 @@ describe('tenant isolation (real database, real routes)', () => {
           'Bolt secret blocker',
           'Bolt secret check',
           'Bolt secret decision',
+          'Bolt secret file',
         ];
   }
 

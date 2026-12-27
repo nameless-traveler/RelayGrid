@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/s3-request-presigner": "^3.1197.0",
     "@better-auth/drizzle-adapter": "^1.7.31",
     "@relaygrid/config": "workspace:*",
     "@relaygrid/contracts": "workspace:^",
@@ -16,6 +18,7 @@
     "zod": "^4.6.7"
   },
   "scripts": {
+    "storage:setup": "node --env-file=.env dist/attachments/setup-storage.js",
     "build": "tsc --project tsconfig.json",
     "lint": "eslint src",
     "start": "node --env-file=.env dist/main.js",

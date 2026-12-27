@@ -14,6 +14,10 @@ import {
 } from '../notifications/stream.js';
 import type { CheckpointService } from '../checkpoints/port.js';
 import { registerCheckpointRoutes } from '../checkpoints/routes.js';
+import {
+  registerAttachmentRoutes,
+  type AttachmentRoutesOptions,
+} from '../attachments/routes.js';
 import type { DependencyService } from '../dependencies/port.js';
 import { registerDependencyRoutes } from '../dependencies/routes.js';
 import type { InitiativeService } from '../initiatives/port.js';
@@ -48,6 +52,7 @@ export interface OrganizationRoutesOptions {
   readonly activity?: ActivityService | undefined;
   readonly inbox?: InboxService | undefined;
   readonly changeStream?: ChangeStreamTiming | undefined;
+  readonly files?: AttachmentRoutesOptions | undefined;
   readonly checkpoints?: CheckpointService | undefined;
   readonly dependencies?: DependencyService | undefined;
   readonly checks?: ReadinessCheckService | undefined;
@@ -70,6 +75,7 @@ export function registerOrganizationRoutes(
     activity,
     inbox,
     changeStream,
+    files,
     checkpoints,
     checks,
     decisions,
@@ -152,6 +158,10 @@ export function registerOrganizationRoutes(
 
       if (checkpoints) {
         registerCheckpointRoutes(scope, { checkpoints });
+      }
+
+      if (files) {
+        registerAttachmentRoutes(scope, files);
       }
 
       if (dependencies) {

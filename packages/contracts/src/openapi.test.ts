@@ -86,6 +86,7 @@ describe('the OpenAPI document', () => {
 
   it('lists the routes the API serves', () => {
     expect(listDocumentedRoutes()).toEqual([
+      'DELETE /v1/orgs/:orgSlug/attachments/:attachmentId',
       'DELETE /v1/orgs/:orgSlug/decisions/:decisionId',
       'DELETE /v1/orgs/:orgSlug/dependencies/:dependencyId',
       'DELETE /v1/orgs/:orgSlug/readiness-checks/:checkId',
@@ -93,8 +94,10 @@ describe('the OpenAPI document', () => {
       'GET /v1/orgs',
       'GET /v1/orgs/:orgSlug',
       'GET /v1/orgs/:orgSlug/activity',
+      'GET /v1/orgs/:orgSlug/attachments/:attachmentId/download',
       'GET /v1/orgs/:orgSlug/changes',
       'GET /v1/orgs/:orgSlug/checkpoints/:checkpointId',
+      'GET /v1/orgs/:orgSlug/checkpoints/:checkpointId/attachments',
       'GET /v1/orgs/:orgSlug/checkpoints/:checkpointId/dependencies',
       'GET /v1/orgs/:orgSlug/checkpoints/:checkpointId/readiness',
       'GET /v1/orgs/:orgSlug/checkpoints/:checkpointId/readiness-checks',
@@ -120,6 +123,8 @@ describe('the OpenAPI document', () => {
       'PATCH /v1/orgs/:orgSlug/notification-preferences',
       'PATCH /v1/orgs/:orgSlug/readiness-checks/:checkId',
       'POST /v1/orgs',
+      'POST /v1/orgs/:orgSlug/attachments/:attachmentId/complete',
+      'POST /v1/orgs/:orgSlug/checkpoints/:checkpointId/attachments',
       'POST /v1/orgs/:orgSlug/checkpoints/:checkpointId/cancel',
       'POST /v1/orgs/:orgSlug/checkpoints/:checkpointId/complete',
       'POST /v1/orgs/:orgSlug/checkpoints/:checkpointId/readiness-checks',

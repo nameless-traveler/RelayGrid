@@ -6,6 +6,7 @@ import {
   date,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -768,5 +769,74 @@ export const notificationPreferences = pgTable(
       columns: [table.organizationId, table.membershipId],
       foreignColumns: [memberships.organizationId, memberships.id],
     }).onDelete('restrict'),
+  ],
+);
+
+/** The values of the database check on `attachments.content_type`. */
+export const attachmentContentTypeValues = [
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'application/pdf',
+  'text/plain',
+  'text/csv',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+] as const;
+
+/**
+ * A file attached to a checkpoint (RG-010): what is known about it, not the
+ * file, which lives in object storage. `uploadedAt` is null until the upload
+ * has been confirmed, and until then nobody sees it. Tenant-owned.
+ */
+export const attachments = pgTable(
+  'attachments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'restrict' }),
+    checkpointId: uuid('checkpoint_id').notNull(),
+    fileName: text('file_name').notNull(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    /** Who uploaded it, kept after the member is removed. */
+    uploadedByMembershipId: uuid('uploaded_by_membership_id').notNull(),
+    uploadedAt: timestamp('uploaded_at', { withTimezone: true }),
+    /** Where the confirmed file is; no upload address can write it. */
+    objectKey: text('object_key'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'attachments_checkpoint_fk',
+      columns: [table.organizationId, table.checkpointId],
+      foreignColumns: [checkpoints.organizationId, checkpoints.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'attachments_uploader_membership_fk',
+      columns: [table.organizationId, table.uploadedByMembershipId],
+      foreignColumns: [memberships.organizationId, memberships.id],
+    }).onDelete('restrict'),
+    index('attachments_checkpoint_idx').on(
+      table.organizationId,
+      table.checkpointId,
+    ),
+    check(
+      'attachments_confirmed_has_object',
+      sql`(${table.uploadedAt} is null) = (${table.objectKey} is null)`,
+    ),
+    check(
+      'attachments_file_name_valid',
+      sql`char_length(${table.fileName}) <= 200 and ${table.fileName} ~ '[^[:space:]]'`,
+    ),
+    check(
+      'attachments_content_type_valid',
+      sql`${table.contentType} in (${sql.raw(attachmentContentTypeValues.map((type) => `'${type}'`).join(', '))})`,
+    ),
+    check(
+      'attachments_size_valid',
+      sql`${table.sizeBytes} between 1 and 10485760`,
+    ),
   ],
 );
