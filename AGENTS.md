@@ -54,6 +54,7 @@ Rules that apply to every task. Tests or CI catch some of them; for the rest, th
 - Do not weaken CI, skip lockfile validation, or hide an unavailable validation step. Record the follow-up in `docs/agent-context/README.md` instead.
 - Update the working context when the milestone, architecture, validation state, or delivery sequence changes.
 - Keep docs from going stale: when a backlog item starts or finishes, update its **Status** line, the README "What works today" list, and the "Current status" in `docs/agent-context/README.md` in the same pull request. Link to a fact instead of copying it, and do not hard-code counts such as test totals.
+- Record every chosen rule, limit, or permission in [`docs/DECISIONS.md`](docs/DECISIONS.md) in the same patch. Ask the owner about one you chose, and mark it verified only once they agree.
 - Keep long-running chats durable: preserve concrete decisions and unfinished validation in the working context before compaction or a handoff.
 
 ## Quality gate
