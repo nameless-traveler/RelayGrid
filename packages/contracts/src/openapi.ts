@@ -1,3 +1,10 @@
+import {
+  attachmentDownloadResponseSchema,
+  attachmentListResponseSchema,
+  attachmentResponseSchema,
+  attachmentUploadResponseSchema,
+  createAttachmentBodySchema,
+} from './attachments.js';
 import { z } from 'zod';
 
 import { errorBodySchema } from './errors.js';
@@ -209,6 +216,11 @@ const errorResponses = {
     'The command does not apply to the record as it is now, for example completing a cancelled checkpoint (`invalid_status_change`). A command that would leave the status as it is does nothing and succeeds.',
     'invalid_status_change',
     'The checkpoint is cancelled, so that change does not apply.',
+  ),
+  AttachmentLimitReached: errorResponse(
+    'The checkpoint already holds as many files as it may (`attachment_limit_reached`).',
+    'attachment_limit_reached',
+    'A checkpoint holds at most 20 files.',
   ),
   PayloadTooLarge: errorResponse(
     'The request body is larger than the server accepts.',
@@ -1035,6 +1047,89 @@ const operations: readonly OperationSpec[] = [
   },
   {
     method: 'get',
+    path: '/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/attachments',
+    operationId: 'listAttachments',
+    summary: 'List the files of a checkpoint',
+    description: 'Every member, oldest first; at most 20.',
+    tag: 'Attachments',
+    pathParameters: ['orgSlug', 'checkpointId'],
+    success: {
+      status: '200',
+      description: 'The files.',
+      schema: attachmentListResponseSchema,
+    },
+    errors: ['Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'post',
+    path: '/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/attachments',
+    operationId: 'createAttachment',
+    summary: 'Start uploading a file',
+    description:
+      'Answers with an address for one `PUT` of exactly this type and size; then call `complete`. Owners and operators on any checkpoint, contributors on those assigned to them.',
+    tag: 'Attachments',
+    pathParameters: ['orgSlug', 'checkpointId'],
+    requestBody: createAttachmentBodySchema,
+    success: {
+      status: '201',
+      description: 'Where to send the file.',
+      schema: attachmentUploadResponseSchema,
+    },
+    errors: [
+      'ValidationFailed',
+      'Unauthenticated',
+      'Forbidden',
+      'NotFound',
+      'AttachmentLimitReached',
+      'PayloadTooLarge',
+      'UnsupportedMediaType',
+    ],
+  },
+  {
+    method: 'post',
+    path: '/v1/orgs/{orgSlug}/attachments/{attachmentId}/complete',
+    operationId: 'completeAttachment',
+    summary: 'Confirm an upload',
+    description:
+      'Only whoever started it. The file is listed from then on; calling again changes nothing. `400` when it has not arrived.',
+    tag: 'Attachments',
+    pathParameters: ['orgSlug', 'attachmentId'],
+    success: {
+      status: '200',
+      description: 'The file.',
+      schema: attachmentResponseSchema,
+    },
+    errors: ['ValidationFailed', 'Unauthenticated', 'Forbidden', 'NotFound'],
+  },
+  {
+    method: 'get',
+    path: '/v1/orgs/{orgSlug}/attachments/{attachmentId}/download',
+    operationId: 'downloadAttachment',
+    summary: 'Get an address that downloads a file',
+    description:
+      'Every member. The address works for a few minutes, for anyone who holds it.',
+    tag: 'Attachments',
+    pathParameters: ['orgSlug', 'attachmentId'],
+    success: {
+      status: '200',
+      description: 'The address.',
+      schema: attachmentDownloadResponseSchema,
+    },
+    errors: ['Unauthenticated', 'NotFound'],
+  },
+  {
+    method: 'delete',
+    path: '/v1/orgs/{orgSlug}/attachments/{attachmentId}',
+    operationId: 'deleteAttachment',
+    summary: 'Delete a file',
+    description: 'Owners and operators only.',
+    tag: 'Attachments',
+    pathParameters: ['orgSlug', 'attachmentId'],
+    success: { status: '204', description: 'The file is gone.' },
+    errors: ['Unauthenticated', 'Forbidden', 'NotFound'],
+  },
+  {
+    method: 'get',
     path: '/v1/orgs/{orgSlug}/changes',
     operationId: 'watchChanges',
     summary: 'Be told when to read again',
@@ -1139,6 +1234,14 @@ const pathParameters: Record<string, JsonObject> = {
       "The dependency's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
     schema: tidy(z.toJSONSchema(z.uuid(), jsonSchemaOptions)),
   },
+  attachmentId: {
+    name: 'attachmentId',
+    in: 'path',
+    required: true,
+    description:
+      "The file's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
+    schema: tidy(z.toJSONSchema(z.uuid(), jsonSchemaOptions)),
+  },
   checkId: {
     name: 'checkId',
     in: 'path',
@@ -1211,6 +1314,7 @@ function buildOperation(spec: OperationSpec): JsonObject {
           NotFound: 404,
           SlugTaken: 409,
           InvalidStatusChange: 409,
+          AttachmentLimitReached: 409,
           PayloadTooLarge: 413,
           UnsupportedMediaType: 415,
           InternalError: 500,
@@ -1323,6 +1427,11 @@ export function buildOpenApiDocument(): OpenApiDocument {
       {
         name: 'Notifications',
         description: 'What the signed-in member was told, and wants to be.',
+      },
+      {
+        name: 'Attachments',
+        description:
+          'Files on checkpoints. The bytes go between the client and object storage through short-lived signed addresses, never through this API.',
       },
       {
         name: 'Activity',

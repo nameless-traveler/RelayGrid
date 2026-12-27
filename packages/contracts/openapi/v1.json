@@ -57,6 +57,10 @@
       "description": "What the signed-in member was told, and wants to be."
     },
     {
+      "name": "Attachments",
+      "description": "Files on checkpoints. The bytes go between the client and object storage through short-lived signed addresses, never through this API."
+    },
+    {
       "name": "Activity",
       "description": "The append-only record of what members did."
     }
@@ -2821,6 +2825,266 @@
         }
       }
     },
+    "/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/attachments": {
+      "get": {
+        "operationId": "listAttachments",
+        "summary": "List the files of a checkpoint",
+        "description": "Every member, oldest first; at most 20.",
+        "tags": [
+          "Attachments"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/CheckpointId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAttachment",
+        "summary": "Start uploading a file",
+        "description": "Answers with an address for one `PUT` of exactly this type and size; then call `complete`. Owners and operators on any checkpoint, contributors on those assigned to them.",
+        "tags": [
+          "Attachments"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/CheckpointId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAttachmentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Where to send the file.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentUpload"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/AttachmentLimitReached"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgSlug}/attachments/{attachmentId}/complete": {
+      "post": {
+        "operationId": "completeAttachment",
+        "summary": "Confirm an upload",
+        "description": "Only whoever started it. The file is listed from then on; calling again changes nothing. `400` when it has not arrived.",
+        "tags": [
+          "Attachments"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/AttachmentId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgSlug}/attachments/{attachmentId}/download": {
+      "get": {
+        "operationId": "downloadAttachment",
+        "summary": "Get an address that downloads a file",
+        "description": "Every member. The address works for a few minutes, for anyone who holds it.",
+        "tags": [
+          "Attachments"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/AttachmentId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The address.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentDownload"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgSlug}/attachments/{attachmentId}": {
+      "delete": {
+        "operationId": "deleteAttachment",
+        "summary": "Delete a file",
+        "description": "Owners and operators only.",
+        "tags": [
+          "Attachments"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/AttachmentId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The file is gone.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/v1/orgs/{orgSlug}/changes": {
       "get": {
         "operationId": "watchChanges",
@@ -3126,6 +3390,138 @@
           "nextCursor"
         ]
       },
+      "Attachment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "checkpointId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "uploadedByUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Owners and operators see it; anyone else only when it is themselves."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "checkpointId",
+          "fileName",
+          "contentType",
+          "sizeBytes",
+          "uploadedByUserId",
+          "createdAt"
+        ]
+      },
+      "AttachmentDownload": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt"
+        ]
+      },
+      "AttachmentList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "AttachmentResponse": {
+        "type": "object",
+        "properties": {
+          "attachment": {
+            "$ref": "#/components/schemas/Attachment"
+          }
+        },
+        "required": [
+          "attachment"
+        ]
+      },
+      "AttachmentUpload": {
+        "type": "object",
+        "properties": {
+          "attachmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "upload": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "headers": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Send these with the `PUT`, with the file as the body."
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "url",
+              "headers",
+              "expiresAt"
+            ]
+          }
+        },
+        "required": [
+          "attachmentId",
+          "upload"
+        ]
+      },
       "Checkpoint": {
         "type": "object",
         "properties": {
@@ -3404,6 +3800,40 @@
           "completed",
           "cancelled"
         ]
+      },
+      "CreateAttachmentRequest": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "contentType": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp",
+              "application/pdf",
+              "text/plain",
+              "text/csv",
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            ]
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10485760
+          }
+        },
+        "required": [
+          "fileName",
+          "contentType",
+          "sizeBytes"
+        ],
+        "additionalProperties": false
       },
       "CreateCheckpointRequest": {
         "type": "object",
@@ -5387,6 +5817,16 @@
           "format": "uuid"
         }
       },
+      "AttachmentId": {
+        "name": "attachmentId",
+        "in": "path",
+        "required": true,
+        "description": "The file's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
       "CheckId": {
         "name": "checkId",
         "in": "path",
@@ -5559,6 +5999,28 @@
               "error": {
                 "code": "invalid_status_change",
                 "message": "The checkpoint is cancelled, so that change does not apply.",
+                "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+              }
+            }
+          }
+        }
+      },
+      "AttachmentLimitReached": {
+        "description": "The checkpoint already holds as many files as it may (`attachment_limit_reached`).",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            },
+            "example": {
+              "error": {
+                "code": "attachment_limit_reached",
+                "message": "A checkpoint holds at most 20 files.",
                 "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
               }
             }

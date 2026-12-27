@@ -91,6 +91,7 @@ jobs:
           cp apps/api/.env.example apps/api/.env
           cp apps/worker/.env.example apps/worker/.env
           cp apps/web/.env.example apps/web/.env
+          pnpm --filter @relaygrid/api storage:setup
           pnpm --filter @relaygrid/api start > "$RUNNER_TEMP/relaygrid-api.log" 2>&1 &
           pnpm --filter @relaygrid/worker start > "$RUNNER_TEMP/relaygrid-worker.log" 2>&1 &
           pnpm --filter @relaygrid/web start > "$RUNNER_TEMP/relaygrid-web.log" 2>&1 &

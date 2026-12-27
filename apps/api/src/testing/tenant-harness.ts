@@ -1,5 +1,6 @@
 import {
   createActivityRepository,
+  createAttachmentRepository,
   createInboxRepository,
   createCheckpointRepository,
   createDecisionRepository,
@@ -42,6 +43,8 @@ export { pathsInRouteTable };
 
 export type ApiServer = ReturnType<typeof createApiServer>;
 export type TestResponse = Awaited<ReturnType<ApiServer['inject']>>;
+import type { ObjectStorage } from '../attachments/storage.js';
+import { createFakeStorage } from './fake-storage.js';
 
 export interface TenantRoute {
   readonly method: string;
@@ -86,7 +89,11 @@ export interface TenantWorld {
 export async function createTenantWorld({
   // The stream says where things stand and ends, so a request completes.
   changeStream = { lifetimeMs: 0 },
-}: { changeStream?: ChangeStreamTiming } = {}): Promise<TenantWorld> {
+  storage = createFakeStorage(),
+}: {
+  changeStream?: ChangeStreamTiming;
+  storage?: ObjectStorage;
+} = {}): Promise<TenantWorld> {
   const database = await createTestDatabase({ prefix: 'relaygrid_tenant_it' });
   const sessions = new Map<string, AuthenticatedSession>();
   const accounts = new Map<string, { id: string; email: string }>();
@@ -105,6 +112,10 @@ export async function createTenantWorld({
     changeStream,
     auth,
     checkpoints: createCheckpointRepository(db),
+    files: {
+      attachments: createAttachmentRepository(db),
+      storage,
+    },
     dependencies: createDependencyRepository(db),
     checks: createReadinessCheckRepository(db),
     decisions: createDecisionRepository(db),

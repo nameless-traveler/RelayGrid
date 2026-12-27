@@ -12,6 +12,7 @@ import type { AuthPort } from './auth/port.js';
 import { registerErrorHandling } from './http/error-handler.js';
 import type { ActivityService } from './activity/port.js';
 import type { CheckpointService } from './checkpoints/port.js';
+import type { AttachmentRoutesOptions } from './attachments/routes.js';
 import type { DependencyService } from './dependencies/port.js';
 import type {
   DecisionService,
@@ -41,6 +42,8 @@ export interface ApiServerOptions {
   inbox?: InboxService;
   /** How often the change stream looks and how long it lasts; tests shorten it. */
   changeStream?: ChangeStreamTiming;
+  /** Enables the attachment routes: the records and where the files go. */
+  files?: AttachmentRoutesOptions;
   /** Adds the checkpoint routes inside the organization routes. */
   checkpoints?: CheckpointService;
   /** Adds the dependency routes inside the organization routes. */
@@ -70,6 +73,7 @@ export function createApiServer({
   activity,
   inbox,
   changeStream,
+  files,
   checkpoints,
   dependencies,
   checks,
@@ -108,6 +112,7 @@ export function createApiServer({
         activity,
         inbox,
         changeStream,
+        files,
         checkpoints,
         dependencies,
         checks,

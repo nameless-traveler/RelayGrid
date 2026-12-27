@@ -77,6 +77,8 @@ pnpm db:migrate && pnpm test:integration
 $S/services.sh stop                                        # when done: stops only what it started
 ```
 
+The attachment integration test also needs S3-compatible storage on port 9000. Without Docker, download the RustFS release from GitHub (`rustfs/rustfs`, the version in `infra/docker-compose.yml`, `linux-x86_64-musl`), unzip it outside the repository, and run it with `RUSTFS_ACCESS_KEY=relaygrid RUSTFS_SECRET_KEY=relaygrid-local-password RUSTFS_ADDRESS=127.0.0.1:9000`.
+
 PostgreSQL and Redis in the sandbox stop while a session sits idle (for example overnight). Before any test, break-check, or real run after a pause, run `$S/services.sh stop`, then `start-db`, `eval "$($S/services.sh env)"`, and `pnpm db:migrate` again; a refused connection (`ECONNREFUSED 127.0.0.1:5432`) means this happened, not that the change is broken.
 
 After the integration tests, confirm the runtime role still logs in (`PGPASSWORD=relaygrid_app psql -h 127.0.0.1 -U relaygrid_app -d relaygrid -c 'select 1'`) before you stop the servers. If a needed tool is missing, say which one, why it matters, and the command that verifies the change, as `AGENTS.md` requires.

@@ -39,6 +39,11 @@ import {
   updateWorkstreamBodySchema,
   workstreamPageSchema,
   workstreamResponseSchema,
+  attachmentContentTypes,
+  attachmentDownloadResponseSchema,
+  attachmentListResponseSchema,
+  attachmentResponseSchema,
+  attachmentUploadResponseSchema,
 } from '@relaygrid/contracts';
 import {
   activitySubjectTypePattern as databaseSubjectTypePattern,
@@ -46,6 +51,7 @@ import {
   initiativeStatuses as databaseStatuses,
   membershipRoles as databaseRoles,
   notificationReasons as databaseReasons,
+  attachmentContentTypeValues,
 } from '@relaygrid/db';
 import type { ZodType } from 'zod';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -105,6 +111,50 @@ describe('API responses match @relaygrid/contracts', () => {
 
   it('uses the same notification reasons as the database check', () => {
     expect(notificationReasonValues).toEqual(databaseReasons);
+  });
+
+  it('uses the same attachment types as the database check', () => {
+    expect(attachmentContentTypes).toEqual([...attachmentContentTypeValues]);
+  });
+
+  it('describes the attachment routes', async () => {
+    const org = `/v1/orgs/${world.acme.slug}`;
+    const post = (url: string, payload: object) =>
+      world.request('ada', { method: 'POST', url: `${org}${url}`, payload });
+    const id = (response: { json(): unknown }, key: string) =>
+      (response.json() as Record<string, { id: string }>)[key]!.id;
+    const initiative = id(
+      await post('/initiatives', { name: 'Files' }),
+      'initiative',
+    );
+    const workstreams = `/initiatives/${initiative}/workstreams`;
+    const checkpoints = `${workstreams}/${id(await post(workstreams, { name: 'Files' }), 'workstream')}/checkpoints`;
+    const files = `/checkpoints/${id(await post(checkpoints, { title: 'Files' }), 'checkpoint')}/attachments`;
+    const started = await post(files, {
+      fileName: 'a.txt',
+      contentType: 'text/plain',
+      sizeBytes: 1,
+    });
+
+    expectContract(attachmentUploadResponseSchema, started, 201);
+    const { attachmentId } = started.json() as { attachmentId: string };
+    const file = `/attachments/${attachmentId}`;
+
+    expectContract(
+      attachmentResponseSchema,
+      await post(`${file}/complete`, {}),
+      200,
+    );
+    expectContract(
+      attachmentListResponseSchema,
+      await world.request('vic', { url: `${org}${files}` }),
+      200,
+    );
+    expectContract(
+      attachmentDownloadResponseSchema,
+      await world.request('vic', { url: `${org}${file}/download` }),
+      200,
+    );
   });
 
   it('describes the change stream as server-sent events', async () => {

@@ -2,6 +2,7 @@ import {
   checkDatabase,
   createDatabase,
   createActivityRepository,
+  createAttachmentRepository,
   createInboxRepository,
   createCheckpointRepository,
   createDecisionRepository,
@@ -14,6 +15,7 @@ import {
 } from '@relaygrid/db';
 import { createLogger } from '@relaygrid/observability';
 
+import { createS3Storage } from './attachments/storage.js';
 import {
   createBetterAuthPort,
   magicLinkLifetimeSeconds,
@@ -44,7 +46,18 @@ async function main(): Promise<void> {
     }),
     webBaseURL: configuration.WEB_BASE_URL,
   });
+  const storage = createS3Storage({
+    endpoint: configuration.S3_ENDPOINT,
+    region: configuration.S3_REGION,
+    bucket: configuration.S3_BUCKET,
+    accessKeyId: configuration.S3_ACCESS_KEY_ID,
+    secretAccessKey: configuration.S3_SECRET_ACCESS_KEY,
+  });
   const server = createApiServer({
+    files: {
+      attachments: createAttachmentRepository(database.db),
+      storage,
+    },
     activity: createActivityRepository(database.db),
     inbox: createInboxRepository(database.db),
     auth,
@@ -63,6 +76,7 @@ async function main(): Promise<void> {
   });
 
   server.addHook('onClose', () => database.close());
+  server.addHook('onClose', () => storage.close());
 
   await server.listen({
     host: configuration.HOST,

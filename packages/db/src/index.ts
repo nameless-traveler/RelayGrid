@@ -158,3 +158,13 @@ export {
 } from './repositories/inbox.js';
 export * from './schema.js';
 export * as schema from './schema.js';
+export {
+  createAttachmentRepository,
+  type Attachment,
+  type AttachmentRepository,
+  type CreateAttachmentResult,
+  type NewAttachment,
+  type StoredAttachment,
+  type UploadRefusal,
+  type UploadScope,
+} from './repositories/attachments.js';
