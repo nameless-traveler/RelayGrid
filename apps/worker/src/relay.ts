@@ -6,7 +6,11 @@ import {
   type SendReminder,
 } from '@relaygrid/db';
 import { notificationAudiences } from '@relaygrid/domain';
-import type { Logger } from '@relaygrid/observability';
+import {
+  type Logger,
+  SpanKind,
+  type Telemetry,
+} from '@relaygrid/observability';
 
 const batchSize = 50;
 const pollMilliseconds = 2000;
@@ -28,6 +32,8 @@ export interface RelayOptions {
   readonly logged?: Map<number, number>;
   /** When each failed email may be tried again; kept likewise. */
   readonly retryAt?: Map<number, number>;
+  /** Traces each delivery. */
+  readonly telemetry?: Telemetry | undefined;
 }
 
 /** Turns one event into the notifications it calls for. Safe to repeat. */
@@ -99,13 +105,28 @@ export async function drainOutbox(
   let after = 0;
 
   while (!stopped()) {
-    const batch = await relay.deliverBatch(
-      (event) =>
-        event.type === emailRequested
+    const deliver = async (event: PendingEvent): Promise<void> => {
+      const span = options.telemetry?.startSpan(
+        `deliver ${event.type}`,
+        { 'relaygrid.event_type': event.type },
+        SpanKind.CONSUMER,
+      );
+
+      try {
+        await (event.type === emailRequested
           ? email(event)
-          : deliverEvent(notifications, event),
-      { after, limit: batchSize },
-    );
+          : deliverEvent(notifications, event));
+        span?.end();
+      } catch (error) {
+        // An event put off has not been tried, so it leaves no span.
+        if (error !== deferred) span?.end({ failed: true });
+        throw error;
+      }
+    };
+    const batch = await relay.deliverBatch(deliver, {
+      after,
+      limit: batchSize,
+    });
 
     // Left pending for the next pass; the ones behind it are not held up.
     for (const { event, error } of batch.failed) {

@@ -4,6 +4,8 @@ import {
   evaluateReadiness,
   type Logger,
   type ReadinessCheck,
+  type Span,
+  type Telemetry,
 } from '@relaygrid/observability';
 import Fastify, { LogController } from 'fastify';
 
@@ -26,10 +28,15 @@ import type { OrganizationService } from './organizations/port.js';
 import { registerOrganizationRoutes } from './organizations/routes.js';
 import type { WorkstreamService } from './workstreams/port.js';
 
+import type { ApiFastifyInstance } from './types.js';
+
 const safeCorrelationId = /^[a-zA-Z0-9._:-]{1,128}$/;
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface ApiServerOptions {
   logger: Logger;
+  /** Traces each request; errors are reported through the logger. */
+  telemetry?: Telemetry;
   /** Dependencies that must be reachable before the API reports ready. */
   readinessChecks?: readonly ReadinessCheck[];
   /** Enables sign-in and protected routes when provided. */
@@ -68,6 +75,42 @@ function getCorrelationId(header: string | string[] | undefined): string {
   return randomUUID();
 }
 
+/** A span per request, named by the route's template and never the path. */
+function traceRequests(server: ApiFastifyInstance, telemetry: Telemetry): void {
+  const spans = new WeakMap<object, Span>();
+
+  server.addHook('onRequest', (request, _reply, done) => {
+    const route = request.routeOptions.url;
+
+    // Health checks would drown the rest.
+    if (route && !route.startsWith('/health/')) {
+      spans.set(
+        request,
+        telemetry.startSpan(`${request.method} ${route}`, {
+          'http.request.method': request.method,
+          'http.route': route,
+          // A caller can choose its own id; only ids like ours leave.
+          ...(uuid.test(request.id) && {
+            'relaygrid.correlation_id': request.id,
+          }),
+        }),
+      );
+    }
+
+    done();
+  });
+  server.addHook('onResponse', (request, reply, done) => {
+    spans
+      .get(request)
+      ?.end({ status: reply.statusCode, failed: reply.statusCode >= 500 });
+    done();
+  });
+  server.addHook('onRequestAbort', (request, done) => {
+    spans.get(request)?.end();
+    done();
+  });
+}
+
 export function createApiServer({
   auth,
   activity,
@@ -83,6 +126,7 @@ export function createApiServer({
   logger,
   organizations,
   readinessChecks = [],
+  telemetry,
   workstreams,
 }: ApiServerOptions) {
   const server = Fastify({
@@ -92,6 +136,8 @@ export function createApiServer({
   });
 
   registerErrorHandling(server);
+
+  if (telemetry?.enabled) traceRequests(server, telemetry);
 
   server.get('/health/live', () => ({ service: 'api', status: 'ok' }));
   server.get('/health/ready', async (request, reply) => {

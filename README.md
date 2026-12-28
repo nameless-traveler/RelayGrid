@@ -81,7 +81,7 @@ The repository is a pnpm/Turborepo monorepo: `apps/` (`web`, `api`, `worker`), `
 
 ### Prerequisites
 
-- Node.js 22 or later (the repository's expected major version is in `.node-version`)
+- Node.js 22.15 or later (the repository's expected major version is in `.node-version`)
 - Corepack with pnpm 10 or later
 - Docker Desktop or Docker Engine with the Compose v2 plugin
 
@@ -120,6 +120,8 @@ pnpm db:migrate
 ```
 
 The command builds `@relaygrid/db` and runs the generated SQL in `packages/db/drizzle` as the owner role, using `DATABASE_URL` from the environment or from an optional `packages/db/.env` (copy `packages/db/.env.example`). It is safe to repeat. The migrations create a restricted `relaygrid_app` role, which the API and worker connect as (their `DATABASE_URL`), so row-level security applies to them; `RUNTIME_ROLE_PASSWORD` in `packages/db/.env` sets that role's password and must match the one in `apps/*/.env`. They also create `relaygrid_relay`, which only the worker's outbox relay uses (`RELAY_DATABASE_URL` in `apps/worker/.env`); `RELAY_ROLE_PASSWORD` in `packages/db/.env` sets its password. A `.env` made before the relay existed needs both lines copied from the matching `.env.example`, then `pnpm db:migrate`; the worker does not start without `RELAY_DATABASE_URL`. The same goes for `apps/worker/.env` made before email reminders: copy `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM`, and `WEB_BASE_URL` from its `.env.example`, or the worker does not start. If you created `apps/api/.env` or `apps/worker/.env` earlier, change their `DATABASE_URL` to the `relaygrid_app` value in the matching `.env.example` and re-run `pnpm db:migrate`. After changing `packages/db/src/schema.ts`, run `pnpm db:generate` and commit the new migration files. Run the integration tests with `pnpm test:integration`; the database tests create and drop a throwaway database on the same server, and the worker's Redis tests use `REDIS_URL` (default `redis://localhost:6379`).
+
+Error reports (`SENTRY_DSN`, all three apps) and traces (`OTEL_EXPORTER_OTLP_ENDPOINT`, API and worker) are optional and off by default; see each app's `.env.example`.
 
 Then run `pnpm storage:setup` once, with `apps/api/.env` in place: it creates the attachment bucket in the local object storage, the rule that expires abandoned uploads, and the rule that lets pages of `WEB_BASE_URL` upload to it (run it again after changing that, or if the bucket is older than the upload screen). The web app needs `STORAGE_ORIGIN` in `apps/web/.env` (see its `.env.example`), or the browser blocks uploads. Files are not scanned for viruses.
 

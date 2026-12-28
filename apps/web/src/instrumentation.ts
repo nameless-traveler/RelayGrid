@@ -1,3 +1,5 @@
+import type { Instrumentation } from 'next';
+
 /**
  * Next.js calls this once when the server starts, on the Node.js runtime and on
  * the edge runtime. The check needs Node.js, so it is imported only there;
@@ -11,5 +13,22 @@ export async function register(): Promise<void> {
     const { checkStartupEnvironment } = await import('./startup');
 
     checkStartupEnvironment();
+
+    const { startWebTelemetry } = await import('./telemetry');
+
+    startWebTelemetry();
   }
 }
+
+/** Next.js calls this for an error while rendering or handling a request. */
+export const onRequestError: Instrumentation.onRequestError = async (
+  error,
+  request,
+  context,
+) => {
+  if (process.env['NEXT_RUNTIME'] === 'nodejs') {
+    const { reportRequestError } = await import('./telemetry');
+
+    reportRequestError(error, request.method, context.routePath);
+  }
+};

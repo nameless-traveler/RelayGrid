@@ -30,7 +30,6 @@ Every chosen rule and limit, including those for RG-010, is in [`DECISIONS.md`](
 2. **Losing work:** someone taken off a checkpoint, or whose check or decision is handed to another member, is not told, and neither is anyone when a blocker is cancelled rather than finished. Asked twice, not answered; ask before changing it.
 3. **A record of emails that could not be sent:** after a day of failures an email is dropped, and only the worker's log says so. The owner wants to decide later whether to keep a record in the database; a permanent one seemed too harsh.
 4. **A removed member's open page:** it keeps what it showed until they move to another page or reload. Clearing it at once would be a small change.
-5. **Error tracking and traces (ask before `rg-010/observability`):** whether to send errors to an outside service (the plan names Sentry, with OpenTelemetry for traces) and what may be in them.
 
 ## Suggested steps
 
@@ -38,8 +37,8 @@ Proposed; the owner may change them. One branch and one pull request each, in or
 
 1. `rg-010/attachments-api`: done.
 2. `rg-010/attachment-screens`: done.
-3. `rg-010/observability` (**next**): error tracking and traces at service boundaries.
-4. `rg-010/operations`: deployment, rollback, migration, backup and recovery, and incident basics. For the change stream: serve over HTTP/2, and run one API process or give all of them one key for its values. For storage: run `storage:setup` with the deployed `WEB_BASE_URL`, set the web app's `STORAGE_ORIGIN`, serve storage over HTTPS, and use a store that supports bucket CORS rules (`storage:setup` replaces the ones there).
+3. `rg-010/observability`: done.
+4. `rg-010/operations` (**next**): deployment, rollback, migration, backup and recovery, and incident basics. For the change stream: serve over HTTP/2, and run one API process or give all of them one key for its values. For storage: run `storage:setup` with the deployed `WEB_BASE_URL`, set the web app's `STORAGE_ORIGIN`, serve storage over HTTPS, and use a store that supports bucket CORS rules (`storage:setup` replaces the ones there). For reporting: a Sentry project and an OTLP collector (`SENTRY_DSN`, `OTEL_EXPORTER_OTLP_ENDPOINT`); neither has been tried against the real service, and the web server sends no traces yet.
 5. `rg-010/upload-scanning`: scan uploads for viruses before a file can be listed or downloaded (the owner asked for this later). Choosing the scanner is a question for the owner.
 6. `rg-010/release-review`: critical journeys in CI, a security review, and an accessibility pass.
 

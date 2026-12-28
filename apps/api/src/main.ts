@@ -13,7 +13,12 @@ import {
   createOrganizationRepository,
   createWorkstreamRepository,
 } from '@relaygrid/db';
-import { createLogger } from '@relaygrid/observability';
+import {
+  createLogger,
+  reportCrashes,
+  startTelemetry,
+  type Telemetry,
+} from '@relaygrid/observability';
 
 import { createS3Storage } from './attachments/storage.js';
 import {
@@ -24,9 +29,15 @@ import { createMagicLinkMailer } from './auth/mailer.js';
 import { loadApiConfiguration } from './environment.js';
 import { createApiServer } from './server.js';
 
+// Outside `main`, so that a failure to start is reported too.
+let telemetry: Telemetry | undefined;
+
 async function main(): Promise<void> {
   const configuration = loadApiConfiguration(process.env);
+  telemetry = startTelemetry('api');
+  reportCrashes(telemetry);
   const logger = createLogger({
+    telemetry,
     bindings: { environment: configuration.NODE_ENV },
     level: configuration.LOG_LEVEL,
     service: 'api',
@@ -35,6 +46,7 @@ async function main(): Promise<void> {
     onPoolError: (error) => logger.error(error, 'Idle PostgreSQL client error'),
   });
   const auth = createBetterAuthPort({
+    logger,
     baseURL: configuration.AUTH_BASE_URL,
     database: database.db,
     secret: configuration.AUTH_SECRET,
@@ -68,6 +80,7 @@ async function main(): Promise<void> {
     summaries: createReadinessFactsRepository(database.db),
     initiatives: createInitiativeRepository(database.db),
     logger,
+    telemetry,
     organizations: createOrganizationRepository(database.db),
     readinessChecks: [
       { name: 'postgres', check: () => checkDatabase(database) },
@@ -78,6 +91,17 @@ async function main(): Promise<void> {
   server.addHook('onClose', () => database.close());
   server.addHook('onClose', () => storage.close());
 
+  // Send what is waiting, then let the signal end the process as before.
+  if (telemetry.enabled) {
+    for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+      process.once(signal, () => {
+        void telemetry
+          ?.flush()
+          .finally(() => process.kill(process.pid, signal));
+      });
+    }
+  }
+
   await server.listen({
     host: configuration.HOST,
     port: configuration.PORT,
@@ -85,6 +109,9 @@ async function main(): Promise<void> {
 }
 
 void main().catch((error: unknown) => {
-  createLogger({ service: 'api' }).fatal(error, 'API startup failed');
+  createLogger({ service: 'api', telemetry }).fatal(
+    error,
+    'API startup failed',
+  );
   process.exitCode = 1;
 });
