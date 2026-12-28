@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+
 import { expect, test, type Page } from '@playwright/test';
 
 import {
@@ -1036,6 +1038,31 @@ test('an owner records readiness checks and a decision, and sees why the work is
     await expect(page.getByRole('link', { name: 'Seen live' })).toBeVisible({
       timeout: 15_000,
     });
+  });
+
+  await test.step('a file goes from the browser to storage, comes back as a download, and is deleted', async () => {
+    await page.goto(testingUrl);
+    const files = page.getByRole('region', { name: 'Files' });
+    await files.getByLabel('Add a file').setInputFiles({
+      name: 'results.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('all passed'),
+    });
+    await press('Upload');
+    await expect(files.getByRole('status')).toHaveText('results.txt is added.');
+    await expect(files.getByText('10 B · ')).toBeVisible();
+
+    const downloading = page.waitForEvent('download');
+    await press('Download results.txt');
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe('results.txt');
+    expect((await readFile(await download.path())).toString()).toBe(
+      'all passed',
+    );
+
+    await press('Delete results.txt');
+    await press('Confirm delete');
+    await expect(files.getByText('There are no files yet.')).toBeVisible();
   });
 
   await test.step('a check under the wrong checkpoint is not found, and a signed-out visitor is sent to sign-in', async () => {

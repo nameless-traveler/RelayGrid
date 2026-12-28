@@ -1102,6 +1102,18 @@ const operations: readonly OperationSpec[] = [
     errors: ['ValidationFailed', 'Unauthenticated', 'Forbidden', 'NotFound'],
   },
   {
+    method: 'post',
+    path: '/v1/orgs/{orgSlug}/attachments/{attachmentId}/cancel',
+    operationId: 'cancelUpload',
+    summary: 'Give up an upload that did not finish',
+    description:
+      'Only whoever started it. Its place among the files of the checkpoint is free again. `404` once the upload is confirmed.',
+    tag: 'Attachments',
+    pathParameters: ['orgSlug', 'attachmentId'],
+    success: { status: '204', description: 'The place is free.' },
+    errors: ['Unauthenticated', 'Forbidden', 'NotFound'],
+  },
+  {
     method: 'get',
     path: '/v1/orgs/{orgSlug}/attachments/{attachmentId}/download',
     operationId: 'downloadAttachment',

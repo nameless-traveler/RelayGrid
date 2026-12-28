@@ -31,4 +31,16 @@ describe('loadWebConfiguration', () => {
       loadWebConfiguration({ API_INTERNAL_URL: 'https://api.internal' }),
     ).toEqual({ API_INTERNAL_URL: 'https://api.internal' });
   });
+
+  it.each(['localhost:9000', 'minio', 'ftp://files'])(
+    'rejects %s as the storage origin, naming it',
+    (value) => {
+      expect(() =>
+        loadWebConfiguration({
+          API_INTERNAL_URL: 'http://api',
+          STORAGE_ORIGIN: value,
+        }),
+      ).toThrow(/STORAGE_ORIGIN/);
+    },
+  );
 });

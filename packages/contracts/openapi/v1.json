@@ -2995,6 +2995,49 @@
         }
       }
     },
+    "/v1/orgs/{orgSlug}/attachments/{attachmentId}/cancel": {
+      "post": {
+        "operationId": "cancelUpload",
+        "summary": "Give up an upload that did not finish",
+        "description": "Only whoever started it. Its place among the files of the checkpoint is free again. `404` once the upload is confirmed.",
+        "tags": [
+          "Attachments"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/AttachmentId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The place is free.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/v1/orgs/{orgSlug}/attachments/{attachmentId}/download": {
       "get": {
         "operationId": "downloadAttachment",

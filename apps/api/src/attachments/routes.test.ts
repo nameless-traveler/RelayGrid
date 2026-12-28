@@ -34,6 +34,7 @@ describe('attachment routes', () => {
       create: vi.fn(),
       findOwn: vi.fn(),
       confirm: vi.fn(),
+      cancel: vi.fn(),
       remove: vi.fn(),
     };
     const storage = {
@@ -153,6 +154,22 @@ describe('attachment routes', () => {
       url: 'http://storage.test/down',
     });
     expect((await server.inject(`${one}/download`)).statusCode).toBe(404);
+  });
+
+  it('frees the place of a failed upload, even when storage does not answer', async () => {
+    const { server, attachments, storage } = createServer();
+    const cancel = () =>
+      server.inject({ method: 'POST', url: `${one}/cancel` });
+    attachments.cancel.mockResolvedValueOnce(false).mockResolvedValue(true);
+    storage.remove.mockRejectedValueOnce(new Error('down'));
+
+    expect((await cancel()).statusCode).toBe(404);
+    expect(storage.remove).not.toHaveBeenCalled();
+    expect((await cancel()).statusCode).toBe(204);
+    expect((await cancel()).statusCode).toBe(204);
+    expect(storage.remove).toHaveBeenLastCalledWith(
+      `incoming/${organizationId}/${id}`,
+    );
   });
 
   it('deletes, even when storage does not answer', async () => {

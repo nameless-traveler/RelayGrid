@@ -42,4 +42,21 @@ describe('checkStartupEnvironment', () => {
     ).not.toThrow();
     expect(exit).not.toHaveBeenCalled();
   });
+
+  it('warns that uploads will be blocked without a storage origin', () => {
+    const exit = failingExit();
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    checkStartupEnvironment({ API_INTERNAL_URL: 'http://api' }, exit);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('STORAGE_ORIGIN'));
+
+    log.mockClear();
+    checkStartupEnvironment(
+      { API_INTERNAL_URL: 'http://api', STORAGE_ORIGIN: 'http://files' },
+      exit,
+    );
+    expect(log).not.toHaveBeenCalled();
+    expect(exit).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
 });

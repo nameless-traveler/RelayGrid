@@ -90,6 +90,11 @@ export interface AttachmentRepository {
     id: string,
     objectKey: string,
   ): Promise<StoredAttachment | null>;
+  /**
+   * Gives up the caller's own reservation that was never confirmed, so that a
+   * failed upload holds no place. False when there is none.
+   */
+  cancel(context: EventContext, id: string): Promise<boolean>;
   /** Deletes a confirmed file's record and returns its key, or null. */
   remove(context: EventContext, id: string): Promise<string | null>;
 }
@@ -358,6 +363,34 @@ export function createAttachmentRepository(db: Database): AttachmentRepository {
         }
 
         return stored(row);
+      });
+    },
+
+    cancel(context, id) {
+      const { organizationId, userId } = context;
+
+      return withContext(db, context, async (tx) => {
+        const membershipId = await findActiveMembershipId(
+          tx,
+          organizationId,
+          userId,
+        );
+
+        if (!membershipId) return false;
+
+        // No history or event: nobody has seen this file.
+        const removed = await tx
+          .delete(attachments)
+          .where(
+            and(
+              one(context, id),
+              eq(attachments.uploadedByMembershipId, membershipId),
+              isNull(attachments.uploadedAt),
+            ),
+          )
+          .returning({ id: attachments.id });
+
+        return removed.length > 0;
       });
     },
 

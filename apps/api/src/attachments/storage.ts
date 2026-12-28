@@ -4,6 +4,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  PutBucketCorsCommand,
   PutBucketLifecycleConfigurationCommand,
   PutObjectCommand,
   S3Client,
@@ -64,8 +65,11 @@ export function createS3Storage({
   accessKeyId,
   secretAccessKey,
 }: S3StorageOptions): ObjectStorage & {
-  /** Creates the bucket unless it is there, and sets how uploads expire. */
-  createBucket(): Promise<void>;
+  /**
+   * Creates the bucket unless it is there, sets how uploads expire, and lets
+   * pages of `webOrigin` upload straight to it.
+   */
+  createBucket(webOrigin: string): Promise<void>;
   close(): void;
 } {
   const client = new S3Client({
@@ -145,7 +149,7 @@ export function createS3Storage({
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
     },
 
-    async createBucket() {
+    async createBucket(webOrigin) {
       try {
         await client.send(new CreateBucketCommand({ Bucket: bucket }));
       } catch (error) {
@@ -170,6 +174,22 @@ export function createS3Storage({
                 Status: 'Enabled',
                 Filter: { Prefix: 'incoming/' },
                 Expiration: { Days: 1 },
+              },
+            ],
+          },
+        }),
+      );
+
+      // Without this the browser refuses to send the file to another origin.
+      await client.send(
+        new PutBucketCorsCommand({
+          Bucket: bucket,
+          CORSConfiguration: {
+            CORSRules: [
+              {
+                AllowedOrigins: [webOrigin],
+                AllowedMethods: ['PUT'],
+                AllowedHeaders: ['content-type'],
               },
             ],
           },
