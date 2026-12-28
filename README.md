@@ -8,11 +8,11 @@ Unlike a conventional task board, Relaygrid is designed around the operational q
 
 ## Status
 
-Milestone 0 (developer foundation) is complete and green in CI. No product workflows exist yet; authentication and tenant isolation (RG-003) are in progress; the database foundation and magic-link sign-in on the API are done. See [`docs/IMPLEMENTATION_BACKLOG.md`](docs/IMPLEMENTATION_BACKLOG.md) for the ordered plan.
+The core delivery loop works: initiatives, checkpoints and dependencies, readiness and decisions, the delivery map, notifications, and attachments (RG-001 to RG-009 are done). RG-010, attachments and production safeguards, is in progress. See [`docs/IMPLEMENTATION_BACKLOG.md`](docs/IMPLEMENTATION_BACKLOG.md) for the ordered plan.
 
 ### What works today
 
-- pnpm/Turborepo workspace with `web`, `api`, and `worker` apps and six shared packages (most are placeholders until their backlog slice lands)
+- pnpm/Turborepo workspace with `web`, `api`, and `worker` apps and six shared packages
 - Typed, fail-fast environment validation for each process
 - Local PostgreSQL, Redis, Mailpit, and RustFS via Docker Compose
 - API and worker health endpoints with structured logs and correlation IDs; `/health/ready` checks PostgreSQL (and Redis on the worker) and answers `503` while a dependency is unreachable
@@ -82,7 +82,7 @@ The repository is a pnpm/Turborepo monorepo: `apps/` (`web`, `api`, `worker`), `
 ### Prerequisites
 
 - Node.js 22.15 or later (the repository's expected major version is in `.node-version`)
-- Corepack with pnpm 10 or later
+- Corepack with pnpm 10 or later (Node.js 25 and later no longer include Corepack: `npm install -g corepack`)
 - Docker Desktop or Docker Engine with the Compose v2 plugin
 
 Verify the local toolchain before installing dependencies:

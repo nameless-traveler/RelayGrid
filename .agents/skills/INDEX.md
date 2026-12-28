@@ -4,15 +4,15 @@ One line per skill. Open only the one that matches your task; do not read the ot
 
 ## delivery
 
-- [`pr-link`](delivery/pr-link/SKILL.md): build the one-line prefilled pull request link from the PR template. Use when you send a patch.
-- [`clean-gate`](delivery/clean-gate/SKILL.md): run the gate on a clean checkout of `origin/main` with your patch applied, and clean up. Use before you send a patch.
+- [`pr-link`](delivery/pr-link/SKILL.md): patch delivery only: the one-line prefilled pull request link.
+- [`clean-gate`](delivery/clean-gate/SKILL.md): patch delivery only, sandbox only: the gate on a clean checkout.
 
 ## verification
 
 - [`break-check`](verification/break-check/SKILL.md): break the code on purpose, one change at a time, and see a test fail. Use after you write or change tests.
 
-- [`real-run`](verification/real-run/SKILL.md): start PostgreSQL, Redis and the built app in the sandbox, drive it in Chromium, stop it. Use for the integration tests and any change to pages, auth, sessions, headers or the API.
-- [`independent-review`](verification/independent-review/SKILL.md): start the one fresh reviewer a risky step needs. Use when `DEFINITION_OF_DONE.md` section 8 applies.
+- [`real-run`](verification/real-run/SKILL.md): run the built app and drive it (Docker on the owner's machine, scripts in a sandbox). Use for any change to pages, auth, sessions, headers or the API.
+- [`independent-review`](verification/independent-review/SKILL.md): patch delivery only: a subagent reviewer for a risky step.
 
 ## Adding a skill
 

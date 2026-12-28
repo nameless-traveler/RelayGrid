@@ -5,6 +5,8 @@ description: Run the gate from WORKFLOW.md on a clean checkout of origin/main wi
 
 # Clean gate
 
+For patch delivery in a disposable sandbox only. Do not run it on the owner's machine: there, CI on the pull request is the clean checkout.
+
 A gate that passes in your working tree can still fail on a clean checkout (a file you forgot to add, a stale build). This runs the gate where that shows. The list of commands is [`WORKFLOW.md`](../../../../docs/agent-context/WORKFLOW.md), "The gate"; the script reads it from there, so change it there, one command per line.
 
 1. Commit as the owner and make the patch: `git format-patch -1 HEAD -o <scratch>` (the author rules are in `WORKFLOW.md`).
