@@ -20,6 +20,12 @@ function body(
   };
 }
 
+/** The route's template, for the log and the error report. */
+const where = (request: FastifyRequest) => ({
+  method: request.method,
+  route: request.routeOptions.url,
+});
+
 function clientStatusOf(error: unknown): number | null {
   if (error && typeof error === 'object' && 'statusCode' in error) {
     const { statusCode } = error;
@@ -86,7 +92,10 @@ export function registerErrorHandling(server: ApiFastifyInstance): void {
     (error: unknown, request: FastifyRequest, reply: FastifyReply) => {
       if (error instanceof ApiError) {
         if (error.statusCode >= 500) {
-          request.log.error({ err: error }, 'Request failed');
+          request.log.error(
+            { err: error, ...where(request) },
+            'Request failed',
+          );
         }
 
         return reply
@@ -102,7 +111,7 @@ export function registerErrorHandling(server: ApiFastifyInstance): void {
         return reply.code(status).send(body(request, code, message));
       }
 
-      request.log.error({ err: error }, 'Request failed');
+      request.log.error({ err: error, ...where(request) }, 'Request failed');
 
       return reply
         .code(500)

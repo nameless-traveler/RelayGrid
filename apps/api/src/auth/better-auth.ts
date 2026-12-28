@@ -1,3 +1,4 @@
+import type { Logger } from '@relaygrid/observability';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { schema, type Database } from '@relaygrid/db';
 import { betterAuth } from 'better-auth';
@@ -13,6 +14,8 @@ export interface BetterAuthPortOptions {
   /** Web app origin that may call the endpoints and receives redirects. */
   webBaseURL: string;
   sendMagicLink: SendMagicLink;
+  /** Where Better Auth's own messages go; it prints them otherwise. */
+  logger?: Logger;
 }
 
 /** Magic links are valid for five minutes and work once. */
@@ -24,9 +27,24 @@ export function createBetterAuthPort({
   secret,
   sendMagicLink,
   webBaseURL,
+  logger,
 }: BetterAuthPortOptions): AuthPort {
   const auth = betterAuth({
     appName: 'Relaygrid',
+    // It answers its own failures, so they never reach the API's error
+    // handler. Logging them here is what gets them reported.
+    ...(logger && {
+      logger: {
+        log(level, message, ...details: unknown[]) {
+          const error = details.find((detail) => detail instanceof Error);
+
+          logger[level](
+            { route: '/api/auth/*', ...(error && { err: error }) },
+            `Better Auth: ${message}`,
+          );
+        },
+      },
+    }),
     baseURL,
     secret,
     trustedOrigins: [webBaseURL],

@@ -4,7 +4,12 @@ import {
   createNotificationRepository,
   createOutboxRelay,
 } from '@relaygrid/db';
-import { createLogger } from '@relaygrid/observability';
+import {
+  createLogger,
+  reportCrashes,
+  startTelemetry,
+  type Telemetry,
+} from '@relaygrid/observability';
 
 import { loadWorkerConfiguration } from './environment.js';
 import { createReminderMailer } from './mailer.js';
@@ -12,9 +17,15 @@ import { checkRedis, createRedisConnection } from './redis.js';
 import { startRelay } from './relay.js';
 import { createWorkerHealthServer } from './server.js';
 
+// Outside `main`, so that a failure to start is reported too.
+let telemetry: Telemetry | undefined;
+
 async function main(): Promise<void> {
   const configuration = loadWorkerConfiguration(process.env);
+  telemetry = startTelemetry('worker');
+  reportCrashes(telemetry);
   const logger = createLogger({
+    telemetry,
     bindings: { environment: configuration.NODE_ENV },
     level: configuration.LOG_LEVEL,
     service: 'worker',
@@ -45,6 +56,7 @@ async function main(): Promise<void> {
     // The pass in hand finishes before its connections go.
     await stopRelay();
     await Promise.all([database.close(), relayDatabase.close(), redis.close()]);
+    await telemetry?.flush();
   });
 
   await server.listen({
@@ -62,6 +74,7 @@ async function main(): Promise<void> {
       webBaseUrl: configuration.WEB_BASE_URL,
     }),
     logger,
+    telemetry,
   });
   stopRelay = () => relay.stop();
 
@@ -78,6 +91,9 @@ async function main(): Promise<void> {
 }
 
 void main().catch((error: unknown) => {
-  createLogger({ service: 'worker' }).fatal(error, 'Worker startup failed');
+  createLogger({ service: 'worker', telemetry }).fatal(
+    error,
+    'Worker startup failed',
+  );
   process.exitCode = 1;
 });
