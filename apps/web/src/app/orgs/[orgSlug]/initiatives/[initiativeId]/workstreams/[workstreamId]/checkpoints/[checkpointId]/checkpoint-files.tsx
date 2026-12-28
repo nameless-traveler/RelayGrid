@@ -40,7 +40,8 @@ class Problem extends Error {}
 /**
  * The files on a checkpoint. An upload is three steps: ask the API for an
  * address, send the file straight to storage, then confirm. After a step that
- * fails, the page tries to give the reserved place back.
+ * fails, or on leaving the page while the file is sending, the page tries to
+ * give the reserved place back.
  */
 export function CheckpointFiles({
   slug,
@@ -62,6 +63,8 @@ export function CheckpointFiles({
   const [confirming, setConfirming] = useState<string | undefined>();
   /** The file whose Delete button takes focus back after "Keep the file". */
   const kept = useRef<string | undefined>(undefined);
+  /** The reservation of an upload that is still sending, to give up on leaving. */
+  const sending = useRef<string | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
   const message = useRef<HTMLParagraphElement>(null);
@@ -75,6 +78,22 @@ export function CheckpointFiles({
       message.current?.focus();
     }
   }, [busy, failure, notice]);
+
+  useEffect(() => {
+    function release(event: PageTransitionEvent) {
+      // A page the browser keeps (`persisted`) may carry on with the upload.
+      if (sending.current !== undefined && !event.persisted) {
+        // `keepalive` lets the request outlive the page.
+        void fetch(`${sending.current}/cancel`, {
+          method: 'POST',
+          keepalive: true,
+        });
+      }
+    }
+
+    window.addEventListener('pagehide', release);
+    return () => window.removeEventListener('pagehide', release);
+  }, []);
 
   useEffect(() => {
     if (confirming !== undefined) {
@@ -167,6 +186,7 @@ export function CheckpointFiles({
       );
       const attachment = `${base}/attachments/${attachmentId}`;
       let confirming = false;
+      sending.current = attachment;
 
       try {
         const sent = await fetch(upload.url, {
@@ -180,8 +200,11 @@ export function CheckpointFiles({
         }
 
         confirming = true;
+        // The file has arrived: from here, leaving must not give it up.
+        sending.current = undefined;
         const completed = await fetch(`${attachment}/complete`, {
           method: 'POST',
+          keepalive: true,
         });
 
         if (!answered(completed, 200, problems.upload)) {
@@ -201,6 +224,8 @@ export function CheckpointFiles({
         }
 
         throw error;
+      } finally {
+        sending.current = undefined;
       }
 
       if (input.current) {

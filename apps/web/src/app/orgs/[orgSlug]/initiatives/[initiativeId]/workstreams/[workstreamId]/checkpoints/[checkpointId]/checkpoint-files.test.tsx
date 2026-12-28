@@ -173,6 +173,38 @@ describe('CheckpointFiles', () => {
     },
   );
 
+  it('gives the place back when the page is left while the file is sending', async () => {
+    const user = show();
+    const leave = (persisted: boolean) =>
+      window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted }));
+    let arrive!: (response: Response) => void;
+    answers([201, started]);
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        arrive = resolve;
+      }),
+    );
+    answers([204], [200, {}]);
+
+    await add(user, text('a.txt'));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    leave(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    leave(false);
+
+    expect(fetchMock.mock.calls[2]).toEqual([
+      `${api}/attachments/${attachmentId}/cancel`,
+      { method: 'POST', keepalive: true },
+    ]);
+
+    // Once the file has arrived, leaving no longer gives it up.
+    arrive(new Response(null, { status: 200 }));
+    expect(await screen.findByText('a.txt is added.')).toBeDefined();
+    leave(false);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock.mock.calls[3]![1]).toMatchObject({ keepalive: true });
+  });
+
   it('still says what failed when cancelling fails too', async () => {
     const user = show();
     answers([201, started], new Error('offline'), new Error('offline'));

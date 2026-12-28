@@ -30,6 +30,7 @@ Every chosen rule and limit, including those for RG-010, is in [`DECISIONS.md`](
 2. **Losing work:** someone taken off a checkpoint, or whose check or decision is handed to another member, is not told, and neither is anyone when a blocker is cancelled rather than finished. Asked twice, not answered; ask before changing it.
 3. **A record of emails that could not be sent:** after a day of failures an email is dropped, and only the worker's log says so. The owner wants to decide later whether to keep a record in the database; a permanent one seemed too harsh.
 4. **A removed member's open page:** it keeps what it showed until they move to another page or reload. Clearing it at once would be a small change.
+5. **Error tracking and traces (ask before `rg-010/observability`):** whether to send errors to an outside service (the plan names Sentry, with OpenTelemetry for traces) and what may be in them.
 
 ## Suggested steps
 
