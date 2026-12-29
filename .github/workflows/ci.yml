@@ -61,7 +61,7 @@ jobs:
         run: pnpm openapi:check
 
       - name: Validate Docker Compose configuration
-        run: docker compose --file infra/docker-compose.yml config --quiet
+        run: docker compose --file infra/docker-compose.yml --profile scanning config --quiet
 
       - name: Start local service stack
         run: pnpm services:up
@@ -86,12 +86,16 @@ jobs:
           DATABASE_URL: postgresql://relaygrid:relaygrid@127.0.0.1:5432/relaygrid
           REDIS_URL: redis://127.0.0.1:6379
 
+      # A stand-in scanner, not ClamAV, so the flow test sees a file refused.
       - name: Start API, worker, and web app
+        env:
+          CLAMAV_ADDRESS: 127.0.0.1:3310
         run: |
           cp apps/api/.env.example apps/api/.env
           cp apps/worker/.env.example apps/worker/.env
           cp apps/web/.env.example apps/web/.env
           pnpm --filter @relaygrid/api storage:setup
+          node apps/api/dist/testing/fake-clamd.js 3310 > "$RUNNER_TEMP/relaygrid-scanner.log" 2>&1 &
           pnpm --filter @relaygrid/api start > "$RUNNER_TEMP/relaygrid-api.log" 2>&1 &
           pnpm --filter @relaygrid/worker start > "$RUNNER_TEMP/relaygrid-worker.log" 2>&1 &
           pnpm --filter @relaygrid/web start > "$RUNNER_TEMP/relaygrid-web.log" 2>&1 &
@@ -160,13 +164,15 @@ jobs:
         run: pnpm --filter @relaygrid/web exec playwright install --with-deps chromium
 
       - name: Browser flow test (keyboard only, with axe)
+        env:
+          CLAMAV_ADDRESS: 127.0.0.1:3310
         run: pnpm test:e2e
 
       - name: Collect service diagnostics
         if: always()
         run: |
           docker compose --file infra/docker-compose.yml logs --no-color
-          cat "$RUNNER_TEMP/relaygrid-api.log" "$RUNNER_TEMP/relaygrid-worker.log" "$RUNNER_TEMP/relaygrid-web.log" || true
+          cat "$RUNNER_TEMP/relaygrid-api.log" "$RUNNER_TEMP/relaygrid-worker.log" "$RUNNER_TEMP/relaygrid-web.log" "$RUNNER_TEMP/relaygrid-scanner.log" || true
 
       - name: Stop local service stack
         if: always()

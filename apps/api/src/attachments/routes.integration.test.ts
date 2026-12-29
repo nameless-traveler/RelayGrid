@@ -3,10 +3,16 @@ import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
+  eicar,
+  startFakeClamd,
+  type FakeClamd,
+} from '../testing/fake-clamd.js';
+import {
   createTenantWorld,
   type TenantWorld,
 } from '../testing/tenant-harness.js';
 
+import { createClamAvScanner } from './scanner.js';
 import { createS3Storage } from './storage.js';
 
 // Against real object storage (`pnpm services:up` starts RustFS): only it can
@@ -318,5 +324,99 @@ describe('attachments', () => {
     expect((await remove('oli')).statusCode).toBe(404);
     expect((await get('ada', `${url}/download`)).statusCode).toBe(404);
     expect((await fetch(address)).status).toBe(404);
+  });
+});
+
+// Real storage, and a stand-in for the scanner.
+describe('attachments with a virus scanner', () => {
+  let world: TenantWorld;
+  let clamd: FakeClamd;
+  let org: string;
+  let files: string;
+
+  const post = (url: string, payload: object = {}) =>
+    world.request('ada', { method: 'POST', url: `${org}${url}`, payload });
+  const made = async (url: string, payload: object, key: string) =>
+    ((await post(url, payload)).json() as Record<string, { id: string }>)[key]!
+      .id;
+
+  const send = async (body: string) => {
+    const started = await post(files, {
+      fileName: 'a.txt',
+      contentType: 'text/plain',
+      sizeBytes: body.length,
+    });
+    const { attachmentId, upload } = started.json() as Upload;
+    const sent = await fetch(upload.url, {
+      method: 'PUT',
+      headers: upload.headers,
+      body,
+    });
+    expect(sent.status).toBe(200);
+
+    return attachmentId;
+  };
+  const complete = (id: string) => post(`/attachments/${id}/complete`);
+  const isThere = async (id: string) => {
+    const list = await world.request('ada', { url: `${org}${files}` });
+    const download = await world.request('ada', {
+      url: `${org}/attachments/${id}/download`,
+    });
+
+    return [
+      (list.json() as { items: { id: string }[] }).items.some(
+        (item) => item.id === id,
+      ),
+      download.statusCode,
+    ];
+  };
+
+  beforeAll(async () => {
+    await storage.createBucket(webOrigin);
+    clamd = await startFakeClamd();
+    world = await createTenantWorld({
+      storage,
+      scanner: createClamAvScanner({ host: '127.0.0.1', port: clamd.port }),
+    });
+    org = `/v1/orgs/${world.acme.slug}`;
+    const initiative = `/initiatives/${await made('/initiatives', { name: 'Launch' }, 'initiative')}`;
+    const workstream = `${initiative}/workstreams/${await made(`${initiative}/workstreams`, { name: 'App' }, 'workstream')}`;
+    files = `/checkpoints/${await made(`${workstream}/checkpoints`, { title: 'Scan' }, 'checkpoint')}/attachments`;
+  });
+
+  afterAll(async () => {
+    await world?.close();
+    await clamd?.close();
+  });
+
+  it('adds a clean file, after the scanner saw all of it', async () => {
+    const id = await send('all passed');
+
+    expect((await complete(id)).statusCode).toBe(200);
+    expect(clamd.scanned.at(-1)!.toString()).toBe('all passed');
+    expect(await isThere(id)).toEqual([true, 200]);
+  });
+
+  it('never lists or serves an infected file', async () => {
+    const id = await send(eicar);
+
+    expect((await complete(id)).statusCode).toBe(422);
+    expect(await isThere(id)).toEqual([false, 404]);
+    // Its bytes are gone, so trying again finds nothing.
+    expect((await complete(id)).statusCode).toBe(400);
+    expect((await post(`/attachments/${id}/cancel`)).statusCode).toBe(204);
+  });
+
+  it('holds a file back while the scanner is down, and takes it afterwards', async () => {
+    const id = await send('later');
+    const { port } = clamd;
+    await clamd.close();
+
+    expect((await complete(id)).statusCode).toBe(503);
+    expect(await isThere(id)).toEqual([false, 404]);
+
+    clamd = await startFakeClamd({ port });
+    expect((await complete(id)).statusCode).toBe(200);
+    expect(await isThere(id)).toEqual([true, 200]);
   });
 });

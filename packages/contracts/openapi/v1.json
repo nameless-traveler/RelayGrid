@@ -2946,7 +2946,7 @@
       "post": {
         "operationId": "completeAttachment",
         "summary": "Confirm an upload",
-        "description": "Only whoever started it. The file is listed from then on; calling again changes nothing. `400` when it has not arrived.",
+        "description": "Only whoever started it. The file is listed from then on; calling again changes nothing. `400` when it has not arrived. Where the server has a virus scanner, the file is scanned first.",
         "tags": [
           "Attachments"
         ],
@@ -2989,8 +2989,14 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "422": {
+            "$ref": "#/components/responses/FileInfected"
+          },
           "500": {
             "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ScanUnavailable"
           }
         }
       }
@@ -3507,10 +3513,15 @@
             "items": {
               "$ref": "#/components/schemas/Attachment"
             }
+          },
+          "virusScanning": {
+            "type": "boolean",
+            "description": "Whether a file is checked for viruses before it is added."
           }
         },
         "required": [
-          "items"
+          "items",
+          "virusScanning"
         ]
       },
       "AttachmentResponse": {
@@ -6064,6 +6075,50 @@
               "error": {
                 "code": "attachment_limit_reached",
                 "message": "A checkpoint holds at most 20 files.",
+                "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+              }
+            }
+          }
+        }
+      },
+      "FileInfected": {
+        "description": "The virus scan found a threat in the file, so it was not added (`file_infected`). `cancel` frees its place.",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            },
+            "example": {
+              "error": {
+                "code": "file_infected",
+                "message": "The virus scan found a threat in the file, so it was not added.",
+                "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+              }
+            }
+          }
+        }
+      },
+      "ScanUnavailable": {
+        "description": "The file could not be checked for viruses, so it was not added (`scan_unavailable`). `complete` may be tried again.",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            },
+            "example": {
+              "error": {
+                "code": "scan_unavailable",
+                "message": "The file could not be checked for viruses. Try again later.",
                 "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
               }
             }

@@ -104,7 +104,10 @@ export default async function CheckpointPage({ params, searchParams }: Props) {
     checkpoint.id,
     cursor,
   );
-  const files = await fetchAttachments(orgSlug, checkpoint.id);
+  const { items: files, virusScanning } = await fetchAttachments(
+    orgSlug,
+    checkpoint.id,
+  );
   // Only owners and operators may read the members (and change the checkpoint).
   const members = canManageInitiatives(organization.role)
     ? await fetchMembers(orgSlug)
@@ -213,6 +216,7 @@ export default async function CheckpointPage({ params, searchParams }: Props) {
             checkpoint.assigneeUserIds.includes(user.id))
         }
         canDelete={members !== undefined}
+        virusScanning={virusScanning}
       />
       <RecordList
         id="checks"

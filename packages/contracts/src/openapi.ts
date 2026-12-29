@@ -222,6 +222,16 @@ const errorResponses = {
     'attachment_limit_reached',
     'A checkpoint holds at most 20 files.',
   ),
+  FileInfected: errorResponse(
+    'The virus scan found a threat in the file, so it was not added (`file_infected`). `cancel` frees its place.',
+    'file_infected',
+    'The virus scan found a threat in the file, so it was not added.',
+  ),
+  ScanUnavailable: errorResponse(
+    'The file could not be checked for viruses, so it was not added (`scan_unavailable`). `complete` may be tried again.',
+    'scan_unavailable',
+    'The file could not be checked for viruses. Try again later.',
+  ),
   PayloadTooLarge: errorResponse(
     'The request body is larger than the server accepts.',
     'payload_too_large',
@@ -1091,7 +1101,7 @@ const operations: readonly OperationSpec[] = [
     operationId: 'completeAttachment',
     summary: 'Confirm an upload',
     description:
-      'Only whoever started it. The file is listed from then on; calling again changes nothing. `400` when it has not arrived.',
+      'Only whoever started it. The file is listed from then on; calling again changes nothing. `400` when it has not arrived. Where the server has a virus scanner, the file is scanned first.',
     tag: 'Attachments',
     pathParameters: ['orgSlug', 'attachmentId'],
     success: {
@@ -1099,7 +1109,14 @@ const operations: readonly OperationSpec[] = [
       description: 'The file.',
       schema: attachmentResponseSchema,
     },
-    errors: ['ValidationFailed', 'Unauthenticated', 'Forbidden', 'NotFound'],
+    errors: [
+      'ValidationFailed',
+      'Unauthenticated',
+      'Forbidden',
+      'NotFound',
+      'FileInfected',
+      'ScanUnavailable',
+    ],
   },
   {
     method: 'post',
@@ -1329,7 +1346,9 @@ function buildOperation(spec: OperationSpec): JsonObject {
           AttachmentLimitReached: 409,
           PayloadTooLarge: 413,
           UnsupportedMediaType: 415,
+          FileInfected: 422,
           InternalError: 500,
+          ScanUnavailable: 503,
         }[name],
       ),
     }))

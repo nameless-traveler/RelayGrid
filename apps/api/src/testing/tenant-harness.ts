@@ -43,6 +43,7 @@ export { pathsInRouteTable };
 
 export type ApiServer = ReturnType<typeof createApiServer>;
 export type TestResponse = Awaited<ReturnType<ApiServer['inject']>>;
+import type { VirusScanner } from '../attachments/scanner.js';
 import type { ObjectStorage } from '../attachments/storage.js';
 import { createFakeStorage } from './fake-storage.js';
 
@@ -90,9 +91,11 @@ export async function createTenantWorld({
   // The stream says where things stand and ends, so a request completes.
   changeStream = { lifetimeMs: 0 },
   storage = createFakeStorage(),
+  scanner,
 }: {
   changeStream?: ChangeStreamTiming;
   storage?: ObjectStorage;
+  scanner?: VirusScanner;
 } = {}): Promise<TenantWorld> {
   const database = await createTestDatabase({ prefix: 'relaygrid_tenant_it' });
   const sessions = new Map<string, AuthenticatedSession>();
@@ -115,6 +118,7 @@ export async function createTenantWorld({
     files: {
       attachments: createAttachmentRepository(db),
       storage,
+      scanner,
     },
     dependencies: createDependencyRepository(db),
     checks: createReadinessCheckRepository(db),

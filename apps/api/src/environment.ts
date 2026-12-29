@@ -10,9 +10,38 @@ const logLevelSchema = z.enum([
   'trace',
 ]);
 
+/** `host:port`, or empty. */
+const clamavAddressSchema = z
+  .union([
+    z.literal(''),
+    z
+      .string()
+      .regex(
+        /^(\[[\da-f:]+\]|[^\s:/[\]]+):\d{1,5}$/i,
+        'Use host:port, for example localhost:3310',
+      ),
+  ])
+  .transform((value) => {
+    if (value === '') return undefined;
+
+    const colon = value.lastIndexOf(':');
+
+    return {
+      host: value.slice(0, colon).replace(/^\[|\]$/g, ''),
+      port: Number(value.slice(colon + 1)),
+    };
+  })
+  .pipe(
+    z
+      .object({ host: z.string(), port: z.number().int().min(1).max(65_535) })
+      .optional(),
+  );
+
 const apiConfigurationSchema = z.object({
   AUTH_BASE_URL: z.string().url(),
   AUTH_SECRET: z.string().min(32),
+  // The virus scanner. Unset, uploads are not scanned.
+  CLAMAV_ADDRESS: clamavAddressSchema.optional(),
   DATABASE_URL: z.string().url(),
   HOST: z.string().min(1).default('0.0.0.0'),
   LOG_LEVEL: logLevelSchema.default('info'),
@@ -32,10 +61,22 @@ const apiConfigurationSchema = z.object({
   WEB_BASE_URL: z.string().url(),
 });
 
+const apiEnvironmentSchema = apiConfigurationSchema.superRefine(
+  ({ NODE_ENV, CLAMAV_ADDRESS }, context) => {
+    if (NODE_ENV === 'production' && !CLAMAV_ADDRESS) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CLAMAV_ADDRESS'],
+        message: 'is required in production, where every upload is scanned',
+      });
+    }
+  },
+);
+
 export type ApiConfiguration = z.infer<typeof apiConfigurationSchema>;
 
 export function loadApiConfiguration(
   environment: EnvironmentValues,
 ): ApiConfiguration {
-  return parseEnvironment(apiConfigurationSchema, environment);
+  return parseEnvironment(apiEnvironmentSchema, environment);
 }

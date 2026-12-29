@@ -1,3 +1,5 @@
+import type { Readable } from 'node:stream';
+
 import {
   CopyObjectCommand,
   CreateBucketCommand,
@@ -25,7 +27,7 @@ export interface ObjectStorage {
   /** An address that accepts one `PUT` of exactly this type and size. */
   uploadUrl(key: string, file: StoredObject, seconds: number): Promise<string>;
   /**
-   * Moves an upload to a key that no upload address can write, and says what
+   * Copies an upload to a key that no upload address can write, and says what
    * arrived. Null when nothing did. Only the given type is kept: any other
    * header the uploader sent, such as `Content-Encoding`, is dropped.
    */
@@ -34,6 +36,8 @@ export interface ObjectStorage {
     to: string,
     contentType: string,
   ): Promise<StoredObject | null>;
+  /** The object's bytes. Destroy the stream when done with it. */
+  read(key: string): Promise<Readable>;
   /** An address that downloads the object under this file name. */
   downloadUrl(key: string, fileName: string, seconds: number): Promise<string>;
   remove(key: string): Promise<void>;
@@ -125,12 +129,19 @@ export function createS3Storage({
       const head = await client.send(
         new HeadObjectCommand({ Bucket: bucket, Key: to }),
       );
-      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: from }));
-
       return {
         sizeBytes: head.ContentLength ?? 0,
         contentType: head.ContentType ?? '',
       };
+    },
+
+    async read(key) {
+      const { Body } = await client.send(
+        new GetObjectCommand({ Bucket: bucket, Key: key }),
+      );
+
+      // In Node the body of a response is a stream.
+      return Body as Readable;
     },
 
     downloadUrl(key, fileName, seconds) {

@@ -8,7 +8,7 @@ These are gaps in the product. Close them before real users arrive.
 
 - **Email cannot log in to a provider.** The API and worker take `SMTP_HOST` and `SMTP_PORT` only, with no user name or password. Sign-in is by email, so this blocks a real deployment unless the mail server accepts mail from the hosts without authentication.
 - **The sign-in rate limit does not hold.** The API does not know which forwarded client address to trust. Without an `X-Forwarded-For` header all visitors share one limit, so a few requests block sign-in for everyone for a while. A client that sends a new address each time is not limited at all ([ADR 0009](adr/0009-serve-web-and-api-from-one-origin.md)).
-- **Uploads are not scanned for viruses.**
+- **The API does not finish requests in hand when it stops** (see Deploy, step 5).
 - **Error reports and traces have never reached a real Sentry project or collector.**
 
 ## What runs
@@ -21,6 +21,7 @@ These are gaps in the product. Close them before real users arrive.
 | PostgreSQL 18  | managed or self-run                                             |                                                |
 | Redis          | the worker checks it for readiness and stores nothing in it yet |                                                |
 | Object storage | S3-compatible, with bucket CORS and lifecycle rules             |                                                |
+| Virus scanner  | ClamAV (`clamd`) over TCP, with 4 GB of memory recommended      | 3310, private                                  |
 | Mail           | SMTP                                                            |                                                |
 
 The `pnpm start` scripts of the API and worker need an `.env` file, so on a host that passes settings as environment variables use the `node` commands above.
@@ -33,11 +34,12 @@ Each `apps/*/.env.example` and `packages/db/.env.example` lists the variables; a
 - `AUTH_BASE_URL` and `WEB_BASE_URL` are the public web address. `API_INTERNAL_URL` is read when the web app is **built**, so moving the API means building the web app again.
 - Generate new values for `AUTH_SECRET` (at least 32 characters), the role passwords, and the storage keys, and keep them in the host's secret store. Never use the example values.
 - Give the web app `STORAGE_ORIGIN`, the public address of the storage. The browser uploads there.
+- Give the API `CLAMAV_ADDRESS` (`host:port`). It does not start in production without it. `clamd` has no authentication or encryption, so only the API may reach it. Keep its signature updates running and its version supported ([end-of-life policy](https://docs.clamav.net/faq/faq-eol.html)).
 
 In front of the apps:
 
 - Terminate TLS, send `Strict-Transport-Security` (the apps do not), and serve over HTTP/2: each open tab holds one change stream.
-- Expose only the web app. The API and worker ports stay private.
+- Expose only the web app. The API, worker, and scanner ports stay private.
 - Run **one API process**. Each process keeps its own rate-limit counts and its own key for the change stream, so with several the limit is multiplied and pages reload more than they need to.
 - Keep web server logs restricted: if the API is down, a sign-in link with its token is logged there.
 
@@ -118,6 +120,7 @@ Logs are JSON lines. An error answer carries a `correlationId`; search the API l
 | No sign-in email                                         | the mail server, then the API log                                                                                     |
 | Sign-in answers `429`                                    | the shared rate limit above                                                                                           |
 | Notifications or reminders are late                      | the worker's log, and as the owner: `select count(*), min(created_at) from outbox_events where delivered_at is null;` |
+| Uploads answer `503 scan_unavailable`                    | the scanner: is it running, loaded, and reachable at `CLAMAV_ADDRESS`; the API log has the cause                      |
 | Uploads fail in the browser                              | `STORAGE_ORIGIN`, the bucket's CORS rule, and that storage is served over `https`                                     |
 
 A reminder email that keeps failing is dropped after a day, and only the worker's log says so.
