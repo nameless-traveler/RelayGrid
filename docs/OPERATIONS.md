@@ -6,10 +6,8 @@ How to deploy, roll back, migrate, back up, recover, and handle an incident. No 
 
 These are gaps in the product. Close them before real users arrive.
 
-- **Email cannot log in to a provider.** The API and worker take `SMTP_HOST` and `SMTP_PORT` only, with no user name or password. Sign-in is by email, so this blocks a real deployment unless the mail server accepts mail from the hosts without authentication.
-- **The sign-in rate limit does not hold.** The API does not know which forwarded client address to trust. Without an `X-Forwarded-For` header all visitors share one limit, so a few requests block sign-in for everyone for a while. A client that sends a new address each time is not limited at all ([ADR 0009](adr/0009-serve-web-and-api-from-one-origin.md)).
-- **The API does not finish requests in hand when it stops** (see Deploy, step 5).
 - **Error reports and traces have never reached a real Sentry project or collector.**
+- **Mail has never gone through a real provider.** Login and TLS were tried against a local server.
 
 ## What runs
 
@@ -34,14 +32,25 @@ Each `apps/*/.env.example` and `packages/db/.env.example` lists the variables; a
 - `AUTH_BASE_URL` and `WEB_BASE_URL` are the public web address. `API_INTERNAL_URL` is read when the web app is **built**, so moving the API means building the web app again.
 - Generate new values for `AUTH_SECRET` (at least 32 characters), the role passwords, and the storage keys, and keep them in the host's secret store. Never use the example values.
 - Give the web app `STORAGE_ORIGIN`, the public address of the storage. The browser uploads there.
+- Give the API and the worker `SMTP_HOST`, `SMTP_PORT`, and, if the provider wants a login, `SMTP_USER` and `SMTP_PASSWORD` (both or neither). Port 465 uses TLS from the start. Any other port must offer STARTTLS with a certificate the host trusts, or nothing is sent; for a private certificate authority set `NODE_EXTRA_CA_CERTS`.
+- Give the API `CLIENT_IP_HEADER`, the header your front proxy puts the client's address in. It does not start in production without it. See "Client addresses" below.
 - Give the API `CLAMAV_ADDRESS` (`host:port`). It does not start in production without it. `clamd` has no authentication or encryption, so only the API may reach it. Keep its signature updates running and its version supported ([end-of-life policy](https://docs.clamav.net/faq/faq-eol.html)).
 
 In front of the apps:
 
 - Terminate TLS, send `Strict-Transport-Security` (the apps do not), and serve over HTTP/2: each open tab holds one change stream.
-- Expose only the web app. The API, worker, and scanner ports stay private.
+- Expose only the web app, and only through the front proxy. The API, worker, and scanner ports stay private.
 - Run **one API process**. Each process keeps its own rate-limit counts and its own key for the change stream, so with several the limit is multiplied and pages reload more than they need to.
 - Keep web server logs restricted: if the API is down, a sign-in link with its token is logged there.
+
+### Client addresses
+
+The sign-in limit (5 requests a minute for each client; an IPv6 client is its /64) counts by the **last** value of `CLIENT_IP_HEADER`. The web app passes headers on as they are, so the front proxy must write the address itself:
+
+- `x-forwarded-for` when the proxy appends the address it saw, as most do;
+- or a header the proxy always overwrites, such as `x-real-ip` or your host's own.
+
+With a second proxy or a CDN in front of the first, use the header that holds the visitor's address; the last `x-forwarded-for` value would be the CDN's, shared by many. If the proxy passes a client's header through, or the web app can be reached around it, a client can pick its own address and is not limited. Check this after every change to what is in front (deploy step 6).
 
 ## Database owner
 
@@ -60,8 +69,12 @@ From a commit on `main` with green CI:
 2. Back up the database (below) if the release has a new file in `packages/db/drizzle`.
 3. Migrate, from one place only: `DATABASE_URL=<owner> RUNTIME_ROLE_PASSWORD=<...> RELAY_ROLE_PASSWORD=<...> pnpm db:migrate`.
 4. First time, and when `WEB_BASE_URL` or the bucket changes: `node apps/api/dist/attachments/setup-storage.js` with the API's settings. It **replaces** the bucket's CORS and lifecycle rules.
-5. Restart the API, then the worker, then the web app. The API stops at once on `SIGTERM` when telemetry is off, so requests in flight can fail; deploy at a quiet time or drain it first.
-6. Check: `/health/ready` on all three; `GET <web address>/v1/me` without a cookie answers `401` (the web app's own health check does not test the API); sign in and receive the email.
+5. Restart the API, then the worker, then the web app. On `SIGTERM` the API takes no new connections, answers the requests in hand, and exits; after 25 seconds it exits anyway with code 1. Give the host's kill timeout at least 30 seconds. With one API process, requests fail until the new one is ready.
+6. Check: `/health/ready` on all three; `GET <web address>/v1/me` without a cookie answers `401` (the web app's own health check does not test the API); sign in and receive the email. Then, from outside, ask for a sign-in link seven times with a different made-up `X-Forwarded-For` and `CLIENT_IP_HEADER` each time: the last two must answer `429`.
+
+   ```bash
+   for i in 1 2 3 4 5 6 7; do curl -s -o /dev/null -w '%{http_code}\n' -H 'content-type: application/json' -H 'origin: <web address>' -H "x-forwarded-for: 198.51.100.$i" -H "<CLIENT_IP_HEADER>: 198.51.100.$i" -d '{"email":"<yours>"}' <web address>/api/auth/sign-in/magic-link; done
+   ```
 
 ## Migrations
 
@@ -117,8 +130,8 @@ Logs are JSON lines. An error answer carries a `correlationId`; search the API l
 | Pages show an error, `/v1/*` answers `500` in plain text | the API process and its log                                                                                           |
 | API `/health/ready` is `503`                             | PostgreSQL, and that the `relaygrid_app` password matches                                                             |
 | Worker `/health/ready` is `503`                          | PostgreSQL, Redis, and the `relaygrid_relay` password                                                                 |
-| No sign-in email                                         | the mail server, then the API log                                                                                     |
-| Sign-in answers `429`                                    | the shared rate limit above                                                                                           |
+| No sign-in email                                         | the mail server and `SMTP_*`; the API log names a refused login or a failed TLS upgrade                               |
+| Sign-in answers `429` for many people                    | `CLIENT_IP_HEADER`: they are being counted as one client. The API log warns when it finds no address                  |
 | Notifications or reminders are late                      | the worker's log, and as the owner: `select count(*), min(created_at) from outbox_events where delivered_at is null;` |
 | Uploads answer `503 scan_unavailable`                    | the scanner: is it running, loaded, and reachable at `CLAMAV_ADDRESS`; the API log has the cause                      |
 | Uploads fail in the browser                              | `STORAGE_ORIGIN`, the bucket's CORS rule, and that storage is served over `https`                                     |

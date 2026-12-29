@@ -1,3 +1,4 @@
+import { smtpConnection } from '@relaygrid/config';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createReminderMailer, MailError } from './mailer.js';
@@ -13,8 +14,11 @@ function mailer() {
   const sendMail = vi.fn().mockResolvedValue(undefined);
   const send = createReminderMailer(
     {
-      host: 'localhost',
-      port: 1025,
+      connection: smtpConnection({
+        SMTP_HOST: 'localhost',
+        SMTP_PORT: 1025,
+        NODE_ENV: 'test',
+      }),
       from: 'Relaygrid <no-reply@relaygrid.local>',
       webBaseUrl: 'http://localhost:3000',
     },

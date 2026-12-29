@@ -11,6 +11,12 @@ export interface AuthenticatedSession {
 }
 
 /**
+ * The request header that carries the client's address to the auth system, for
+ * its sign-in limit. The API sets it itself and drops one a caller sends.
+ */
+export const clientAddressHeader = 'x-relaygrid-client-ip';
+
+/**
  * What the API needs from the authentication system. The Better Auth
  * implementation lives in `better-auth.ts`; routes depend only on this, so
  * they can be tested with a fake.

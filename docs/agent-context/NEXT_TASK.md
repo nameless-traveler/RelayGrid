@@ -40,8 +40,9 @@ Proposed; the owner may change them. One branch and one pull request each, in or
 3. `rg-010/observability`: done.
 4. `rg-010/operations`: done ([`OPERATIONS.md`](../OPERATIONS.md), which lists what is missing for a first deployment).
 5. `rg-010/upload-scanning`: done ([ADR 0010](../adr/0010-scan-uploads-with-clamav.md)).
-6. `rg-010/production-gaps` (**next**, asked for by the owner): SMTP login (user, password, and TLS for the API and worker), a sign-in rate limit that counts each client and cannot be dodged with a forged header, and an API that finishes requests in hand before it stops. [`OPERATIONS.md`](../OPERATIONS.md), "Before the first deployment", says what is wrong today.
-7. `rg-010/release-review`: critical journeys in CI, a security review, and an accessibility pass.
+6. `rg-010/production-gaps`: done.
+7. `rg-010/scan-in-worker` (**next**, asked for by the owner): the worker scans uploads instead of the API, so file bytes no longer pass through the API. It needs a migration for the scan status, narrow access to attachments for the worker (a row-level-security change), and a "being checked" state on the checkpoint page. It replaces the decision in [ADR 0010](../adr/0010-scan-uploads-with-clamav.md) with a new ADR.
+8. `rg-010/release-review`: critical journeys in CI, a security review, and an accessibility pass.
 
 ## Asked for later
 

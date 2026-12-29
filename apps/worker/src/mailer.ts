@@ -1,9 +1,9 @@
+import type { SmtpConnection } from '@relaygrid/config';
 import type { EmailReminder, SendReminder } from '@relaygrid/db';
 import { createTransport, type Transporter } from 'nodemailer';
 
 export interface ReminderMailerOptions {
-  host: string;
-  port: number;
+  connection: SmtpConnection;
   /** RFC 5322 sender, for example `Relaygrid <no-reply@example.com>`. */
   from: string;
   /** The web app's origin. */
@@ -52,20 +52,11 @@ export class MailError extends Error {
 
 /**
  * Sends a reminder over SMTP (Mailpit locally), in plain text and HTML. The
- * subject names no record, since it shows on lock screens. Credentials and TLS
- * settings arrive with the production email provider.
+ * subject names no record, since it shows on lock screens.
  */
 export function createReminderMailer(
-  { from, host, port, webBaseUrl }: ReminderMailerOptions,
-  transport: MailTransport = createTransport({
-    host,
-    port,
-    secure: port === 465,
-    // A server that does not answer must not hold up the queue for long.
-    connectionTimeout: 5000,
-    greetingTimeout: 5000,
-    socketTimeout: 10_000,
-  }),
+  { from, connection, webBaseUrl }: ReminderMailerOptions,
+  transport: MailTransport = createTransport(connection),
 ): SendReminder {
   return async ({ to, reason, title, organizationSlug }) => {
     const headline = headlines[reason];

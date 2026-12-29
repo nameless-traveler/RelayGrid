@@ -4,7 +4,11 @@ import { schema, type Database } from '@relaygrid/db';
 import { betterAuth } from 'better-auth';
 import { magicLink } from 'better-auth/plugins';
 
-import type { AuthPort, SendMagicLink } from './port.js';
+import {
+  clientAddressHeader,
+  type AuthPort,
+  type SendMagicLink,
+} from './port.js';
 
 export interface BetterAuthPortOptions {
   database: Database;
@@ -16,6 +20,8 @@ export interface BetterAuthPortOptions {
   sendMagicLink: SendMagicLink;
   /** Where Better Auth's own messages go; it prints them otherwise. */
   logger?: Logger;
+  /** Better Auth limits requests in production only; a test turns it on. */
+  rateLimit?: boolean;
 }
 
 /** Magic links are valid for five minutes and work once. */
@@ -28,6 +34,7 @@ export function createBetterAuthPort({
   sendMagicLink,
   webBaseURL,
   logger,
+  rateLimit,
 }: BetterAuthPortOptions): AuthPort {
   const auth = betterAuth({
     appName: 'Relaygrid',
@@ -47,6 +54,7 @@ export function createBetterAuthPort({
     }),
     baseURL,
     secret,
+    ...(rateLimit !== undefined && { rateLimit: { enabled: rateLimit } }),
     trustedOrigins: [webBaseURL],
     database: drizzleAdapter(database, {
       provider: 'pg',
@@ -55,6 +63,9 @@ export function createBetterAuthPort({
     }),
     advanced: {
       database: { generateId: 'uuid' },
+      // The one header the API sets itself (`plugin.ts`). `X-Forwarded-For`
+      // is not read here, since a caller can send it.
+      ipAddress: { ipAddressHeaders: [clientAddressHeader] },
       // Better Auth skips its callback-URL and origin checks in test
       // environments unless this is set. Pin it so tests exercise the same
       // protection as production: a link with an untrusted callback is refused.

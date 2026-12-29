@@ -233,3 +233,72 @@ describe('magic-link sign-in', () => {
     expect(me.statusCode).toBe(401);
   });
 });
+
+describe('the sign-in limit', () => {
+  let database: TestDatabase;
+  let server: ReturnType<typeof createApiServer>;
+
+  beforeAll(async () => {
+    database = await createTestDatabase({ prefix: 'relaygrid_limit_it' });
+    server = createApiServer({
+      logger: createLogger({ level: 'silent', service: 'api' }),
+      // A header the front proxy overwrites.
+      clientIpHeader: 'x-real-ip',
+      auth: createBetterAuthPort({
+        baseURL: apiUrl,
+        database: database.runtime.db,
+        secret: 'integration-test-secret-with-at-least-32-chars',
+        sendMagicLink: () => Promise.resolve(),
+        webBaseURL: webUrl,
+        // Off outside production unless asked for.
+        rateLimit: true,
+      }),
+    });
+    await server.ready();
+  });
+
+  afterAll(async () => {
+    await server?.close();
+    await database?.drop();
+  });
+
+  const ask = async (headers: Record<string, string>) =>
+    (
+      await server.inject({
+        method: 'POST',
+        url: '/api/auth/sign-in/magic-link',
+        headers: {
+          'content-type': 'application/json',
+          origin: webUrl,
+          ...headers,
+        },
+        payload: JSON.stringify({ email: 'limit@example.com' }),
+      })
+    ).statusCode;
+  const times = async (
+    count: number,
+    headers: (i: number) => Record<string, string>,
+  ) => {
+    const answers = [];
+    for (let i = 0; i < count; i++) answers.push(await ask(headers(i)));
+
+    return answers;
+  };
+
+  it('counts each client, whatever the client claims to be', async () => {
+    const fiveThenRefused = [200, 200, 200, 200, 200, 429, 429];
+
+    // One client, claiming a new address each time in the headers it can send.
+    await expect(
+      times(7, (i) => ({
+        'x-real-ip': '203.0.113.1',
+        'x-forwarded-for': `198.51.100.${i}`,
+        'x-relaygrid-client-ip': `192.0.2.${i}`,
+      })),
+    ).resolves.toEqual(fiveThenRefused);
+    // Another client has a count of its own.
+    await expect(
+      times(7, () => ({ 'x-real-ip': '203.0.113.2' })),
+    ).resolves.toEqual(fiveThenRefused);
+  });
+});

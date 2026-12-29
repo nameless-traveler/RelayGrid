@@ -41,6 +41,8 @@ export interface ApiServerOptions {
   readinessChecks?: readonly ReadinessCheck[];
   /** Enables sign-in and protected routes when provided. */
   auth?: AuthPort;
+  /** The header the front proxy puts the client's address in. */
+  clientIpHeader?: string | undefined;
   /** Enables the organization routes; needs `auth` for the session guard. */
   organizations?: OrganizationService;
   /** Adds the activity route inside the organization routes. */
@@ -113,6 +115,7 @@ function traceRequests(server: ApiFastifyInstance, telemetry: Telemetry): void {
 
 export function createApiServer({
   auth,
+  clientIpHeader,
   activity,
   inbox,
   changeStream,
@@ -151,7 +154,7 @@ export function createApiServer({
   });
 
   if (auth) {
-    const requireSession = registerAuth(server, auth);
+    const requireSession = registerAuth(server, auth, clientIpHeader);
 
     if (organizations) {
       registerOrganizationRoutes(server, {

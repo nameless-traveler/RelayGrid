@@ -13,6 +13,7 @@ import {
   createOrganizationRepository,
   createWorkstreamRepository,
 } from '@relaygrid/db';
+import { smtpConnection } from '@relaygrid/config';
 import {
   createLogger,
   reportCrashes,
@@ -29,6 +30,7 @@ import {
 import { createMagicLinkMailer } from './auth/mailer.js';
 import { loadApiConfiguration } from './environment.js';
 import { createApiServer } from './server.js';
+import { stopOnSignals } from './shutdown.js';
 
 // Outside `main`, so that a failure to start is reported too.
 let telemetry: Telemetry | undefined;
@@ -53,9 +55,8 @@ async function main(): Promise<void> {
     secret: configuration.AUTH_SECRET,
     sendMagicLink: createMagicLinkMailer({
       from: configuration.MAIL_FROM,
-      host: configuration.SMTP_HOST,
+      connection: smtpConnection(configuration),
       linkLifetimeMinutes: magicLinkLifetimeSeconds / 60,
-      port: configuration.SMTP_PORT,
     }),
     webBaseURL: configuration.WEB_BASE_URL,
   });
@@ -85,6 +86,7 @@ async function main(): Promise<void> {
     activity: createActivityRepository(database.db),
     inbox: createInboxRepository(database.db),
     auth,
+    clientIpHeader: configuration.CLIENT_IP_HEADER,
     checkpoints: createCheckpointRepository(database.db),
     dependencies: createDependencyRepository(database.db),
     checks: createReadinessCheckRepository(database.db),
@@ -103,16 +105,7 @@ async function main(): Promise<void> {
   server.addHook('onClose', () => database.close());
   server.addHook('onClose', () => storage.close());
 
-  // Send what is waiting, then let the signal end the process as before.
-  if (telemetry.enabled) {
-    for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-      process.once(signal, () => {
-        void telemetry
-          ?.flush()
-          .finally(() => process.kill(process.pid, signal));
-      });
-    }
-  }
+  stopOnSignals(server, { logger, telemetry });
 
   await server.listen({
     host: configuration.HOST,
