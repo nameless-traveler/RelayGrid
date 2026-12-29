@@ -1,6 +1,6 @@
 # ADR 0010: Scan uploads with ClamAV while they are confirmed
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0011](0011-scan-uploads-in-the-worker.md)
 - **Date:** 2026-12-29
 - **Owners:** nameless-traveler
 

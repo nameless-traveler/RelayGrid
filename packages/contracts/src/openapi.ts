@@ -222,16 +222,6 @@ const errorResponses = {
     'attachment_limit_reached',
     'A checkpoint holds at most 20 files.',
   ),
-  FileInfected: errorResponse(
-    'The virus scan found a threat in the file, so it was not added (`file_infected`). `cancel` frees its place.',
-    'file_infected',
-    'The virus scan found a threat in the file, so it was not added.',
-  ),
-  ScanUnavailable: errorResponse(
-    'The file could not be checked for viruses, so it was not added (`scan_unavailable`). `complete` may be tried again.',
-    'scan_unavailable',
-    'The file could not be checked for viruses. Try again later.',
-  ),
   PayloadTooLarge: errorResponse(
     'The request body is larger than the server accepts.',
     'payload_too_large',
@@ -1060,7 +1050,8 @@ const operations: readonly OperationSpec[] = [
     path: '/v1/orgs/{orgSlug}/checkpoints/{checkpointId}/attachments',
     operationId: 'listAttachments',
     summary: 'List the files of a checkpoint',
-    description: 'Every member, oldest first; at most 20.',
+    description:
+      'Every member, oldest first; at most 20 `ready` files. The caller also gets their own that are `checking` or `refused`.',
     tag: 'Attachments',
     pathParameters: ['orgSlug', 'checkpointId'],
     success: {
@@ -1101,7 +1092,7 @@ const operations: readonly OperationSpec[] = [
     operationId: 'completeAttachment',
     summary: 'Confirm an upload',
     description:
-      'Only whoever started it. The file is listed from then on; calling again changes nothing. `400` when it has not arrived. Where the server has a virus scanner, the file is scanned first.',
+      'Only whoever started it. The file is listed from then on; calling again changes nothing. `400` when it has not arrived. Where the server has a virus scanner, the answer is `checking` and the file is listed for others once it passes.',
     tag: 'Attachments',
     pathParameters: ['orgSlug', 'attachmentId'],
     success: {
@@ -1109,14 +1100,7 @@ const operations: readonly OperationSpec[] = [
       description: 'The file.',
       schema: attachmentResponseSchema,
     },
-    errors: [
-      'ValidationFailed',
-      'Unauthenticated',
-      'Forbidden',
-      'NotFound',
-      'FileInfected',
-      'ScanUnavailable',
-    ],
+    errors: ['ValidationFailed', 'Unauthenticated', 'Forbidden', 'NotFound'],
   },
   {
     method: 'post',
@@ -1124,7 +1108,7 @@ const operations: readonly OperationSpec[] = [
     operationId: 'cancelUpload',
     summary: 'Give up an upload that did not finish',
     description:
-      'Only whoever started it. Its place among the files of the checkpoint is free again. `404` once the upload is confirmed.',
+      'Only whoever started it, also to remove a file that is being checked or was refused. Its place among the files of the checkpoint is free again. `404` once the file is `ready`.',
     tag: 'Attachments',
     pathParameters: ['orgSlug', 'attachmentId'],
     success: { status: '204', description: 'The place is free.' },
@@ -1346,9 +1330,7 @@ function buildOperation(spec: OperationSpec): JsonObject {
           AttachmentLimitReached: 409,
           PayloadTooLarge: 413,
           UnsupportedMediaType: 415,
-          FileInfected: 422,
           InternalError: 500,
-          ScanUnavailable: 503,
         }[name],
       ),
     }))

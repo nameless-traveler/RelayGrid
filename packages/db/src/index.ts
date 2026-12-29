@@ -160,8 +160,14 @@ export * from './schema.js';
 export * as schema from './schema.js';
 export {
   createAttachmentRepository,
+  createUploadScanRepository,
+  scanRequested,
   type Attachment,
   type AttachmentRepository,
+  type AttachmentStatus,
+  type OwnUpload,
+  type PendingScan,
+  type UploadScanRepository,
   type CreateAttachmentResult,
   type NewAttachment,
   type StoredAttachment,

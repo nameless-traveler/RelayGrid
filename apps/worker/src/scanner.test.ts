@@ -4,11 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import {
-  eicar,
-  startFakeClamd,
-  type FakeClamd,
-} from '../testing/fake-clamd.js';
+import { eicar, startFakeClamd, type FakeClamd } from './testing/fake-clamd.js';
 
 import { createClamAvScanner } from './scanner.js';
 

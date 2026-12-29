@@ -3,16 +3,10 @@ import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
-  eicar,
-  startFakeClamd,
-  type FakeClamd,
-} from '../testing/fake-clamd.js';
-import {
   createTenantWorld,
   type TenantWorld,
 } from '../testing/tenant-harness.js';
 
-import { createClamAvScanner } from './scanner.js';
 import { createS3Storage } from './storage.js';
 
 // Against real object storage (`pnpm services:up` starts RustFS): only it can
@@ -327,96 +321,171 @@ describe('attachments', () => {
   });
 });
 
-// Real storage, and a stand-in for the scanner.
-describe('attachments with a virus scanner', () => {
+// With a virus scanner the API takes the file and leaves it for the worker,
+// whose side is `apps/worker/src/scan.integration.test.ts`.
+describe('attachments waiting for a virus scan', () => {
   let world: TenantWorld;
-  let clamd: FakeClamd;
   let org: string;
   let files: string;
+  let checkpointId: string;
 
-  const post = (url: string, payload: object = {}) =>
-    world.request('ada', { method: 'POST', url: `${org}${url}`, payload });
+  const post = (as: string, url: string, payload: object = {}) =>
+    world.request(as, { method: 'POST', url: `${org}${url}`, payload });
   const made = async (url: string, payload: object, key: string) =>
-    ((await post(url, payload)).json() as Record<string, { id: string }>)[key]!
-      .id;
-
-  const send = async (body: string) => {
-    const started = await post(files, {
-      fileName: 'a.txt',
-      contentType: 'text/plain',
-      sizeBytes: body.length,
-    });
-    const { attachmentId, upload } = started.json() as Upload;
-    const sent = await fetch(upload.url, {
+    (
+      (await post('ada', url, payload)).json() as Record<string, { id: string }>
+    )[key]!.id;
+  const file = (fileName: string) => ({
+    fileName,
+    contentType: 'text/plain',
+    sizeBytes: 4,
+  });
+  const start = async (name = 'a.txt') =>
+    (await post('ada', files, file(name))).json() as Upload;
+  const submit = async (name = 'a.txt') => {
+    const { attachmentId, upload } = await start(name);
+    await fetch(upload.url, {
       method: 'PUT',
       headers: upload.headers,
-      body,
+      body: 'text',
     });
-    expect(sent.status).toBe(200);
-
-    return attachmentId;
-  };
-  const complete = (id: string) => post(`/attachments/${id}/complete`);
-  const isThere = async (id: string) => {
-    const list = await world.request('ada', { url: `${org}${files}` });
-    const download = await world.request('ada', {
-      url: `${org}/attachments/${id}/download`,
+    const response = await post('ada', `/attachments/${attachmentId}/complete`);
+    expect(response.json()).toMatchObject({
+      attachment: { status: 'checking' },
     });
 
-    return [
-      (list.json() as { items: { id: string }[] }).items.some(
-        (item) => item.id === id,
-      ),
-      download.statusCode,
-    ];
+    return { attachmentId, upload };
   };
+  const seenBy = async (as: string) =>
+    (
+      (await world.request(as, { url: `${org}${files}` })).json() as {
+        items: { id: string; status: string }[];
+      }
+    ).items.map(({ id, status }) => ({ id, status }));
+  const row = async (id: string) =>
+    (
+      await world.database.owner.pool.query<{
+        uploaded_at: Date | null;
+        object_key: string | null;
+        pending_object_key: string | null;
+      }>(
+        'select uploaded_at, object_key, pending_object_key from attachments where id = $1',
+        [id],
+      )
+    ).rows[0];
 
   beforeAll(async () => {
     await storage.createBucket(webOrigin);
-    clamd = await startFakeClamd();
-    world = await createTenantWorld({
-      storage,
-      scanner: createClamAvScanner({ host: '127.0.0.1', port: clamd.port }),
-    });
+    world = await createTenantWorld({ storage, virusScanning: true });
     org = `/v1/orgs/${world.acme.slug}`;
     const initiative = `/initiatives/${await made('/initiatives', { name: 'Launch' }, 'initiative')}`;
     const workstream = `${initiative}/workstreams/${await made(`${initiative}/workstreams`, { name: 'App' }, 'workstream')}`;
-    files = `/checkpoints/${await made(`${workstream}/checkpoints`, { title: 'Scan' }, 'checkpoint')}/attachments`;
+    checkpointId = await made(
+      `${workstream}/checkpoints`,
+      { title: 'Scan' },
+      'checkpoint',
+    );
+    files = `/checkpoints/${checkpointId}/attachments`;
   });
 
   afterAll(async () => {
     await world?.close();
-    await clamd?.close();
   });
 
-  it('adds a clean file, after the scanner saw all of it', async () => {
-    const id = await send('all passed');
+  it('is kept aside, asked about, and shown to its uploader only', async () => {
+    const { attachmentId, upload } = await submit();
 
-    expect((await complete(id)).statusCode).toBe(200);
-    expect(clamd.scanned.at(-1)!.toString()).toBe('all passed');
-    expect(await isThere(id)).toEqual([true, 200]);
+    expect(await seenBy('ada')).toEqual([
+      { id: attachmentId, status: 'checking' },
+    ]);
+    // Not even another owner or operator, and nobody can download it.
+    expect(await seenBy('oli')).toEqual([]);
+    for (const as of ['ada', 'oli']) {
+      const download = await world.request(as, {
+        url: `${org}/attachments/${attachmentId}/download`,
+      });
+      expect(download.statusCode).toBe(404);
+    }
+    const stored = await row(attachmentId);
+    expect(stored).toMatchObject({ uploaded_at: null, object_key: null });
+    expect(stored!.pending_object_key).toMatch(/^files\//);
+
+    const events = await world.database.owner.pool.query(
+      `select type, payload from outbox_events where payload->>'attachmentId' = $1`,
+      [attachmentId],
+    );
+    expect(events.rows).toEqual([
+      { type: 'attachment.submitted', payload: { attachmentId, checkpointId } },
+    ]);
+
+    // Sending again changes neither the copy nor what is asked.
+    await fetch(upload.url, {
+      method: 'PUT',
+      headers: upload.headers,
+      body: 'else',
+    });
+    await post('ada', `/attachments/${attachmentId}/complete`);
+    expect(await row(attachmentId)).toEqual(stored);
+
+    await post('ada', `/attachments/${attachmentId}/cancel`);
   });
 
-  it('never lists or serves an infected file', async () => {
-    const id = await send(eicar);
+  it('is removed with its copy when the uploader gives it up', async () => {
+    const { attachmentId } = await submit();
+    const key = (await row(attachmentId))!.pending_object_key!;
+    const cancel = (as: string) =>
+      post(as, `/attachments/${attachmentId}/cancel`);
 
-    expect((await complete(id)).statusCode).toBe(422);
-    expect(await isThere(id)).toEqual([false, 404]);
-    // Its bytes are gone, so trying again finds nothing.
-    expect((await complete(id)).statusCode).toBe(400);
-    expect((await post(`/attachments/${id}/cancel`)).statusCode).toBe(204);
+    expect((await cancel('oli')).statusCode).toBe(404);
+    expect((await cancel('ada')).statusCode).toBe(204);
+    expect(await row(attachmentId)).toBeUndefined();
+    const address = await storage.downloadUrl(key, 'a.txt', 60);
+    expect((await fetch(address)).status).toBe(404);
   });
 
-  it('holds a file back while the scanner is down, and takes it afterwards', async () => {
-    const id = await send('later');
-    const { port } = clamd;
-    await clamd.close();
+  it('keeps its place however long the scan takes, unlike a refused one', async () => {
+    const waiting = await submit('waiting.txt');
+    const refused = await submit('refused.txt');
+    const abandoned = await start('abandoned.txt');
+    const sql = (text: string, id: string) =>
+      world.database.owner.pool.query(text, [id]);
+    await sql(
+      `update attachments set created_at = now() - interval '2 days' where id = $1`,
+      waiting.attachmentId,
+    );
+    await sql(
+      `update attachments set created_at = now() - interval '16 minutes' where id = $1`,
+      abandoned.attachmentId,
+    );
+    await sql(
+      `update attachments set pending_object_key = null, refused_at = now() where id = $1`,
+      refused.attachmentId,
+    );
+    const left = async () => {
+      // Every new upload tidies the checkpoint first.
+      const next = await start('next.txt');
+      await post('ada', `/attachments/${next.attachmentId}/cancel`);
 
-    expect((await complete(id)).statusCode).toBe(503);
-    expect(await isThere(id)).toEqual([false, 404]);
+      return (await seenBy('ada')).map(({ status }) => status);
+    };
 
-    clamd = await startFakeClamd({ port });
-    expect((await complete(id)).statusCode).toBe(200);
-    expect(await isThere(id)).toEqual([true, 200]);
+    await expect(left()).resolves.toEqual(['checking', 'refused']);
+    expect(await row(abandoned.attachmentId)).toBeUndefined();
+
+    // A refused file takes no place among the twenty; a waiting one does.
+    for (let i = 0; i < 19; i++) {
+      const next = await post('ada', files, file(`${i}.txt`));
+      expect(next.statusCode).toBe(201);
+    }
+    expect((await post('ada', files, file('last.txt'))).statusCode).toBe(409);
+    await world.database.owner.pool.query(
+      `delete from attachments where pending_object_key is null and refused_at is null`,
+    );
+
+    await sql(
+      `update attachments set refused_at = now() - interval '25 hours' where id = $1`,
+      refused.attachmentId,
+    );
+    await expect(left()).resolves.toEqual(['checking']);
   });
 });

@@ -109,6 +109,7 @@ function arrange(role: string, workstreamId = 'w1', assignees = [me]) {
 
 const storedFile = (uploadedByUserId: string | null) => ({
   id: 'f1',
+  status: 'ready' as const,
   checkpointId: 'c1',
   fileName: 'berth.pdf',
   contentType: 'application/pdf',

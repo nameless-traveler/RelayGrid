@@ -10,3 +10,4 @@ export {
   type SmtpConnection,
   type SmtpSettings,
 } from './smtp.js';
+export { clamavAddressSchema, s3Settings } from './uploads.js';

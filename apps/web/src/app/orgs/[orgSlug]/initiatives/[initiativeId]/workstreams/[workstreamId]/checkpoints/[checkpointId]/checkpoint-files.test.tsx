@@ -10,7 +10,13 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }));
 import { CheckpointFiles } from './checkpoint-files';
 
 const attachmentId = '22222222-2222-4222-8222-222222222222';
-const files = [{ id: 'f1', name: 'berth.pdf', facts: '2 KB' }];
+const ready = {
+  id: 'f1',
+  name: 'berth.pdf',
+  facts: '2 KB',
+  status: 'ready' as const,
+};
+const files = [ready];
 const api = '/v1/orgs/acme';
 const started = {
   attachmentId,
@@ -20,6 +26,19 @@ const started = {
     expiresAt: '2026-12-27T00:05:00.000Z',
   },
 };
+
+const completed = (status: 'ready' | 'checking') => ({
+  attachment: {
+    id: attachmentId,
+    status,
+    checkpointId: '33333333-3333-4333-8333-333333333333',
+    fileName: 'a.txt',
+    contentType: 'text/plain',
+    sizeBytes: 2,
+    uploadedByUserId: null,
+    createdAt: '2026-12-27T00:00:00.000Z',
+  },
+});
 
 const fetchMock = vi.fn<typeof fetch>();
 const assign = vi.fn();
@@ -46,13 +65,14 @@ function show(
     canAdd?: boolean;
     canDelete?: boolean;
     virusScanning?: boolean;
+    files?: Parameters<typeof CheckpointFiles>[0]['files'];
   } = {},
 ) {
   render(
     <CheckpointFiles
       slug="acme"
       checkpointId="c1"
-      files={files}
+      files={props.files ?? files}
       canAdd={props.canAdd ?? true}
       canDelete={props.canDelete ?? true}
       virusScanning={props.virusScanning ?? false}
@@ -90,7 +110,7 @@ describe('CheckpointFiles', () => {
   it('asks for an address, sends the file to storage, and confirms', async () => {
     const user = show();
     const file = text('Run.TXT');
-    answers([201, started], [200], [200, {}]);
+    answers([201, started], [200], [200, completed('ready')]);
 
     await add(user, file);
 
@@ -191,7 +211,7 @@ describe('CheckpointFiles', () => {
         arrive = resolve;
       }),
     );
-    answers([204], [200, {}]);
+    answers([204], [200, completed('ready')]);
 
     await add(user, text('a.txt'));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
@@ -221,22 +241,119 @@ describe('CheckpointFiles', () => {
     expect(screen.getByText(sentence, { exact: false })).toBeDefined();
   });
 
+  it('says that a file taken for a scan is being checked, not added', async () => {
+    const user = show({ virusScanning: true });
+    answers([201, started], [200], [200, completed('checking')]);
+
+    await add(user, text('a.txt'));
+
+    expect(
+      await screen.findByText('a.txt is being checked for viruses.'),
+    ).toBeDefined();
+    expect(screen.queryByText('a.txt is added.')).toBeNull();
+    expect(router.refresh).toHaveBeenCalled();
+  });
+
+  it('announces a scan that ended before the list was read again', async () => {
+    const props = {
+      slug: 'acme',
+      checkpointId: 'c1',
+      canAdd: true,
+      canDelete: true,
+      virusScanning: true,
+    };
+    const view = render(<CheckpointFiles {...props} files={[]} />);
+    const user = userEvent.setup({ applyAccept: false });
+    answers([201, started], [200], [200, completed('checking')]);
+    await add(user, text('a.txt'));
+    await screen.findByText('a.txt is being checked for viruses.');
+
+    view.rerender(
+      <CheckpointFiles
+        {...props}
+        files={[{ ...ready, id: attachmentId, name: 'a.txt' }]}
+      />,
+    );
+
+    expect(
+      await screen.findByText('a.txt passed the virus check and is added.'),
+    ).toBeDefined();
+    expect(
+      screen.queryByText('a.txt is being checked for viruses.'),
+    ).toBeNull();
+  });
+
   it.each([
-    [422, 'file_infected', 'found a threat in that file'],
-    [503, 'scan_unavailable', 'could not check the file for viruses'],
-  ])(
-    'says why a file was refused with a %s, even when cancelling fails',
-    async (status, code, message) => {
-      const user = show({ virusScanning: true });
-      const error = { code, message: 'server words', correlationId: 'c' };
-      answers([201, started], [200], [status, { error }], new Error('offline'));
+    ['checking', 'Being checked for viruses.'],
+    ['refused', 'Refused: the virus check found a threat.'],
+  ] as const)(
+    'offers only removal of a file that is %s',
+    async (status, sentence) => {
+      const user = show({ files: [{ ...ready, status }] });
+      answers([204]);
 
-      await add(user, text('a.txt'));
+      expect(screen.getByText(sentence, { exact: false })).toBeDefined();
+      for (const name of ['Download berth.pdf', 'Delete berth.pdf']) {
+        expect(screen.queryByRole('button', { name })).toBeNull();
+      }
 
-      const shown = await alerted();
-      expect(shown).toContain(message);
-      expect(shown).not.toContain('server words');
-      expect(calls()[3]).toBe(`POST ${api}/attachments/${attachmentId}/cancel`);
+      await user.click(
+        screen.getByRole('button', { name: 'Remove berth.pdf' }),
+      );
+
+      expect(await screen.findByText('berth.pdf is removed.')).toBeDefined();
+      expect(calls()).toEqual([`POST ${api}/attachments/f1/cancel`]);
+    },
+  );
+
+  it.each([
+    [404, undefined],
+    [500, 'We could not delete the file.'],
+  ])('handles a %s on removing such a file', async (status, message) => {
+    const user = show({ files: [{ ...ready, status: 'checking' }] });
+    answers([status]);
+
+    await user.click(screen.getByRole('button', { name: 'Remove berth.pdf' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+
+    if (message) {
+      expect(await alerted()).toContain(message);
+    } else {
+      await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+      expect(screen.queryByRole('alert')).toBeNull();
+    }
+  });
+
+  it.each([
+    ['ready', 'berth.pdf passed the virus check and is added.'],
+    ['refused', 'berth.pdf was refused by the virus check.'],
+  ] as const)(
+    'announces a scan that ends as %s, without moving focus',
+    async (status, news) => {
+      const props = {
+        slug: 'acme',
+        checkpointId: 'c1',
+        canAdd: true,
+        canDelete: true,
+        virusScanning: true,
+      };
+      const view = render(
+        <CheckpointFiles
+          {...props}
+          files={[{ ...ready, status: 'checking' }]}
+        />,
+      );
+      const before = document.activeElement;
+      expect(screen.queryByText(news)).toBeNull();
+
+      // The page was read again.
+      view.rerender(
+        <CheckpointFiles {...props} files={[{ ...ready, status }]} />,
+      );
+
+      expect(await screen.findByText(news)).toBeDefined();
+      expect(screen.getByText(news).getAttribute('aria-live')).toBe('polite');
+      expect(document.activeElement).toBe(before);
     },
   );
 

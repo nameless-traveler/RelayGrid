@@ -39,6 +39,48 @@ describe('loadWorkerConfiguration', () => {
     ).toThrow('SMTP_USER');
   });
 
+  const storage = {
+    S3_ENDPOINT: 'http://localhost:9000',
+    S3_REGION: 'us-east-1',
+    S3_BUCKET: 'relaygrid-uploads',
+    S3_ACCESS_KEY_ID: 'relaygrid',
+    S3_SECRET_ACCESS_KEY: 'relaygrid-local-password',
+  };
+
+  it('scans nothing, and needs no storage, without a scanner address', () => {
+    expect(
+      loadWorkerConfiguration({ ...requiredEnvironment, CLAMAV_ADDRESS: '' })
+        .CLAMAV_ADDRESS,
+    ).toBeUndefined();
+  });
+
+  it('needs the storage as soon as it is to scan', () => {
+    const scanning = {
+      ...requiredEnvironment,
+      CLAMAV_ADDRESS: 'clamav:3310',
+    };
+
+    expect(
+      loadWorkerConfiguration({ ...scanning, ...storage }).CLAMAV_ADDRESS,
+    ).toEqual({ host: 'clamav', port: 3310 });
+
+    for (const name of Object.keys(storage)) {
+      expect(() =>
+        loadWorkerConfiguration({ ...scanning, ...storage, [name]: '' }),
+      ).toThrow(`${name}: is required to scan uploads`);
+    }
+  });
+
+  it('does not start in production without a scanner', () => {
+    expect(() =>
+      loadWorkerConfiguration({
+        ...requiredEnvironment,
+        ...storage,
+        NODE_ENV: 'production',
+      }),
+    ).toThrow('CLAMAV_ADDRESS: is required in production');
+  });
+
   it('rejects malformed datastore URLs', () => {
     expect(() =>
       loadWorkerConfiguration({

@@ -2829,7 +2829,7 @@
       "get": {
         "operationId": "listAttachments",
         "summary": "List the files of a checkpoint",
-        "description": "Every member, oldest first; at most 20.",
+        "description": "Every member, oldest first; at most 20 `ready` files. The caller also gets their own that are `checking` or `refused`.",
         "tags": [
           "Attachments"
         ],
@@ -2946,7 +2946,7 @@
       "post": {
         "operationId": "completeAttachment",
         "summary": "Confirm an upload",
-        "description": "Only whoever started it. The file is listed from then on; calling again changes nothing. `400` when it has not arrived. Where the server has a virus scanner, the file is scanned first.",
+        "description": "Only whoever started it. The file is listed from then on; calling again changes nothing. `400` when it has not arrived. Where the server has a virus scanner, the answer is `checking` and the file is listed for others once it passes.",
         "tags": [
           "Attachments"
         ],
@@ -2989,14 +2989,8 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
-          "422": {
-            "$ref": "#/components/responses/FileInfected"
-          },
           "500": {
             "$ref": "#/components/responses/InternalError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ScanUnavailable"
           }
         }
       }
@@ -3005,7 +2999,7 @@
       "post": {
         "operationId": "cancelUpload",
         "summary": "Give up an upload that did not finish",
-        "description": "Only whoever started it. Its place among the files of the checkpoint is free again. `404` once the upload is confirmed.",
+        "description": "Only whoever started it, also to remove a file that is being checked or was refused. Its place among the files of the checkpoint is free again. `404` once the file is `ready`.",
         "tags": [
           "Attachments"
         ],
@@ -3446,6 +3440,15 @@
             "type": "string",
             "format": "uuid"
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "checking",
+              "refused"
+            ],
+            "description": "Only a `ready` file can be downloaded. `checking` waits for the virus scan and `refused` did not pass it; only the uploader sees those."
+          },
           "checkpointId": {
             "type": "string",
             "format": "uuid"
@@ -3480,6 +3483,7 @@
         },
         "required": [
           "id",
+          "status",
           "checkpointId",
           "fileName",
           "contentType",
@@ -6075,50 +6079,6 @@
               "error": {
                 "code": "attachment_limit_reached",
                 "message": "A checkpoint holds at most 20 files.",
-                "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
-              }
-            }
-          }
-        }
-      },
-      "FileInfected": {
-        "description": "The virus scan found a threat in the file, so it was not added (`file_infected`). `cancel` frees its place.",
-        "headers": {
-          "x-request-id": {
-            "$ref": "#/components/headers/RequestId"
-          }
-        },
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/ErrorBody"
-            },
-            "example": {
-              "error": {
-                "code": "file_infected",
-                "message": "The virus scan found a threat in the file, so it was not added.",
-                "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
-              }
-            }
-          }
-        }
-      },
-      "ScanUnavailable": {
-        "description": "The file could not be checked for viruses, so it was not added (`scan_unavailable`). `complete` may be tried again.",
-        "headers": {
-          "x-request-id": {
-            "$ref": "#/components/headers/RequestId"
-          }
-        },
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/ErrorBody"
-            },
-            "example": {
-              "error": {
-                "code": "scan_unavailable",
-                "message": "The file could not be checked for viruses. Try again later.",
                 "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
               }
             }

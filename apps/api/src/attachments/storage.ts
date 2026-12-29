@@ -1,5 +1,3 @@
-import type { Readable } from 'node:stream';
-
 import {
   CopyObjectCommand,
   CreateBucketCommand,
@@ -36,8 +34,6 @@ export interface ObjectStorage {
     to: string,
     contentType: string,
   ): Promise<StoredObject | null>;
-  /** The object's bytes. Destroy the stream when done with it. */
-  read(key: string): Promise<Readable>;
   /** An address that downloads the object under this file name. */
   downloadUrl(key: string, fileName: string, seconds: number): Promise<string>;
   remove(key: string): Promise<void>;
@@ -133,15 +129,6 @@ export function createS3Storage({
         sizeBytes: head.ContentLength ?? 0,
         contentType: head.ContentType ?? '',
       };
-    },
-
-    async read(key) {
-      const { Body } = await client.send(
-        new GetObjectCommand({ Bucket: bucket, Key: key }),
-      );
-
-      // In Node the body of a response is a stream.
-      return Body as Readable;
     },
 
     downloadUrl(key, fileName, seconds) {

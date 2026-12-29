@@ -1,5 +1,3 @@
-import { Readable } from 'node:stream';
-
 import { createLogger } from '@relaygrid/observability';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,6 +14,7 @@ const organizationId = '11111111-1111-4111-8111-111111111111';
 
 const record = {
   id,
+  status: 'ready' as const,
   checkpointId: id,
   fileName: 'a.txt',
   contentType: 'text/plain',
@@ -29,12 +28,13 @@ const file = { fileName: 'a.txt', contentType: 'text/plain', sizeBytes: 1 };
 describe('attachment routes', () => {
   const servers = new Set<ReturnType<typeof createApiServer>>();
 
-  function createServer(role = 'contributor', { scanning = false } = {}) {
+  function createServer(role = 'contributor', { virusScanning = false } = {}) {
     const attachments = {
       list: vi.fn(),
       get: vi.fn(),
       create: vi.fn(),
       findOwn: vi.fn(),
+      submit: vi.fn(),
       confirm: vi.fn(),
       cancel: vi.fn(),
       remove: vi.fn(),
@@ -43,10 +43,8 @@ describe('attachment routes', () => {
       uploadUrl: vi.fn(() => Promise.resolve('http://storage.test/up')),
       downloadUrl: vi.fn(() => Promise.resolve('http://storage.test/down')),
       keep: vi.fn(),
-      read: vi.fn(() => Promise.resolve(Readable.from(['x']))),
       remove: vi.fn<(key: string) => Promise<void>>(() => Promise.resolve()),
     };
-    const scanner = { scan: vi.fn() };
     const auth: AuthPort = {
       handle: () => Promise.resolve(new Response('ok')),
       getSession: () =>
@@ -71,12 +69,12 @@ describe('attachment routes', () => {
       files: {
         attachments,
         storage,
-        ...(scanning && { scanner }),
+        virusScanning,
       } as unknown as AttachmentRoutesOptions,
     });
     servers.add(server);
 
-    return { server, attachments, storage, scanner };
+    return { server, attachments, storage };
   }
 
   afterEach(async () => {
@@ -118,6 +116,10 @@ describe('attachment routes', () => {
     });
   });
 
+  const reserved = { ...record, state: 'reserved' };
+  const ready = { ...record, state: 'ready' };
+  const incoming = `incoming/${organizationId}/${id}`;
+
   it('confirms only what arrived as it was asked for', async () => {
     const { server, attachments, storage } = createServer('owner');
     const complete = () =>
@@ -126,13 +128,15 @@ describe('attachment routes', () => {
     attachments.findOwn.mockResolvedValueOnce(null);
     expect((await complete()).statusCode).toBe(404);
 
-    attachments.findOwn.mockResolvedValue({ ...record, confirmed: false });
+    attachments.findOwn.mockResolvedValue(reserved);
     // The same upload, confirmed by a request just before this one.
     storage.keep.mockResolvedValueOnce(null);
     attachments.findOwn
-      .mockResolvedValueOnce({ ...record, confirmed: false })
-      .mockResolvedValueOnce({ ...record, confirmed: true });
-    expect((await complete()).statusCode).toBe(200);
+      .mockResolvedValueOnce(reserved)
+      .mockResolvedValueOnce(ready);
+    expect((await complete()).json()).toMatchObject({
+      attachment: { status: 'ready' },
+    });
     storage.keep.mockResolvedValueOnce(null);
     expect((await complete()).statusCode).toBe(400);
     storage.keep.mockResolvedValueOnce({ ...record, sizeBytes: 2 });
@@ -142,18 +146,118 @@ describe('attachment routes', () => {
 
     // The record cannot be confirmed, so the copy goes.
     storage.keep.mockResolvedValue(record);
+    const copy = () => storage.keep.mock.calls.at(-1)![1] as string;
     attachments.confirm.mockRejectedValueOnce(new Error('down'));
     expect((await complete()).statusCode).toBe(500);
+    expect(storage.remove).toHaveBeenLastCalledWith(copy());
     attachments.confirm.mockResolvedValueOnce(null);
     expect((await complete()).statusCode).toBe(404);
+    expect(storage.remove).toHaveBeenLastCalledWith(copy());
 
-    // Another request was first, so this copy goes.
-    attachments.confirm.mockResolvedValue(record);
+    // Another request was first, so this copy goes, and then the upload.
+    attachments.confirm.mockResolvedValueOnce(record);
+    attachments.findOwn
+      .mockResolvedValueOnce(reserved)
+      .mockResolvedValueOnce(ready);
+    storage.remove.mockClear();
     expect((await complete()).statusCode).toBe(200);
-    // Three more copies, and the upload only once one request has succeeded.
-    expect(storage.remove).toHaveBeenCalledTimes(6);
-    expect(storage.remove).toHaveBeenLastCalledWith(
-      `incoming/${organizationId}/${id}`,
+    expect(storage.remove.mock.calls).toEqual([[copy()], [incoming]]);
+
+    // This copy became the file: it stays.
+    attachments.confirm.mockImplementationOnce((_, __, objectKey) =>
+      Promise.resolve({ ...record, objectKey }),
+    );
+    attachments.findOwn
+      .mockResolvedValueOnce(reserved)
+      .mockResolvedValueOnce(ready);
+    storage.remove.mockClear();
+    expect((await complete()).statusCode).toBe(200);
+    expect(storage.remove.mock.calls).toEqual([[incoming]]);
+
+    // Deleted between the confirmation and the answer.
+    attachments.confirm.mockResolvedValueOnce(record);
+    attachments.findOwn
+      .mockResolvedValueOnce(reserved)
+      .mockResolvedValueOnce(null);
+    expect((await complete()).statusCode).toBe(404);
+  });
+
+  describe('with a virus scanner', () => {
+    function arrived() {
+      const made = createServer('owner', { virusScanning: true });
+      made.storage.keep.mockResolvedValue(record);
+      made.attachments.findOwn
+        .mockResolvedValueOnce(reserved)
+        .mockResolvedValue({ ...record, state: 'checking' });
+      const complete = () =>
+        made.server.inject({ method: 'POST', url: `${one}/complete` });
+      const copy = () => made.storage.keep.mock.calls[0]![1] as string;
+
+      return { ...made, complete, copy };
+    }
+
+    it('says so on the list', async () => {
+      const { server, attachments } = createServer('viewer', {
+        virusScanning: true,
+      });
+      attachments.list.mockResolvedValue([]);
+
+      expect((await server.inject(list)).json()).toEqual({
+        items: [],
+        virusScanning: true,
+      });
+    });
+
+    it('leaves the copy for the worker and answers checking', async () => {
+      const { complete, copy, attachments, storage } = arrived();
+      attachments.submit.mockResolvedValue(true);
+
+      const response = await complete();
+
+      expect(response.json()).toMatchObject({
+        attachment: { status: 'checking' },
+      });
+      expect(response.body).not.toContain('files/');
+      expect(attachments.submit.mock.calls[0]![2]).toBe(copy());
+      expect(attachments.confirm).not.toHaveBeenCalled();
+      // The copy stays; the upload it came from does not.
+      expect(storage.remove.mock.calls).toEqual([[incoming]]);
+    });
+
+    it('drops the copy of a request that was second', async () => {
+      const { complete, copy, attachments, storage } = arrived();
+      attachments.submit.mockResolvedValue(false);
+
+      expect((await complete()).statusCode).toBe(200);
+      expect(storage.remove.mock.calls).toEqual([[copy()], [incoming]]);
+    });
+
+    it('answers 404 when the reservation is gone', async () => {
+      const { complete, copy, attachments, storage } = arrived();
+      attachments.submit.mockResolvedValue(null);
+
+      expect((await complete()).statusCode).toBe(404);
+      expect(storage.remove.mock.calls).toEqual([[copy()]]);
+    });
+
+    it.each(['checking', 'refused'])(
+      'answers a file that is %s as it stands',
+      async (state) => {
+        const { server, attachments, storage } = createServer('owner', {
+          virusScanning: true,
+        });
+        attachments.findOwn.mockResolvedValue({ ...record, state });
+
+        const response = await server.inject({
+          method: 'POST',
+          url: `${one}/complete`,
+        });
+
+        expect(response.json()).toMatchObject({
+          attachment: { status: state },
+        });
+        expect(storage.keep).not.toHaveBeenCalled();
+      },
     );
   });
 
@@ -167,98 +271,25 @@ describe('attachment routes', () => {
     expect((await server.inject(`${one}/download`)).statusCode).toBe(404);
   });
 
-  describe('with a virus scanner', () => {
-    const incoming = `incoming/${organizationId}/${id}`;
-
-    function arrived() {
-      const made = createServer('owner', { scanning: true });
-      made.attachments.findOwn.mockResolvedValue({
-        ...record,
-        confirmed: false,
-      });
-      made.attachments.confirm.mockImplementation((_, __, objectKey) =>
-        Promise.resolve({ ...record, objectKey }),
-      );
-      made.storage.keep.mockResolvedValue(record);
-      const complete = () =>
-        made.server.inject({ method: 'POST', url: `${one}/complete` });
-      const copy = () => made.storage.keep.mock.calls[0]![1] as string;
-
-      return { ...made, complete, copy };
-    }
-
-    it('says so on the list', async () => {
-      const { server, attachments } = createServer('viewer', {
-        scanning: true,
-      });
-      attachments.list.mockResolvedValue([]);
-
-      expect((await server.inject(list)).json()).toEqual({
-        items: [],
-        virusScanning: true,
-      });
-    });
-
-    it('scans the copy that becomes the file, then confirms it', async () => {
-      const { complete, copy, storage, scanner, attachments } = arrived();
-      scanner.scan.mockResolvedValue('clean');
-
-      expect((await complete()).statusCode).toBe(200);
-      expect(storage.read).toHaveBeenCalledWith(copy());
-      expect(attachments.confirm.mock.calls[0]![2]).toBe(copy());
-      expect(storage.remove.mock.calls).toEqual([[incoming]]);
-    });
-
-    it('refuses an infected file and removes its bytes', async () => {
-      const { complete, copy, storage, scanner, attachments } = arrived();
-      scanner.scan.mockResolvedValue('infected');
-
-      const response = await complete();
-
-      expect(response.statusCode).toBe(422);
-      expect(response.json()).toMatchObject({
-        error: { code: 'file_infected' },
-      });
-      expect(attachments.confirm).not.toHaveBeenCalled();
-      expect(storage.remove.mock.calls).toEqual([[copy()], [incoming]]);
-    });
-
-    it.each(['scan', 'read'])(
-      'adds nothing when the %s fails, and keeps the upload for another try',
-      async (step) => {
-        const { complete, copy, storage, scanner, attachments } = arrived();
-        const down = new Error('down');
-        if (step === 'scan') scanner.scan.mockRejectedValue(down);
-        else storage.read.mockRejectedValue(down);
-        // Even when the copy cannot be removed either.
-        storage.remove.mockRejectedValueOnce(down);
-
-        const response = await complete();
-
-        expect(response.statusCode).toBe(503);
-        expect(response.json()).toMatchObject({
-          error: { code: 'scan_unavailable' },
-        });
-        expect(attachments.confirm).not.toHaveBeenCalled();
-        expect(storage.remove.mock.calls).toEqual([[copy()]]);
-      },
-    );
-  });
-
   it('frees the place of a failed upload, even when storage does not answer', async () => {
     const { server, attachments, storage } = createServer();
     const cancel = () =>
       server.inject({ method: 'POST', url: `${one}/cancel` });
-    attachments.cancel.mockResolvedValueOnce(false).mockResolvedValue(true);
+    attachments.cancel
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ pendingObjectKey: null })
+      .mockResolvedValueOnce({ pendingObjectKey: null })
+      .mockResolvedValue({ pendingObjectKey: 'files/waiting' });
     storage.remove.mockRejectedValueOnce(new Error('down'));
 
     expect((await cancel()).statusCode).toBe(404);
     expect(storage.remove).not.toHaveBeenCalled();
     expect((await cancel()).statusCode).toBe(204);
     expect((await cancel()).statusCode).toBe(204);
-    expect(storage.remove).toHaveBeenLastCalledWith(
-      `incoming/${organizationId}/${id}`,
-    );
+    expect(storage.remove).toHaveBeenLastCalledWith(incoming);
+    // One waiting for its scan: the copy goes too.
+    expect((await cancel()).statusCode).toBe(204);
+    expect(storage.remove).toHaveBeenLastCalledWith('files/waiting');
   });
 
   it('deletes, even when storage does not answer', async () => {

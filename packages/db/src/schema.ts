@@ -805,6 +805,10 @@ export const attachments = pgTable(
     uploadedAt: timestamp('uploaded_at', { withTimezone: true }),
     /** Where the confirmed file is; no upload address can write it. */
     objectKey: text('object_key'),
+    /** The copy the worker has yet to scan; nobody downloads from here. */
+    pendingObjectKey: text('pending_object_key'),
+    /** When the virus scan found a threat. The bytes are deleted. */
+    refusedAt: timestamp('refused_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (table) => [
@@ -825,6 +829,11 @@ export const attachments = pgTable(
     check(
       'attachments_confirmed_has_object',
       sql`(${table.uploadedAt} is null) = (${table.objectKey} is null)`,
+    ),
+    // Confirmed, waiting for the scan, or refused: one at most.
+    check(
+      'attachments_one_state',
+      sql`num_nonnulls(${table.uploadedAt}, ${table.pendingObjectKey}, ${table.refusedAt}) <= 1`,
     ),
     check(
       'attachments_file_name_valid',

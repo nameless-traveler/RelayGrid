@@ -1053,6 +1053,9 @@ test('an owner records readiness checks and a decision, and sees why the work is
       ),
     ).toBeVisible();
 
+    /** The worker scans, and the open page reads the list again by itself. */
+    const afterScan = { timeout: 30_000 };
+
     if (scanning) {
       // The EICAR test string, split so no scanner takes this file for it.
       const eicar = [
@@ -1065,11 +1068,16 @@ test('an owner records readiness checks and a decision, and sees why the work is
         buffer: Buffer.from(eicar),
       });
       await press('Upload');
-      await expect(files.getByRole('alert')).toContainText(
-        'found a threat in that file',
-      );
+      await expect(
+        files.getByText('Refused: the virus check found a threat.', {
+          exact: false,
+        }),
+      ).toBeVisible(afterScan);
+      await expect(
+        files.getByRole('button', { name: 'Download threat.txt' }),
+      ).toHaveCount(0);
       await expectAccessible(page);
-      await page.reload();
+      await press('Remove threat.txt');
       await expect(files.getByText('There are no files yet.')).toBeVisible();
     }
 
@@ -1079,7 +1087,9 @@ test('an owner records readiness checks and a decision, and sees why the work is
       buffer: Buffer.from('all passed'),
     });
     await press('Upload');
-    await expect(files.getByRole('status')).toHaveText('results.txt is added.');
+    await expect(
+      files.getByRole('button', { name: 'Download results.txt' }),
+    ).toBeVisible(afterScan);
     await expect(files.getByText('10 B · ')).toBeVisible();
 
     const downloading = page.waitForEvent('download');

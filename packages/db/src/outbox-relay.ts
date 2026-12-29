@@ -1,4 +1,4 @@
-import { and, asc, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
 
 import type { Database } from './client.js';
 import { outboxEvents } from './schema.js';
@@ -31,10 +31,12 @@ export interface OutboxRelay {
    * Claims up to `limit` pending events after `after`, hands each to `handle`,
    * and marks those it finished as delivered. Events another relay holds are
    * skipped. Delivery is at least once: `handle` must be safe to repeat.
+   * `only` and `except` take or leave one type of event, so that slow work
+   * gets a loop of its own.
    */
   deliverBatch(
     handle: (event: PendingEvent) => Promise<void>,
-    options: { after: number; limit: number },
+    options: { after: number; limit: number; only?: string; except?: string },
   ): Promise<RelayBatch>;
   /** Deletes events delivered more than 14 days ago; answers how many. */
   prune(): Promise<number>;
@@ -53,7 +55,7 @@ export function createOutboxRelay(db: Database): OutboxRelay {
       }
     },
 
-    deliverBatch(handle, { after, limit }) {
+    deliverBatch(handle, { after, limit, only, except }) {
       // The claim's locks last until this transaction ends.
       return db.transaction(async (tx) => {
         const claimed = await tx
@@ -66,7 +68,12 @@ export function createOutboxRelay(db: Database): OutboxRelay {
           })
           .from(outboxEvents)
           .where(
-            and(isNull(outboxEvents.deliveredAt), gt(outboxEvents.id, after)),
+            and(
+              isNull(outboxEvents.deliveredAt),
+              gt(outboxEvents.id, after),
+              only === undefined ? undefined : eq(outboxEvents.type, only),
+              except === undefined ? undefined : ne(outboxEvents.type, except),
+            ),
           )
           .orderBy(asc(outboxEvents.id))
           .limit(limit)
