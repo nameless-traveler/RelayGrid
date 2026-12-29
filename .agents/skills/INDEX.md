@@ -11,7 +11,7 @@ One line per skill. Open only the one that matches your task; do not read the ot
 
 - [`break-check`](verification/break-check/SKILL.md): break the code on purpose, one change at a time, and see a test fail. Use after you write or change tests.
 
-- [`real-run`](verification/real-run/SKILL.md): run the built app and drive it (Docker on the owner's machine, scripts in a sandbox). Use for any change to pages, auth, sessions, headers or the API.
+- [`real-run`](verification/real-run/SKILL.md): run the built app and drive it with the helper scripts (on the owner's machine or in a sandbox). Use for any change to pages, auth, sessions, headers or the API.
 - [`independent-review`](verification/independent-review/SKILL.md): patch delivery only: a subagent reviewer for a risky step.
 
 ## Adding a skill
@@ -22,4 +22,4 @@ Make one when you have done the same multi-step workflow several times, expect t
 2. Start the file with a `name` and a one-sentence `description` that says when to use it (and when not). Keep it to about 60 lines. Link to the page that holds a rule; do not copy the rule.
 3. If a step is mechanical, put it in `scripts/` next to `SKILL.md` and run it for real before you send the patch; say so in the pull request.
 4. Add one line to this index in the same patch. A skill that is not listed here will not be found.
-5. Send it as its own small patch, never inside a backlog step.
+5. Send it as its own pull request, never inside a backlog step.

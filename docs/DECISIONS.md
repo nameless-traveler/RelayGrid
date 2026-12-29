@@ -72,10 +72,8 @@ Step 1 built the API, step 2 the screens.
 
 ## How agents deliver
 
-| Date       | Decision                                                                                                       | Why                                            | Where                                  | Verified |
-| ---------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------- | -------- |
-| 2026-12-29 | The building agent (Kiro CLI) pushes its own branch, opens the pull request, fixes findings, and never merges. | It can run everything on the owner's machine   | [`AGENTS.md`](../AGENTS.md)            | ✓        |
-| 2026-12-29 | An outside reviewer judges each pull request and changes nothing.                                              | A second view, without two authors             | [`REVIEW.md`](agent-context/REVIEW.md) | ✓        |
-| 2026-12-29 | A pull request shows its commands, their results, and what was not verified.                                   | The review can rely on evidence                | [`AGENTS.md`](../AGENTS.md)            | ✓        |
-| 2026-12-29 | About 600 changed lines of hand-written source at most per pull request.                                       | A large one uses up the reviewer's usage limit | [`AGENTS.md`](../AGENTS.md)            |          |
-| 2026-12-29 | Commits carry no co-author line and name no model or assistant.                                                | The owner does not want assistants named       | [`AGENTS.md`](../AGENTS.md)            |          |
+| Date       | Decision                                                                                                       | Why                                          | Where                                  | Verified |
+| ---------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | -------------------------------------- | -------- |
+| 2026-12-29 | The building agent (Kiro CLI) pushes its own branch, opens the pull request, fixes findings, and never merges. | It can run everything on the owner's machine | [`AGENTS.md`](../AGENTS.md)            | ✓        |
+| 2026-12-29 | An outside reviewer judges each pull request and changes nothing.                                              | A second view, without two authors           | [`REVIEW.md`](agent-context/REVIEW.md) | ✓        |
+| 2026-12-29 | A pull request shows its commands, their results, and what was not verified.                                   | The review can rely on evidence              | [`AGENTS.md`](../AGENTS.md)            | ✓        |

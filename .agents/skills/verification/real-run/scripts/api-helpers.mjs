@@ -3,36 +3,48 @@
 // against the current build first, so a broken helper shows up before your checks.
 //   import { signInApi, call, check, psql, finish } from '<this folder>/api-helpers.mjs';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const BASE = 'http://localhost:3000';
-export const MAIL_FILE = '/var/tmp/rg-run/mail.jsonl';
-// The owner role that services.sh creates; it bypasses row-level security, so use it to read what was stored.
+// Mailpit, or the sink that services.sh starts in its place.
+const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:8025';
+const COMPOSE_FILE = fileURLToPath(
+  new URL('../../../../../infra/docker-compose.yml', import.meta.url),
+);
+// The local owner role; it bypasses row-level security, so use it to read what was stored.
 const OWNER_URL =
   process.env.DATABASE_URL ??
   'postgresql://relaygrid:relaygrid@127.0.0.1:5432/relaygrid';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const mails = () =>
-  readFileSync(MAIL_FILE, 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
+const mailpit = async (path) => {
+  const res = await fetch(`${MAILPIT}/api/v1/${path}`);
+  if (!res.ok) throw new Error(`Mailpit answered ${res.status} for ${path}`);
+  return res.json();
+};
 
-/** The magic link in the newest mail sent at or after `since` (a Date.now() value). */
-export async function linkAfter(since) {
+/** The magic link in the newest mail to `email` that arrived at or after `since` (a Date.now() value). */
+export async function linkAfter(email, since) {
+  // Better Auth stores and mails the address in lower case.
+  const address = email.toLowerCase();
   for (let i = 0; i < 40; i++) {
-    const mail = mails()
-      .filter((m) => m.at >= since)
-      .pop();
-    const hit = mail?.body.match(
-      /https?:\/\/localhost:3000\/api\/auth\/magic-link\/verify\?[^\s"<>]+/,
+    // Newest first. The mailbox is shared and never cleared, so match both.
+    const { messages } = await mailpit('messages');
+    const mail = messages.find(
+      (m) =>
+        Date.parse(m.Created) >= since &&
+        m.To.some((to) => to.Address.toLowerCase() === address),
     );
-    if (hit) return hit[0].replace(/&amp;/g, '&');
+    if (mail) {
+      const { Text } = await mailpit(`message/${mail.ID}`);
+      const hit = Text.match(
+        /https?:\/\/localhost:3000\/api\/auth\/magic-link\/verify\?[^\s"<>]+/,
+      );
+      if (hit) return hit[0].replace(/&amp;/g, '&');
+    }
     await sleep(250);
   }
-  throw new Error('no sign-in mail arrived');
+  throw new Error(`no sign-in mail for ${email} arrived at ${MAILPIT}`);
 }
 
 /** A name that is new on every run: slugs and emails persist in the database between runs. */
@@ -47,7 +59,9 @@ export async function signInApi(email) {
     body: JSON.stringify({ email, callbackURL: '/orgs' }),
   });
   if (!res.ok) throw new Error(`the magic-link request answered ${res.status}`);
-  const verified = await fetch(await linkAfter(since), { redirect: 'manual' });
+  const verified = await fetch(await linkAfter(email, since), {
+    redirect: 'manual',
+  });
   const cookie = verified.headers
     .getSetCookie()
     .map((c) => c.split(';')[0])
@@ -83,12 +97,30 @@ export const strip = (res) =>
     error: { ...res.json?.error, correlationId: undefined },
   });
 
-/** Run SQL as the owner role and return the trimmed text, rows by line, columns joined with "|". */
+/**
+ * Run SQL as the owner role and return the trimmed text, rows by line, columns joined with "|".
+ * Without an installed psql, it runs the one in the Compose PostgreSQL container.
+ */
 export function psql(sql) {
-  return execFileSync('psql', [OWNER_URL, '-At', '-F', '|', '-c', sql], {
-    encoding: 'utf8',
-    env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD ?? 'relaygrid' },
-  }).trim();
+  const query = ['-At', '-F', '|', '-c', sql];
+  const run = (command, args) =>
+    execFileSync(command, args, {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PGPASSWORD: process.env.PGPASSWORD ?? 'relaygrid',
+      },
+    }).trim();
+  try {
+    return run('psql', [OWNER_URL, ...query]);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    const { username, pathname } = new URL(OWNER_URL);
+    return run('docker', [
+      ...['compose', '--file', COMPOSE_FILE, 'exec', '-T', 'postgres'],
+      ...['psql', '-U', username, '-d', pathname.slice(1), ...query],
+    ]);
+  }
 }
 
 let failures = 0;

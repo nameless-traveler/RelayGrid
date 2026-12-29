@@ -9,9 +9,9 @@ The earlier patch-delivery rules are kept, unused, in `AGENTS.claude.md`, `docs/
 These come first and override everything below.
 
 1. **Deliver by pull request, and never merge.** Branch from the latest `origin/main`, push your own branch, and open the pull request with `gh` as a draft. Never push to `main`, force-push, merge or approve a pull request, or change repository settings, secrets, or branch protection. The owner merges.
-2. **One step, one pull request, one concern.** Keep it reviewable: about 600 changed lines of hand-written source at most, not counting tests, docs, generated files, and the lockfile. A bigger step is split where the first part stands alone, green and proven. Unrelated fixes go in the follow-ups.
+2. **One feature, one pull request.** It leaves every other feature working. Include more than one only when a single feature would break something by itself or would add rework later, and say why in the description. There is no line limit. Unrelated fixes go in the follow-ups.
 3. **Stop after each pull request.** Wait for the review and the merge. Fix review findings with new commits on the same branch. Do not start the next step until the owner says so.
-4. **Protect secrets and local data.** Never open, print, or commit a `.env` file (the `.env.example` files are fine). Never use `sudo`, and never drop, truncate, or reset the owner's development database. The `real-run` scripts and `clean-gate` are for a disposable sandbox: do not run them on the owner's machine.
+4. **Protect secrets and local data.** Never open, print, or commit a `.env` file (the `.env.example` files are fine). Never use `sudo`, and never drop, truncate, or reset the owner's development database. The `real-run` script `services.sh` and `clean-gate` are for a disposable sandbox: do not run them on the owner's machine.
 5. **Authorship.** The owner is the only author of every commit, under their own git identity. No `Co-Authored-By` line, no "Generated with" line, no model or assistant name, and no session link, in commits or pull requests, even if a tool default adds one.
 6. **Prove it, or say you did not.** Never write that something passes or works without having run it in this session. A pull request is ready for review only when its CI checks are green.
 7. **A pull request shows its proof.** Fill in every section of [the template](.github/pull_request_template.md): what changed, commands and their results, what was not verified, decisions, follow-ups.
@@ -35,7 +35,7 @@ Keep the product model focused on delivery dependencies, readiness, decisions, a
 
 Repeatable workflows live in `.agents/skills/<type>/<skill>/SKILL.md`, one folder per type (`delivery/`, `verification/`). Do not read that folder in general. When your task matches a workflow (break-checking tests, a real run), read `.agents/skills/INDEX.md`, open only the one skill that fits, and follow it. A skill never overrides the Hard rules or the Invariants; if it disagrees with this file, this file wins and the skill gets fixed.
 
-Make a skill when you have done the same multi-step workflow several times (not twice), expect to need it again, and it is not specific to one backlog step. Do not wait to be asked, and do not mix it into a step: it is its own small patch (Hard rules 1 to 3 apply), with its line in `INDEX.md` and a script that you ran for real if a step is mechanical. "Adding a skill" in the index says how.
+Make a skill when you have done the same multi-step workflow several times (not twice), expect to need it again, and it is not specific to one backlog step. Do not wait to be asked, and do not mix it into a step: it is its own pull request (Hard rules 1 to 3 apply), with its line in `INDEX.md` and a script that you ran for real if a step is mechanical. "Adding a skill" in the index says how.
 
 ## Invariants (never break)
 

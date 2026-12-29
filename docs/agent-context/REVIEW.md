@@ -8,7 +8,7 @@ The pull request number or link, and whether CI is green.
 
 ## What the reviewer checks
 
-1. The diff matches the step in [`NEXT_TASK.md`](NEXT_TASK.md), with one concern and nothing unrelated.
+1. The diff matches the step in [`NEXT_TASK.md`](NEXT_TASK.md), with one feature and nothing unrelated. More than one needs a reason in the description ([`AGENTS.md`](../../AGENTS.md), rule 2).
 2. The invariants in [`AGENTS.md`](../../AGENTS.md), above all tenant safety and member privacy.
 3. The description's evidence against [`DEFINITION_OF_DONE.md`](DEFINITION_OF_DONE.md): commands with results, breaks tried, failure paths, what was not verified.
 4. New tests can fail for the reason they claim.

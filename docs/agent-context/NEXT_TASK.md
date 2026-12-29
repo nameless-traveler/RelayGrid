@@ -33,7 +33,7 @@ Every chosen rule and limit, including those for RG-010, is in [`DECISIONS.md`](
 
 ## Suggested steps
 
-Proposed; the owner may change them. One branch and one pull request each, in order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md) (Hard rule 2 governs size).
+Proposed; the owner may change them. One branch and one pull request each, in order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md).
 
 1. `rg-010/attachments-api`: done.
 2. `rg-010/attachment-screens`: done.
