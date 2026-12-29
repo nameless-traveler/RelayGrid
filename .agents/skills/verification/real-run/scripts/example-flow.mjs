@@ -1,7 +1,7 @@
 // A starting point. Run it in place while the built app is running:
 //   node .agents/skills/verification/real-run/scripts/example-flow.mjs
 // It signs in and checks the landing page. For your own checks, copy it to your scratch
-// folder and change the import below to the absolute path of browser-helpers.mjs.
+// folder and change the two imports below to the absolute paths of the helpers.
 import {
   BASE,
   chromium,
