@@ -1068,6 +1068,7 @@ test('an owner records readiness checks and a decision, and sees why the work is
       await expect(files.getByRole('alert')).toContainText(
         'found a threat in that file',
       );
+      await expectAccessible(page);
       await page.reload();
       await expect(files.getByText('There are no files yet.')).toBeVisible();
     }
