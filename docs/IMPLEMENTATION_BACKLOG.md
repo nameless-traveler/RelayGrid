@@ -211,7 +211,7 @@ The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-u
 
 ### RG-010: Add secure attachments and production safeguards
 
-**Status:** In progress. Step 1 (`rg-010/attachments-api`): attachment records and the upload, download, and delete API are done. Step 2 (`rg-010/attachment-screens`): attach, download, and delete on the checkpoint page. Step 3 (`rg-010/observability`): error reports and traces, off until configured.
+**Status:** In progress. Step 1 (`rg-010/attachments-api`): attachment records and the upload, download, and delete API are done. Step 2 (`rg-010/attachment-screens`): attach, download, and delete on the checkpoint page. Step 3 (`rg-010/observability`): error reports and traces, off until configured. Step 4 (`rg-010/operations`): deployment, rollback, migration, backup, recovery, and incident basics in [`OPERATIONS.md`](OPERATIONS.md); nothing is deployed yet.
 
 **Outcome:** Teams can safely attach supporting material and deploy a dependable MVP.
 
