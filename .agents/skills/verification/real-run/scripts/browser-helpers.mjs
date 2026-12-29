@@ -1,11 +1,14 @@
-// Helpers for driving the running app in Chromium. Playwright is not a repo
-// dependency; load it from the global install: NODE_PATH=$(npm root -g) node <script>
+// Helpers for driving the running app in Chromium, with the Playwright that
+// apps/web depends on (the one `pnpm test:e2e` runs).
 import { createRequire } from 'node:module';
-import { BASE, MAIL_FILE, linkAfter } from './api-helpers.mjs';
+import { BASE, linkAfter } from './api-helpers.mjs';
 
-export { BASE, MAIL_FILE, linkAfter };
+export { BASE, linkAfter };
 
-export const { chromium } = createRequire(import.meta.url)('playwright');
+export const { chromium } = createRequire(
+  new URL('../../../../../apps/web/package.json', import.meta.url),
+)('@playwright/test');
+
 /** Sign in through the real form and the emailed link; ends on the page the link opens (a failed link goes back to /sign-in, so this times out). */
 export async function signIn(page, email) {
   const since = Date.now();
@@ -14,7 +17,7 @@ export async function signIn(page, email) {
   await page.keyboard.type(email);
   await page.keyboard.press('Enter');
   await page.getByRole('status').waitFor();
-  await page.goto(await linkAfter(since));
+  await page.goto(await linkAfter(email, since));
   await page.waitForURL(
     (url) =>
       url.origin === BASE &&
