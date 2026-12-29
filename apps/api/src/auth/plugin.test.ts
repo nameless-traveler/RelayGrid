@@ -51,6 +51,47 @@ describe('auth routes', () => {
     expect(signIn.statusCode).toBe(404);
   });
 
+  describe('the client address for the sign-in limit', () => {
+    async function seen(
+      clientIpHeader: string | undefined,
+      headers: Record<string, string>,
+    ) {
+      const auth = createFakeAuth();
+      const server = createApiServer({
+        logger: createLogger({ level: 'silent', service: 'api' }),
+        auth,
+        clientIpHeader,
+      });
+      servers.add(server);
+      await server.inject({ method: 'GET', url: '/api/auth/x', headers });
+
+      return auth.handle.mock.calls[0]![0].headers.get('x-relaygrid-client-ip');
+    }
+
+    it('is the last value of the configured header', async () => {
+      await expect(
+        seen('x-forwarded-for', {
+          'x-forwarded-for': '1.1.1.1, 2.2.2.2 ,3.3.3.3',
+        }),
+      ).resolves.toBe('3.3.3.3');
+      await expect(
+        seen('fly-client-ip', { 'fly-client-ip': '4.4.4.4' }),
+      ).resolves.toBe('4.4.4.4');
+    });
+
+    it.each([
+      ['no header is configured', undefined],
+      ['the configured header is absent', 'fly-client-ip'],
+    ])('is never the caller\u2019s own claim when %s', async (_, header) => {
+      await expect(
+        seen(header, {
+          'x-forwarded-for': '1.1.1.1',
+          'x-relaygrid-client-ip': '2.2.2.2',
+        }),
+      ).resolves.toBeNull();
+    });
+  });
+
   describe('GET /v1/me', () => {
     it('rejects a request without a session and reveals nothing', async () => {
       const auth = createFakeAuth();

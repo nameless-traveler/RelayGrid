@@ -23,6 +23,22 @@ describe('loadWorkerConfiguration', () => {
     });
   });
 
+  it('takes a mail login, and refuses half of one', () => {
+    expect(
+      loadWorkerConfiguration({
+        ...requiredEnvironment,
+        SMTP_USER: 'u',
+        SMTP_PASSWORD: 'p',
+      }),
+    ).toMatchObject({ SMTP_USER: 'u', SMTP_PASSWORD: 'p' });
+    expect(() =>
+      loadWorkerConfiguration({
+        ...requiredEnvironment,
+        SMTP_PASSWORD: 'p',
+      }),
+    ).toThrow('SMTP_USER');
+  });
+
   it('rejects malformed datastore URLs', () => {
     expect(() =>
       loadWorkerConfiguration({

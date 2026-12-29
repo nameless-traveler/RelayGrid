@@ -1,12 +1,16 @@
+import { smtpConnection } from '@relaygrid/config';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createMagicLinkMailer } from './mailer.js';
 
 const options = {
   from: 'Relaygrid <no-reply@relaygrid.local>',
-  host: 'localhost',
+  connection: smtpConnection({
+    SMTP_HOST: 'localhost',
+    SMTP_PORT: 1025,
+    NODE_ENV: 'test',
+  }),
   linkLifetimeMinutes: 5,
-  port: 1025,
 };
 
 describe('createMagicLinkMailer', () => {

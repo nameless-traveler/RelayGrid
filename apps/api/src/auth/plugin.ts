@@ -4,7 +4,11 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { unauthenticated } from '../http/errors.js';
 import type { ApiFastifyInstance } from '../types.js';
 
-import type { AuthenticatedSession, AuthPort } from './port.js';
+import {
+  clientAddressHeader,
+  type AuthenticatedSession,
+  type AuthPort,
+} from './port.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -19,8 +23,15 @@ async function forwardToAuth(
   auth: AuthPort,
   request: FastifyRequest,
   reply: FastifyReply,
+  clientIpHeader: string | undefined,
 ): Promise<FastifyReply> {
   const headers = fromNodeHeaders(request.headers);
+  headers.delete(clientAddressHeader);
+  // Only the last value. A proxy appends the address it saw, so anything
+  // before it is the caller's own claim.
+  const address =
+    clientIpHeader && headers.get(clientIpHeader)?.split(',').at(-1)?.trim();
+  if (address) headers.set(clientAddressHeader, address);
   // The body was read verbatim below, but let the runtime recompute framing.
   headers.delete('content-length');
 
@@ -81,6 +92,7 @@ export function getAuthSession(request: FastifyRequest): AuthenticatedSession {
 export function registerAuth(
   server: ApiFastifyInstance,
   auth: AuthPort,
+  clientIpHeader?: string,
 ): ReturnType<typeof createSessionGuard> {
   const requireSession = createSessionGuard(auth);
 
@@ -99,7 +111,8 @@ export function registerAuth(
     scope.route({
       method: ['GET', 'POST'],
       url: '/api/auth/*',
-      handler: (request, reply) => forwardToAuth(auth, request, reply),
+      handler: (request, reply) =>
+        forwardToAuth(auth, request, reply, clientIpHeader),
     });
 
     done();

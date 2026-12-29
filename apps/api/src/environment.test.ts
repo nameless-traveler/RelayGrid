@@ -58,7 +58,11 @@ describe('loadApiConfiguration', () => {
   );
 
   it('does not start in production without a scanner', () => {
-    const production = { ...requiredEnvironment, NODE_ENV: 'production' };
+    const production = {
+      ...requiredEnvironment,
+      NODE_ENV: 'production',
+      CLIENT_IP_HEADER: 'x-forwarded-for',
+    };
 
     for (const CLAMAV_ADDRESS of [undefined, '']) {
       expect(() =>
@@ -72,6 +76,39 @@ describe('loadApiConfiguration', () => {
         CLAMAV_ADDRESS: 'clamav:3310',
       }),
     ).not.toThrow();
+  });
+
+  it('does not start in production without the client address header', () => {
+    const production = {
+      ...requiredEnvironment,
+      NODE_ENV: 'production',
+      CLAMAV_ADDRESS: 'clamav:3310',
+    };
+
+    for (const CLIENT_IP_HEADER of [undefined, '']) {
+      expect(() =>
+        loadApiConfiguration({ ...production, CLIENT_IP_HEADER }),
+      ).toThrow('CLIENT_IP_HEADER: is required in production');
+    }
+
+    expect(
+      loadApiConfiguration({
+        ...production,
+        CLIENT_IP_HEADER: 'X-Forwarded-For',
+      }).CLIENT_IP_HEADER,
+    ).toBe('x-forwarded-for');
+  });
+
+  it('refuses a header name that is not one, and half a mail login', () => {
+    expect(() =>
+      loadApiConfiguration({
+        ...requiredEnvironment,
+        CLIENT_IP_HEADER: 'x forwarded: for',
+      }),
+    ).toThrow('CLIENT_IP_HEADER');
+    expect(() =>
+      loadApiConfiguration({ ...requiredEnvironment, SMTP_USER: 'u' }),
+    ).toThrow('SMTP_PASSWORD');
   });
 
   it.each(['MAIL_FROM', 'SMTP_HOST', 'SMTP_PORT', 'WEB_BASE_URL'])(

@@ -1,4 +1,9 @@
-import { parseEnvironment, type EnvironmentValues } from '@relaygrid/config';
+import {
+  checkSmtpLogin,
+  parseEnvironment,
+  smtpSettings,
+  type EnvironmentValues,
+} from '@relaygrid/config';
 import { z } from 'zod';
 
 const logLevelSchema = z.enum([
@@ -37,9 +42,17 @@ const clamavAddressSchema = z
       .optional(),
   );
 
+/** A header's name, or empty. */
+const headerNameSchema = z
+  .string()
+  .regex(/^[a-z0-9-]*$/i, 'Use the name of a header, such as x-forwarded-for')
+  .transform((value) => value.toLowerCase() || undefined);
+
 const apiConfigurationSchema = z.object({
   AUTH_BASE_URL: z.string().url(),
   AUTH_SECRET: z.string().min(32),
+  // Where the front proxy puts the client's address, for the sign-in limit.
+  CLIENT_IP_HEADER: headerNameSchema.optional(),
   // The virus scanner. Unset, uploads are not scanned.
   CLAMAV_ADDRESS: clamavAddressSchema.optional(),
   DATABASE_URL: z.string().url(),
@@ -56,19 +69,30 @@ const apiConfigurationSchema = z.object({
   S3_ENDPOINT: z.string().url(),
   S3_REGION: z.string().min(1),
   S3_SECRET_ACCESS_KEY: z.string().min(1),
-  SMTP_HOST: z.string().min(1),
-  SMTP_PORT: z.coerce.number().int().min(1).max(65_535),
+  ...smtpSettings,
   WEB_BASE_URL: z.string().url(),
 });
 
+/** Safeguards production does not run without, and what each is for. */
+const requiredInProduction = {
+  CLAMAV_ADDRESS: 'where every upload is scanned',
+  CLIENT_IP_HEADER: 'where the sign-in limit counts each client',
+} as const;
+
 const apiEnvironmentSchema = apiConfigurationSchema.superRefine(
-  ({ NODE_ENV, CLAMAV_ADDRESS }, context) => {
-    if (NODE_ENV === 'production' && !CLAMAV_ADDRESS) {
-      context.addIssue({
-        code: 'custom',
-        path: ['CLAMAV_ADDRESS'],
-        message: 'is required in production, where every upload is scanned',
-      });
+  (configuration, context) => {
+    checkSmtpLogin(configuration, context);
+
+    if (configuration.NODE_ENV !== 'production') return;
+
+    for (const [name, why] of Object.entries(requiredInProduction)) {
+      if (!configuration[name as keyof typeof requiredInProduction]) {
+        context.addIssue({
+          code: 'custom',
+          path: [name],
+          message: `is required in production, ${why}`,
+        });
+      }
     }
   },
 );

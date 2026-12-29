@@ -1,4 +1,9 @@
-import { parseEnvironment, type EnvironmentValues } from '@relaygrid/config';
+import {
+  checkSmtpLogin,
+  parseEnvironment,
+  smtpSettings,
+  type EnvironmentValues,
+} from '@relaygrid/config';
 import { z } from 'zod';
 
 const workerConfigurationSchema = z.object({
@@ -15,8 +20,7 @@ const workerConfigurationSchema = z.object({
   REDIS_URL: z.string().url(),
   /** Connects as `relaygrid_relay`, which only the outbox relay uses. */
   RELAY_DATABASE_URL: z.string().url(),
-  SMTP_HOST: z.string().min(1),
-  SMTP_PORT: z.coerce.number().int().min(1).max(65_535),
+  ...smtpSettings,
   /** Where the web app is, for the link in a reminder. */
   WEB_BASE_URL: z
     .string()
@@ -30,5 +34,8 @@ export type WorkerConfiguration = z.infer<typeof workerConfigurationSchema>;
 export function loadWorkerConfiguration(
   environment: EnvironmentValues,
 ): WorkerConfiguration {
-  return parseEnvironment(workerConfigurationSchema, environment);
+  return parseEnvironment(
+    workerConfigurationSchema.superRefine(checkSmtpLogin),
+    environment,
+  );
 }

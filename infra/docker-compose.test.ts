@@ -31,10 +31,16 @@ describe('local Docker Compose stack', () => {
     ]);
     expect(compose.services.postgres.image).toContain('postgres:');
     expect(compose.services.redis.image).toContain('redis:');
-    expect(compose.services.mailpit.ports).toContain('1025:1025');
-    expect(compose.services.mailpit.ports).toContain('8025:8025');
-    expect(compose.services.rustfs.ports).toContain('9000:9000');
-    expect(compose.services.rustfs.ports).toContain('9001:9001');
+    expect(
+      Object.values(compose.services)
+        .flatMap((service) => service.ports ?? [])
+        .sort(),
+    ).toEqual(
+      // All of them on this machine only.
+      [1025, 3310, 5432, 6379, 8025, 9000, 9001].map(
+        (port) => `127.0.0.1:${port}:${port}`,
+      ),
+    );
   });
 
   it('leaves the virus scanner out unless it is asked for', async () => {
@@ -50,7 +56,5 @@ describe('local Docker Compose stack', () => {
     expect(optional).toEqual(['clamav']);
     expect(services.clamav!.image).toMatch(/^clamav\/clamav:\d/);
     expect(services.clamav!.profiles).toEqual(['scanning']);
-    // Its port has no authentication: this machine only.
-    expect(services.clamav!.ports).toEqual(['127.0.0.1:3310:3310']);
   });
 });

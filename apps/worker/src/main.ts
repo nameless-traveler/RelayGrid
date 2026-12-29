@@ -4,6 +4,7 @@ import {
   createNotificationRepository,
   createOutboxRelay,
 } from '@relaygrid/db';
+import { smtpConnection } from '@relaygrid/config';
 import {
   createLogger,
   reportCrashes,
@@ -68,8 +69,7 @@ async function main(): Promise<void> {
     relay: outbox,
     notifications: createNotificationRepository(database.db),
     send: createReminderMailer({
-      host: configuration.SMTP_HOST,
-      port: configuration.SMTP_PORT,
+      connection: smtpConnection(configuration),
       from: configuration.MAIL_FROM,
       webBaseUrl: configuration.WEB_BASE_URL,
     }),

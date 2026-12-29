@@ -1,5 +1,7 @@
 name: relaygrid
 
+# Every port is bound to 127.0.0.1: these are development services with known
+# passwords or none, and nothing outside this machine needs them.
 services:
   postgres:
     # Postgres 18 matches Neon's default version (docs/PROJECT_PLAN.md). The 18+
@@ -10,7 +12,7 @@ services:
       POSTGRES_PASSWORD: relaygrid
       POSTGRES_USER: relaygrid
     ports:
-      - '5432:5432'
+      - '127.0.0.1:5432:5432'
     volumes:
       - postgres-18-data:/var/lib/postgresql
     healthcheck:
@@ -23,7 +25,7 @@ services:
     image: redis:8-alpine
     command: redis-server --appendonly yes
     ports:
-      - '6379:6379'
+      - '127.0.0.1:6379:6379'
     volumes:
       - redis-data:/data
     healthcheck:
@@ -35,8 +37,8 @@ services:
   mailpit:
     image: axllent/mailpit:v1.35.1
     ports:
-      - '1025:1025'
-      - '8025:8025'
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
 
   rustfs:
     image: rustfs/rustfs:1.1.0
@@ -48,8 +50,8 @@ services:
       RUSTFS_CONSOLE_ENABLE: 'true'
       RUSTFS_SECRET_KEY: relaygrid-local-password
     ports:
-      - '9000:9000'
-      - '9001:9001'
+      - '127.0.0.1:9000:9000'
+      - '127.0.0.1:9001:9001'
     volumes:
       - rustfs-data:/data
 
@@ -58,7 +60,7 @@ services:
   clamav:
     image: clamav/clamav:1.5.5
     profiles: ['scanning']
-    # clamd asks nobody who they are, so only this machine may reach it.
+    # clamd asks nobody who they are.
     ports:
       - '127.0.0.1:3310:3310'
     volumes:
