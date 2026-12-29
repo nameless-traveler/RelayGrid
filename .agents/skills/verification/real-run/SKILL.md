@@ -12,7 +12,7 @@ Unit tests do not show what a built app does. A real run found, among other thin
 Never run `services.sh` here, and never empty the development database.
 
 1. Start the services and migrate as in [`WORKFLOW.md`](../../../../docs/agent-context/WORKFLOW.md), "Running it on the owner's machine". If migrations are pending, back the database up first, outside the repository: `docker compose --file infra/docker-compose.yml exec -T postgres pg_dump -U relaygrid -d relaygrid > <file>`.
-2. `pnpm build`, then start the API and the web app, and the worker when the change touches notifications or email (root `README.md`, "Process configuration and health checks"). The apps read their own `.env` files; do not open them.
+2. `pnpm build`, then start the API and the web app, and the worker when the change touches notifications or email (root `README.md`, "Process configuration and health checks"). The apps read their own `.env` files; do not open them. The upload step of `pnpm test:e2e` also needs `pnpm storage:setup` and `STORAGE_ORIGIN` on the web app: if the page's `connect-src` does not name the storage, start it with `STORAGE_ORIGIN=http://localhost:9000`.
 3. When done, stop what you started (the containers: `docker compose --file infra/docker-compose.yml stop`). The accounts and records your checks made stay in the database.
 
 ## In a sandbox without Docker
@@ -25,7 +25,7 @@ Why the database needs password authentication, and the gate itself, are in [`WO
    eval "$($S/services.sh env)" && pnpm db:migrate && pnpm test:integration
    ```
 
-2. Build: `API_INTERNAL_URL=http://127.0.0.1:4000 pnpm build`. Then `$S/services.sh start-app` migrates, starts a mail sink, the API (`:4000`) and the web app (`:3000`). It refuses a build older than the source. The sink takes mail on `:1025` and answers Mailpit's `GET /api/v1/messages` and `GET /api/v1/message/{ID}` on `:8025`, so the helpers and `pnpm test:e2e` run unchanged.
+2. Build: `API_INTERNAL_URL=http://127.0.0.1:4000 pnpm build`. Then `$S/services.sh start-app` migrates, starts a mail sink, the API (`:4000`) and the web app (`:3000`). It refuses a build older than the source. The sink takes mail on `:1025` and answers Mailpit's `GET /api/v1/messages` and `GET /api/v1/message/{ID}` on `:8025`, so the helpers and `pnpm test:e2e` use it as they use Mailpit. The upload step of `pnpm test:e2e` needs object storage, which `services.sh` does not start.
 3. `$S/services.sh stop`, also after a failure. It ends only what it started, by pid, and deletes its data directories. Do not `pkill`; other sessions may run their own servers.
 
 ## The helpers (both places)
