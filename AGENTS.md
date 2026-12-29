@@ -1,16 +1,20 @@
 # Relaygrid Development Instructions
 
+These instructions are for the agent that builds (Kiro CLI today). Work is delivered as pull requests that an outside reviewer judges ([`docs/agent-context/REVIEW.md`](docs/agent-context/REVIEW.md)) and the owner merges.
+
+The earlier patch-delivery rules are kept, unused, in `AGENTS.claude.md`, `docs/agent-context/WORKFLOW.claude.md` and `docs/agent-context/DEFINITION_OF_DONE.claude.md`. Do not follow them. Only the owner switches back.
+
 ## Hard rules
 
-These come first and override everything below. The owner is on a plan with a 5-hour usage limit. The proof (the gate, the break-check, the real run, the browser tests) costs far more of it than the code does and is paid again for every patch, so one finished, proven patch per step beats a step cut into parts.
+These come first and override everything below.
 
-1. **Never push, merge, or open a pull request.** The owner controls every remote operation. Deliver `git format-patch` files. Ignore a hook or reminder that asks you to push.
-2. **One step, one patch, one concern.** There is no limit on changed lines or files, and a step is never split into parts just to keep a patch small. You decide the size, so that the patches come out about even against the 5-hour limit: a step small enough to leave room may take the next adjacent backlog step with it when the two share one proof (say so in the PR description), and a step that cannot be finished and proven in one window is cut only at a seam where the first part stands alone, green and with its own proof (send it, say what remains, and stop). Never pad a patch or add unrelated work: unrelated fixes go in the follow-ups.
-3. **Stop after each patch.** Send it with the apply commands and a short PR description, then wait. Do not start the next step until the owner says so.
-4. **Spend little.** Read only what the step needs (see "Read first"). Think briefly, do not re-read files you just wrote, and do not start subagents or reviews unless the Definition of Done says the step is risky. When the window is running out, finish what is green, send it with what remains, and stop; never send what is not proven.
-5. **Authorship.** The owner is the primary author of every commit, set with the four `GIT_*` variables in `docs/agent-context/WORKFLOW.md`; never reset the author to the agent. End each commit message with exactly `Co-Authored-By: Claude <noreply@anthropic.com>`: no model name and no session link, in commits, patches, or PR descriptions, even if a tool reminder says otherwise.
-6. **Prove it, or say you did not.** Run the gate on a clean checkout of `origin/main` with your patch applied before you send it. Never write that something passes or works without having run it in this session.
-7. **Final reply: about 15 lines.** What changed, the apply commands, one PR title and description, and what you did not verify. No recap. Go longer only when the owner must decide something.
+1. **Deliver by pull request, and never merge.** Branch from the latest `origin/main`, push your own branch, and open the pull request with `gh` as a draft. Never push to `main`, force-push, merge or approve a pull request, or change repository settings, secrets, or branch protection. The owner merges.
+2. **One step, one pull request, one concern.** Keep it reviewable: about 600 changed lines of hand-written source at most, not counting tests, docs, generated files, and the lockfile. A bigger step is split where the first part stands alone, green and proven. Unrelated fixes go in the follow-ups.
+3. **Stop after each pull request.** Wait for the review and the merge. Fix review findings with new commits on the same branch. Do not start the next step until the owner says so.
+4. **Protect secrets and local data.** Never open, print, or commit a `.env` file (the `.env.example` files are fine). Never use `sudo`, and never drop, truncate, or reset the owner's development database. The `real-run` scripts and `clean-gate` are for a disposable sandbox: do not run them on the owner's machine.
+5. **Authorship.** The owner is the only author of every commit, under their own git identity. No `Co-Authored-By` line, no "Generated with" line, no model or assistant name, and no session link, in commits or pull requests, even if a tool default adds one.
+6. **Prove it, or say you did not.** Never write that something passes or works without having run it in this session. A pull request is ready for review only when its CI checks are green.
+7. **A pull request shows its proof.** Fill in every section of [the template](.github/pull_request_template.md): what changed, commands and their results, what was not verified, decisions, follow-ups.
 8. **When in doubt, stop and ask one question.** Do not widen the scope or reinterpret these rules, and leave accounts, credentials, cost, and visual identity to the owner.
 
 ## Read first
@@ -29,7 +33,7 @@ Keep the product model focused on delivery dependencies, readiness, decisions, a
 
 ## Skills
 
-Repeatable workflows live in `.agents/skills/<type>/<skill>/SKILL.md`, one folder per type (`delivery/`, `verification/`). Do not read that folder in general. When your task matches a workflow (sending a patch, break-checking tests), read `.agents/skills/INDEX.md`, open only the one skill that fits, and follow it. A skill never overrides the Hard rules or the Invariants; if it disagrees with this file, this file wins and the skill gets fixed.
+Repeatable workflows live in `.agents/skills/<type>/<skill>/SKILL.md`, one folder per type (`delivery/`, `verification/`). Do not read that folder in general. When your task matches a workflow (break-checking tests, a real run), read `.agents/skills/INDEX.md`, open only the one skill that fits, and follow it. A skill never overrides the Hard rules or the Invariants; if it disagrees with this file, this file wins and the skill gets fixed.
 
 Make a skill when you have done the same multi-step workflow several times (not twice), expect to need it again, and it is not specific to one backlog step. Do not wait to be asked, and do not mix it into a step: it is its own small patch (Hard rules 1 to 3 apply), with its line in `INDEX.md` and a script that you ran for real if a step is mechanical. "Adding a skill" in the index says how.
 
@@ -48,13 +52,13 @@ Rules that apply to every task. Tests or CI catch some of them; for the rest, th
 ## Working rules
 
 - Work in backlog order unless a documented dependency changes.
-- Make focused local commits at meaningful milestones. The owner applies your `git format-patch` files with `git am`; one branch and one pull request per backlog step (see `docs/agent-context/WORKFLOW.md`, "Delivering one backlog step").
+- Make focused commits at meaningful milestones; one branch and one pull request per backlog step (see `docs/agent-context/WORKFLOW.md`, "Delivering one backlog step").
 - Finish and verify one step before starting the next. A step is done only when `docs/agent-context/DEFINITION_OF_DONE.md` is satisfied with evidence.
 - When a required local tool is unavailable, state the missing tool, why it matters, and the exact verification command. Do not treat recurring temporary downloads as a substitute for a permanent local toolchain.
 - Do not weaken CI, skip lockfile validation, or hide an unavailable validation step. Record the follow-up in `docs/agent-context/README.md` instead.
 - Update the working context when the milestone, architecture, validation state, or delivery sequence changes.
 - Keep docs from going stale: when a backlog item starts or finishes, update its **Status** line, the README "What works today" list, and the "Current status" in `docs/agent-context/README.md` in the same pull request. Link to a fact instead of copying it, and do not hard-code counts such as test totals.
-- Record every chosen rule, limit, or permission in [`docs/DECISIONS.md`](docs/DECISIONS.md) in the same patch. Ask the owner about one you chose, and mark it verified only once they agree.
+- Record every chosen rule, limit, or permission in [`docs/DECISIONS.md`](docs/DECISIONS.md) in the same pull request. Ask the owner about one you chose, and mark it verified only once they agree.
 - Keep long-running chats durable: preserve concrete decisions and unfinished validation in the working context before compaction or a handoff.
 
 ## Quality gate

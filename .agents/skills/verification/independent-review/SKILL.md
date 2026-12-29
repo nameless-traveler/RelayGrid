@@ -5,6 +5,8 @@ description: Start the one fresh reviewer that a risky step needs (authenticatio
 
 # Independent review
 
+Not used under [`AGENTS.md`](../../../../AGENTS.md): the outside review ([`REVIEW.md`](../../../../docs/agent-context/REVIEW.md)) is the independent check. The steps below are for patch delivery.
+
 The rule, and the exact reviewer prompt, are in [`DEFINITION_OF_DONE.md`](../../../../docs/agent-context/DEFINITION_OF_DONE.md), section 8. One reviewer, one pass, no second round.
 
 1. **Decide.** Not risky: say so in one line in the pull request description and do not start a reviewer.

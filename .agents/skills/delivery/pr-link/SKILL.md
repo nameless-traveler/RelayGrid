@@ -5,6 +5,8 @@ description: Build the one-line prefilled GitHub link that carries the pull requ
 
 # PR link
 
+For patch delivery only. Under [`AGENTS.md`](../../../../AGENTS.md) pull requests are opened with `gh pr create` ([`WORKFLOW.md`](../../../../docs/agent-context/WORKFLOW.md)).
+
 The owner asked for the description as **one clickable link**, not a block of text. The link opens GitHub's compare page with the title and body filled in. It only works after the owner pushes the branch.
 
 1. Write the description to a file **outside the repository**, with the sections of [`.github/pull_request_template.md`](../../../../.github/pull_request_template.md) in order: What changed, How it was verified, Not verified, Decisions for the owner, Follow-ups found (not the Checklist, which is the owner's).

@@ -1,0 +1,56 @@
+# Copy to ~/.kiro/settings/permissions.yaml. Order of strength: deny, then ask, then allow.
+rules:
+  - capability: shell
+    effect: allow
+    match:
+      - 'pnpm *'
+      - 'git status*'
+      - 'git diff*'
+      - 'git log*'
+      - 'git fetch*'
+      - 'git switch *'
+      - 'git pull --ff-only*'
+      - 'git add *'
+      - 'git commit *'
+      - 'git push -u origin rg-*'
+      - 'git push origin rg-*'
+      - 'gh pr create *'
+      - 'gh pr view*'
+      - 'gh pr checks*'
+      - 'gh pr diff*'
+      - 'gh pr edit *'
+      - 'gh pr ready*'
+      - 'gh run view*'
+
+  - capability: shell
+    effect: deny
+    match:
+      - 'sudo *'
+      - 'git push * main*'
+      - 'git push *:main*'
+      - 'git push --force*'
+      - 'git push * --force*'
+      - 'git push -f *'
+      - 'git push * -f*'
+      - 'gh pr merge*'
+      - 'gh pr review*'
+      - 'gh secret *'
+      - 'cat *.env'
+      - '*services.sh *'
+      - '*clean-gate.sh*'
+
+  - capability: shell
+    effect: ask
+    match:
+      - 'rm -rf *'
+      - 'git reset --hard*'
+      - 'gh api *'
+      - 'docker *'
+
+  # If file search stops working in Kiro, remove this rule: some versions refuse
+  # a whole search when any read is denied.
+  - capability: fs_read
+    effect: deny
+    match:
+      - '**/.env'
+      - '**/.env.local'

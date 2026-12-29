@@ -6,10 +6,10 @@ Every item is **done with evidence** (a command and its output from this session
 
 ## Every step
 
-### 1. The gate, on a clean checkout
+### 1. The gate and CI
 
-- The full gate from [`WORKFLOW.md`](WORKFLOW.md), in the CI order (unit tests before the build), on a fresh `git worktree` of `origin/main` with your patch applied by `git am` and `pnpm install --frozen-lockfile`. Integration tests too when the change touches the database, the API, or the worker.
-- Anything CI does that you cannot run here (Docker Compose, the GitHub Actions start-and-probe steps) goes under "Not verified", with the CI step that covers it.
+- The full gate from [`WORKFLOW.md`](WORKFLOW.md), in the CI order (unit tests before the build), with everything committed. Integration tests too when the change touches the database, the API, or the worker.
+- CI on the pull request is the clean-checkout proof: every check is green (`gh pr checks`) before you ask for review.
 
 ### 2. Run the real thing
 
@@ -23,7 +23,7 @@ If the change starts or serves anything, start the **built** artifact the way CI
 
 ### 4. Scope and cleanliness
 
-- Only what the step asks for (a step may be large; there is no size limit, see [`AGENTS.md`](../../AGENTS.md), rule 2). Unrelated improvements go in the follow-ups.
+- Only what the step asks for (a step may be large; the size guide is in [`AGENTS.md`](../../AGENTS.md), rule 2). Unrelated improvements go in the follow-ups.
 - Remove what the change replaces: placeholder files, unused exports, dead scripts, stale comments and docs. Search for the old names.
 - New dependencies: why this one, with a `^` range (an exact pin needs one line of justification). No secrets, tokens, or URLs with credentials anywhere.
 
@@ -50,17 +50,6 @@ The target is WCAG 2.2 AA ([`PROJECT_PLAN.md`](../PROJECT_PLAN.md)). The automat
 - Contrast at least 4.5:1 for text and 3:1 for interface parts, light and dark; usable at 320 px wide and 200 % zoom; `prefers-reduced-motion` respected; targets at least 24 px.
 - `eslint-plugin-jsx-a11y` is a partial check. The browser flow test (`apps/web/e2e/`, `pnpm test:e2e`) automates the keyboard-only run and an axe scan in light and dark; a new user-facing page or flow extends it. It does not replace a screen-reader check or a look at the page at 200% zoom.
 
-### 8. Independent review (risky steps only)
+### 8. Risky changes
 
-A step is risky when it changes authentication, sessions, row-level security, migrations, security headers, or anything hard to undo. Docs-only changes, test additions, dependency bumps, and small refactors are not.
-
-For a risky step, start **one** fresh reviewer (a subagent or a new session) that has not seen your reasoning. Give it only this page, `AGENTS.md`, and `git diff origin/main...HEAD`, and one pass:
-
-```text
-You are reviewing a patch for the Relaygrid repository as a skeptical senior engineer.
-Read AGENTS.md, docs/agent-context/DEFINITION_OF_DONE.md, and the diff. Run the commands
-and try to break the built app. List defects, risks, leftovers, misleading claims, and
-missing tests, ranked. Do not edit files. Keep the answer under 40 lines.
-```
-
-Fix what it finds or list what you chose not to fix and why. Do not run a second round, and do not use it to avoid doing sections 1 to 5 yourself.
+A step is risky when it changes authentication, sessions, row-level security, migrations, security headers, or anything hard to undo. Say "Risky: yes" and why under "How it was verified". The outside review ([`REVIEW.md`](REVIEW.md)) is the independent check, so do not start a reviewer of your own.

@@ -5,6 +5,12 @@ description: Start PostgreSQL, Redis and the built app in the sandbox (no Docker
 
 # Real run
 
+## On the owner's machine (Docker)
+
+Do not run `services.sh` or the helper scripts here: they are written for a disposable sandbox. Start the services as in [`WORKFLOW.md`](../../../../docs/agent-context/WORKFLOW.md), "Running it on the owner's machine", build, start the three apps (root `README.md`), and use `pnpm test:e2e` and `curl`. Sign-in mail is in Mailpit. Never empty the development database; use new email addresses and slugs. Stop what you started. "What makes a real run worth it" below still applies.
+
+## In a sandbox without Docker
+
 Unit tests do not show what a built app does. A real run found, among other things, a 404 page that broke the CSP and a long name that scrolled a 320 px screen. Why the database needs password authentication, and the gate itself, are in [`WORKFLOW.md`](../../../../docs/agent-context/WORKFLOW.md).
 
 All commands run from the repository root; `S=.agents/skills/verification/real-run/scripts`.
