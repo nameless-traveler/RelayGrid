@@ -3,6 +3,7 @@
 import {
   attachmentDownloadResponseSchema,
   attachmentUploadResponseSchema,
+  errorBodySchema,
   maxAttachmentsPerCheckpoint,
 } from '@relaygrid/contracts';
 import { Button, FormError } from '@relaygrid/design-system';
@@ -29,6 +30,10 @@ const problems = {
   unsure:
     'We could not confirm the upload. Check the list before adding the file again.',
   tooMany: 'Too many attempts. Wait a minute, then try again.',
+  infected:
+    'The virus scan found a threat in that file, so it was not added. Do not open your copy.',
+  unscanned:
+    'We could not check the file for viruses, so it was not added. Try again later.',
   gone: 'That file is no longer there.',
   download: 'We could not download the file. Try again.',
   remove: 'We could not delete the file. Try again.',
@@ -36,6 +41,29 @@ const problems = {
 
 /** A refusal or failure, with the sentence to show for it. */
 class Problem extends Error {}
+/** The API said the file was not added, so there is nothing to be unsure of. */
+class Refusal extends Problem {}
+
+/** The refusals of a virus scan, by the error code. */
+async function scanRefusal(response: Response): Promise<string | undefined> {
+  if (response.ok) {
+    return undefined;
+  }
+
+  const body = errorBodySchema.safeParse(
+    await response
+      .clone()
+      .json()
+      .catch(() => undefined),
+  );
+  const code = body.data?.error.code;
+
+  return code === 'file_infected'
+    ? problems.infected
+    : code === 'scan_unavailable'
+      ? problems.unscanned
+      : undefined;
+}
 
 /**
  * The files on a checkpoint. An upload is three steps: ask the API for an
@@ -49,12 +77,14 @@ export function CheckpointFiles({
   files,
   canAdd,
   canDelete,
+  virusScanning,
 }: {
   slug: string;
   checkpointId: string;
   files: readonly FileItem[];
   canAdd: boolean;
   canDelete: boolean;
+  virusScanning: boolean;
 }) {
   const router = useRouter();
   const [notice, setNotice] = useState<string | undefined>();
@@ -207,6 +237,12 @@ export function CheckpointFiles({
           keepalive: true,
         });
 
+        const refused = await scanRefusal(completed);
+
+        if (refused !== undefined) {
+          throw new Refusal(refused);
+        }
+
         if (!answered(completed, 200, problems.upload)) {
           return;
         }
@@ -218,7 +254,11 @@ export function CheckpointFiles({
 
         // The reply to `complete` can be lost after the file was saved. Only
         // a successful cancel shows that it was not.
-        if (confirming && cancelled?.status !== 204) {
+        if (
+          confirming &&
+          cancelled?.status !== 204 &&
+          !(error instanceof Refusal)
+        ) {
           router.refresh();
           throw new Problem(problems.unsure);
         }
@@ -333,7 +373,10 @@ export function CheckpointFiles({
             <label htmlFor="new-file">Add a file</label>
           </p>
           <p id="file-rules">
-            {fileRulesText} Files are not scanned for viruses.
+            {fileRulesText}{' '}
+            {virusScanning
+              ? 'Files are checked for viruses before they are added.'
+              : 'Files are not scanned for viruses.'}
           </p>
           <input
             id="new-file"

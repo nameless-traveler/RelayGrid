@@ -101,7 +101,10 @@ function arrange(role: string, workstreamId = 'w1', assignees = [me]) {
   members.fetchMembers.mockResolvedValue([
     { userId: me, name: 'Ada', email: 'ada@example.com' },
   ]);
-  attachments.fetchAttachments.mockResolvedValue([]);
+  attachments.fetchAttachments.mockResolvedValue({
+    items: [],
+    virusScanning: false,
+  });
 }
 
 const storedFile = (uploadedByUserId: string | null) => ({
@@ -188,7 +191,10 @@ describe('CheckpointPage', () => {
     'shows a %s a file added by %s as "%s"',
     async (role, uploader, text, deletes) => {
       arrange(role);
-      attachments.fetchAttachments.mockResolvedValue([storedFile(uploader)]);
+      attachments.fetchAttachments.mockResolvedValue({
+        items: [storedFile(uploader)],
+        virusScanning: true,
+      });
 
       const html = await open();
 
@@ -196,6 +202,8 @@ describe('CheckpointPage', () => {
       expect(html).toContain(text);
       expect(html).toContain('aria-label="Download berth.pdf"');
       expect(html.includes('aria-label="Delete berth.pdf"')).toBe(deletes);
+      // The form says what the API says about scanning.
+      expect(html.includes('checked for viruses')).toBe(deletes);
     },
   );
 

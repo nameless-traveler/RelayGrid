@@ -20,6 +20,7 @@ import {
   type Telemetry,
 } from '@relaygrid/observability';
 
+import { createClamAvScanner } from './attachments/scanner.js';
 import { createS3Storage } from './attachments/storage.js';
 import {
   createBetterAuthPort,
@@ -65,10 +66,21 @@ async function main(): Promise<void> {
     accessKeyId: configuration.S3_ACCESS_KEY_ID,
     secretAccessKey: configuration.S3_SECRET_ACCESS_KEY,
   });
+  const scanner =
+    configuration.CLAMAV_ADDRESS &&
+    createClamAvScanner(configuration.CLAMAV_ADDRESS);
+
+  if (!scanner) {
+    logger.warn(
+      'CLAMAV_ADDRESS is not set: uploaded files are not scanned for viruses.',
+    );
+  }
+
   const server = createApiServer({
     files: {
       attachments: createAttachmentRepository(database.db),
       storage,
+      scanner,
     },
     activity: createActivityRepository(database.db),
     inbox: createInboxRepository(database.db),

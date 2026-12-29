@@ -41,7 +41,13 @@ const answers = (...list: Array<[number, unknown?] | Error>) => {
 const calls = () =>
   fetchMock.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${url}`);
 
-function show(props: { canAdd?: boolean; canDelete?: boolean } = {}) {
+function show(
+  props: {
+    canAdd?: boolean;
+    canDelete?: boolean;
+    virusScanning?: boolean;
+  } = {},
+) {
   render(
     <CheckpointFiles
       slug="acme"
@@ -49,6 +55,7 @@ function show(props: { canAdd?: boolean; canDelete?: boolean } = {}) {
       files={files}
       canAdd={props.canAdd ?? true}
       canDelete={props.canDelete ?? true}
+      virusScanning={props.virusScanning ?? false}
     />,
   );
 
@@ -204,6 +211,34 @@ describe('CheckpointFiles', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(fetchMock.mock.calls[3]![1]).toMatchObject({ keepalive: true });
   });
+
+  it.each([
+    [true, 'Files are checked for viruses before they are added.'],
+    [false, 'Files are not scanned for viruses.'],
+  ])('says whether files are scanned (%s)', (virusScanning, sentence) => {
+    show({ virusScanning });
+
+    expect(screen.getByText(sentence, { exact: false })).toBeDefined();
+  });
+
+  it.each([
+    [422, 'file_infected', 'found a threat in that file'],
+    [503, 'scan_unavailable', 'could not check the file for viruses'],
+  ])(
+    'says why a file was refused with a %s, even when cancelling fails',
+    async (status, code, message) => {
+      const user = show({ virusScanning: true });
+      const error = { code, message: 'server words', correlationId: 'c' };
+      answers([201, started], [200], [status, { error }], new Error('offline'));
+
+      await add(user, text('a.txt'));
+
+      const shown = await alerted();
+      expect(shown).toContain(message);
+      expect(shown).not.toContain('server words');
+      expect(calls()[3]).toBe(`POST ${api}/attachments/${attachmentId}/cancel`);
+    },
+  );
 
   it('still says what failed when cancelling fails too', async () => {
     const user = show();

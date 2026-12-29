@@ -85,7 +85,12 @@ export const attachmentResponseSchema = z
   .meta({ id: 'AttachmentResponse' });
 
 export const attachmentListResponseSchema = z
-  .object({ items: z.array(attachmentSchema) })
+  .object({
+    items: z.array(attachmentSchema),
+    virusScanning: z
+      .boolean()
+      .describe('Whether a file is checked for viruses before it is added.'),
+  })
   .meta({ id: 'AttachmentList' });
 
 export const attachmentUploadResponseSchema = z

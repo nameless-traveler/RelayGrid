@@ -29,6 +29,51 @@ describe('loadApiConfiguration', () => {
     });
   });
 
+  it('scans no uploads unless a scanner address is set', () => {
+    for (const CLAMAV_ADDRESS of [undefined, '']) {
+      expect(
+        loadApiConfiguration({ ...requiredEnvironment, CLAMAV_ADDRESS })
+          .CLAMAV_ADDRESS,
+      ).toBeUndefined();
+    }
+  });
+
+  it.each([
+    ['localhost:3310', 'localhost', 3310],
+    ['[::1]:3310', '::1', 3310],
+  ])('reads the scanner address %s', (CLAMAV_ADDRESS, host, port) => {
+    expect(
+      loadApiConfiguration({ ...requiredEnvironment, CLAMAV_ADDRESS })
+        .CLAMAV_ADDRESS,
+    ).toEqual({ host, port });
+  });
+
+  it.each(['localhost', 'tcp://localhost:3310', 'localhost:0', 'a b:1'])(
+    'refuses the scanner address %s',
+    (CLAMAV_ADDRESS) => {
+      expect(() =>
+        loadApiConfiguration({ ...requiredEnvironment, CLAMAV_ADDRESS }),
+      ).toThrow('CLAMAV_ADDRESS');
+    },
+  );
+
+  it('does not start in production without a scanner', () => {
+    const production = { ...requiredEnvironment, NODE_ENV: 'production' };
+
+    for (const CLAMAV_ADDRESS of [undefined, '']) {
+      expect(() =>
+        loadApiConfiguration({ ...production, CLAMAV_ADDRESS }),
+      ).toThrow('CLAMAV_ADDRESS: is required in production');
+    }
+
+    expect(() =>
+      loadApiConfiguration({
+        ...production,
+        CLAMAV_ADDRESS: 'clamav:3310',
+      }),
+    ).not.toThrow();
+  });
+
   it.each(['MAIL_FROM', 'SMTP_HOST', 'SMTP_PORT', 'WEB_BASE_URL'])(
     'requires %s',
     (name) => {

@@ -1043,6 +1043,36 @@ test('an owner records readiness checks and a decision, and sees why the work is
   await test.step('a file goes from the browser to storage, comes back as a download, and is deleted', async () => {
     await page.goto(testingUrl);
     const files = page.getByRole('region', { name: 'Files' });
+    // Set for this test wherever the API has a scanner, as in CI.
+    const scanning = Boolean(process.env.CLAMAV_ADDRESS);
+    await expect(
+      files.getByText(
+        scanning
+          ? 'Files are checked for viruses before they are added.'
+          : 'Files are not scanned for viruses.',
+      ),
+    ).toBeVisible();
+
+    if (scanning) {
+      // The EICAR test string, split so no scanner takes this file for it.
+      const eicar = [
+        'X5O!P%@AP[4\\PZX54(P^)7CC)7}$',
+        'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*',
+      ].join('');
+      await files.getByLabel('Add a file').setInputFiles({
+        name: 'threat.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from(eicar),
+      });
+      await press('Upload');
+      await expect(files.getByRole('alert')).toContainText(
+        'found a threat in that file',
+      );
+      await expectAccessible(page);
+      await page.reload();
+      await expect(files.getByText('There are no files yet.')).toBeVisible();
+    }
+
     await files.getByLabel('Add a file').setInputFiles({
       name: 'results.txt',
       mimeType: 'text/plain',

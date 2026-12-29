@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Readable } from 'node:stream';
 
 import {
   createAttachmentBodySchema,
@@ -8,6 +9,7 @@ import type { Attachment, AttachmentRepository } from '@relaygrid/db';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import {
+  ApiError,
   conflict,
   forbidden,
   notFound,
@@ -17,6 +19,7 @@ import { readIdParam } from '../http/params.js';
 import { parseRequest } from '../http/validation.js';
 import { getTenant, requireRole } from '../organizations/context.js';
 
+import type { VirusScanner } from './scanner.js';
 import type { ObjectStorage } from './storage.js';
 
 /** How long a signed address works. */
@@ -28,6 +31,8 @@ const abandonedAfterSeconds = 15 * 60;
 export interface AttachmentRoutesOptions {
   readonly attachments: AttachmentRepository;
   readonly storage: ObjectStorage;
+  /** Without one, uploads are not scanned; production has one. */
+  readonly scanner?: VirusScanner | undefined;
 }
 
 const contextOf = (request: FastifyRequest) => {
@@ -78,7 +83,7 @@ const fileNotFound = () => notFound('Attachment not found.');
  */
 export function registerAttachmentRoutes(
   scope: FastifyInstance,
-  { attachments, storage }: AttachmentRoutesOptions,
+  { attachments, storage, scanner }: AttachmentRoutesOptions,
 ): void {
   const add = {
     preHandler: requireRole('owner', 'operator', 'contributor'),
@@ -89,6 +94,63 @@ export function registerAttachmentRoutes(
   const checkpointOf = (request: FastifyRequest) =>
     readIdParam(request, 'checkpointId', 'Checkpoint not found.');
 
+  /** Removes bytes nobody may reach. A failure is logged, not answered. */
+  const discard = async (request: FastifyRequest, key: string) => {
+    try {
+      await storage.remove(key);
+    } catch (error) {
+      request.log.error(
+        { err: error, attachmentId: idOf(request) },
+        'A refused or finished upload is still in storage',
+      );
+    }
+  };
+
+  /** Lets only a file the scanner calls clean become an attachment. */
+  async function requireClean(
+    request: FastifyRequest,
+    scanner: VirusScanner,
+    incoming: string,
+    copy: string,
+  ) {
+    let content: Readable | undefined;
+    let verdict;
+
+    try {
+      content = await storage.read(copy);
+      verdict = await scanner.scan(content);
+    } catch (error) {
+      // The upload stays, so that confirming can be tried again.
+      await discard(request, copy);
+      const failure = new ApiError(
+        503,
+        'scan_unavailable',
+        'The file could not be checked for viruses. Try again later.',
+      );
+      failure.cause = error;
+      throw failure;
+    } finally {
+      content?.destroy();
+    }
+
+    if (verdict === 'infected') {
+      request.log.warn(
+        {
+          attachmentId: idOf(request),
+          organizationId: contextOf(request).organizationId,
+        },
+        'The virus scan refused an upload',
+      );
+      await discard(request, copy);
+      await discard(request, incoming);
+      throw new ApiError(
+        422,
+        'file_infected',
+        'The virus scan found a threat in the file, so it was not added.',
+      );
+    }
+  }
+
   scope.get('/checkpoints/:checkpointId/attachments', async (request) => {
     const found = await attachments.list(
       contextOf(request),
@@ -97,7 +159,10 @@ export function registerAttachmentRoutes(
 
     if (!found) throw notFound('Checkpoint not found.');
 
-    return { items: found.map((item) => shown(request, item)) };
+    return {
+      items: found.map((item) => shown(request, item)),
+      virusScanning: scanner !== undefined,
+    };
   });
 
   scope.post(
@@ -158,16 +223,16 @@ export function registerAttachmentRoutes(
     // A new key for each attempt, so a later upload through the same address
     // cannot replace a file that was already confirmed.
     const key = `files/${context.organizationId}/${id}/${randomUUID()}`;
+    const incoming = incomingKey(context.organizationId, id);
 
     if (!own.confirmed) {
-      const arrived = await storage.keep(
-        incomingKey(context.organizationId, id),
-        key,
-        own.contentType,
-      );
+      const arrived = await storage.keep(incoming, key, own.contentType);
 
       if (!arrived || arrived.sizeBytes !== own.sizeBytes) {
-        if (arrived) await storage.remove(key);
+        if (arrived) {
+          await storage.remove(key);
+          await discard(request, incoming);
+        }
 
         // A second request for the same upload finds the first one's work.
         const now = await attachments.findOwn(context, id, scopeOf(request));
@@ -176,6 +241,9 @@ export function registerAttachmentRoutes(
 
         throw validationFailed([{ path: 'upload', code: 'missing' }]);
       }
+
+      // The copy, which the upload address cannot change after the scan.
+      if (scanner) await requireClean(request, scanner, incoming, key);
     }
 
     let confirmed;
@@ -194,6 +262,7 @@ export function registerAttachmentRoutes(
     }
 
     if (!confirmed) throw fileNotFound();
+    if (!own.confirmed) await discard(request, incoming);
 
     return { attachment: shown(request, confirmed) };
   });
