@@ -36,13 +36,16 @@ describe('the change stream connections', () => {
     const open = () => {
       const call = send(`${origin}/changes`);
       let ended = false;
+      let body = '';
       call.on('error', () => undefined);
       call.on('response', (response) => {
-        response.on('end', () => (ended = true)).resume();
+        response
+          .on('data', (chunk: Buffer) => (body += chunk.toString()))
+          .on('end', () => (ended = true));
       });
       call.end();
 
-      return { call, ended: () => ended };
+      return { call, ended: () => ended, body: () => body };
     };
     const askedDuring = async (milliseconds: number) => {
       const before = asked;
@@ -70,5 +73,11 @@ describe('the change stream connections', () => {
       expect(streams.every((stream) => stream.ended())).toBe(true),
     );
     expect(await askedDuring(200)).toBe(0);
+
+    // Only those removed are told so, not the one that made room.
+    const told = streams.map((stream) =>
+      stream.body().includes('event: gone\ndata: 1\n\n'),
+    );
+    expect(told).toEqual([false, ...Array<boolean>(8).fill(true)]);
   });
 });

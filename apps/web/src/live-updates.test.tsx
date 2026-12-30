@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+const send = vi.fn<(url: string) => Promise<Response>>();
 
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
@@ -38,6 +39,9 @@ beforeEach(async () => {
   (globalThis as Record<string, unknown>)['IS_REACT_ACT_ENVIRONMENT'] = true;
   vi.useFakeTimers();
   vi.stubGlobal('EventSource', FakeSource);
+  send.mockReset();
+  send.mockResolvedValue(new Response('{}', { status: 200 }));
+  vi.stubGlobal('fetch', send);
   visibility = 'visible';
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(
     () => visibility,
@@ -92,5 +96,44 @@ describe('LiveUpdates', () => {
     vi.advanceTimersByTime(30_000);
 
     expect(FakeSource.opened).toHaveLength(2);
+  });
+
+  it('reads the page again at once when the membership has ended, and stops', () => {
+    latest().dispatchEvent(new MessageEvent('gone', { data: '1' }));
+
+    expect(router.refresh).toHaveBeenCalledOnce();
+    expect(latest().close).toHaveBeenCalled();
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSource.opened).toHaveLength(1);
+  });
+
+  /** An error the browser does not retry, then what the API answers. */
+  async function refusedWith(answer: () => Promise<Response>) {
+    send.mockImplementation(answer);
+    latest().readyState = FakeSource.CLOSED;
+    await act(async () => latest().dispatchEvent(new Event('error')));
+  }
+
+  it.each([401, 404])(
+    'reads the page again when the organization now answers %i',
+    async (status) => {
+      await refusedWith(() => Promise.resolve(new Response('{}', { status })));
+
+      expect(send).toHaveBeenCalledWith('/v1/orgs/acme');
+      expect(router.refresh).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([
+    [
+      'the organization still answers',
+      () => Promise.resolve(new Response('{}')),
+    ],
+    ['the API fails', () => Promise.resolve(new Response('', { status: 500 }))],
+    ['nothing answers', () => Promise.reject(new Error('offline'))],
+  ])('leaves the page alone when %s', async (_case, answer) => {
+    await refusedWith(answer);
+
+    expect(router.refresh).not.toHaveBeenCalled();
   });
 });

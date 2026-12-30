@@ -72,6 +72,7 @@ export function createDecisionRepository(db: Database): DecisionRepository {
     idKey: 'decisionId',
     parentKey: 'initiativeId',
     statusKey: 'state',
+    finished: ['decided', 'cancelled'],
     fields: ['title', 'ownerUserId', 'dueDate'],
     commands: {
       decide: {

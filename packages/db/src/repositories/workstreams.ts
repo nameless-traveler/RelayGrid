@@ -12,7 +12,7 @@ import {
   workstreams,
 } from '../schema.js';
 
-import { findActiveMembershipId } from './active-membership.js';
+import { findActiveMembershipId, lockMembership } from './active-membership.js';
 
 /** A workstream as seen by a member of its organization. */
 export interface Workstream {
@@ -182,6 +182,7 @@ export function createWorkstreamRepository(db: Database): WorkstreamRepository {
         db,
         context,
         async (tx, events) => {
+          await lockMembership(tx, organizationId, 'shared');
           const actorMembershipId = await findActiveMembershipId(
             tx,
             organizationId,
@@ -269,6 +270,7 @@ export function createWorkstreamRepository(db: Database): WorkstreamRepository {
         db,
         context,
         async (tx, events) => {
+          await lockMembership(tx, organizationId, 'shared');
           const actorMembershipId = await findActiveMembershipId(
             tx,
             organizationId,

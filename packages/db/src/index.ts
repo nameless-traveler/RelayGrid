@@ -174,6 +174,13 @@ export {
   invitationLimits,
   type InvitationLimits,
 } from './repositories/membership-rules.js';
+export {
+  createMemberRepository,
+  type MemberDetails,
+  type MemberRefusal,
+  type MemberRepository,
+} from './repositories/members.js';
+export { type UnfinishedWork } from './repositories/unfinished-work.js';
 export * from './schema.js';
 export * as schema from './schema.js';
 export {

@@ -33,6 +33,8 @@ import {
   invitationOfferResponseSchema,
   invitationPageSchema,
   invitationResponseSchema,
+  memberDetailsResponseSchema,
+  memberResponseSchema,
   meResponseSchema,
   membershipRoles as contractRoles,
   organizationListResponseSchema,
@@ -368,6 +370,42 @@ describe('API responses match @relaygrid/contracts', () => {
     await world.database.owner.pool.query(
       'update memberships set removed_at = now() where user_id = $1',
       [world.user('loner').id],
+    );
+  });
+
+  it('describes the routes of one member', async () => {
+    const url = `/v1/orgs/${world.acme.slug}/members/${world.user('vic').id}`;
+
+    expectContract(
+      memberDetailsResponseSchema,
+      await world.request('oli', { url }),
+      200,
+    );
+    const changed = await world.request('ada', {
+      method: 'PATCH',
+      url,
+      payload: { role: 'contributor' },
+    });
+
+    expectContract(memberResponseSchema, changed, 200);
+
+    const self = `/v1/orgs/${world.acme.slug}/members/${world.user('ada').id}`;
+    await world.request('ada', {
+      method: 'PATCH',
+      url: `/v1/orgs/${world.acme.slug}/members/${world.user('dual').id}`,
+      payload: { role: 'operator' },
+    });
+    expectContract(
+      errorBodySchema,
+      await world.request('ada', { method: 'DELETE', url: self }),
+      409,
+    );
+
+    // The later tests expect the roles the world started with.
+    await world.database.owner.pool.query(
+      `update memberships set role = case user_id
+         when $1 then 'viewer' else 'owner' end where user_id in ($1, $2)`,
+      [world.user('vic').id, world.user('dual').id],
     );
   });
 

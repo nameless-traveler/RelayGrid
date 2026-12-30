@@ -44,6 +44,12 @@ async function expectReflows(page: Page) {
   await page.setViewportSize({ width: 1280, height: 720 });
 }
 
+/** Tab to a control and press Enter, as someone without a mouse does. */
+async function reach(page: Page, role: 'button' | 'link', name: string) {
+  await tabTo(page, page.getByRole(role, { name, exact: true }), 20);
+  await page.keyboard.press('Enter');
+}
+
 /** Nothing the server sends for this page names any of `others`. */
 async function expectNotSent(page: Page, others: readonly string[]) {
   const sent = await (await page.reload())!.text();
@@ -260,7 +266,7 @@ test('a team: a contributor and a viewer see and do only what their role allows,
   await test.step('the members page is not theirs', async () => {
     await contributor.goto(`/orgs/${slug}`);
     await expect(
-      contributor.getByRole('link', { name: 'Members' }),
+      contributor.getByRole('link', { name: 'Members', exact: true }),
     ).toHaveCount(0);
     const response = await contributor.goto(`/orgs/${slug}/members`);
     expect(response?.status()).toBe(404);
@@ -457,5 +463,121 @@ test('a team: a contributor and a viewer see and do only what their role allows,
       const refused = await viewer.request.post(`${api}/${path}`, { data });
       expect(refused.status(), path).toBe(403);
     }
+  });
+
+  await test.step('a viewer leaves, with the keyboard, and has no access after', async () => {
+    await viewer.goto(`/orgs/${slug}`);
+    await reach(viewer, 'link', 'Your membership');
+    await expect(viewer.getByRole('heading', { level: 1 })).toHaveText(
+      'Your membership',
+    );
+    await expect(
+      viewer.getByText('You have no unfinished work.', { exact: false }),
+    ).toBeVisible();
+    await expectAccessible(viewer);
+    await expectReflows(viewer);
+
+    await reach(viewer, 'button', 'Leave organization');
+    await expect(
+      viewer.getByRole('button', { name: 'Confirm leaving' }),
+    ).toBeFocused();
+    await viewer.keyboard.press('Enter');
+    await expect(viewer).toHaveURL('/orgs');
+    await expect(
+      viewer.getByRole('heading', { name: 'Create an organization' }),
+    ).toBeVisible();
+    expect((await viewer.goto(soundUrl))!.status()).toBe(404);
+  });
+
+  await test.step('the only owner cannot leave', async () => {
+    await owner.goto(`/orgs/${slug}/members/${ownerId}`);
+    await reach(owner, 'button', 'Leave organization');
+    await expect(
+      owner.getByRole('button', { name: 'Confirm leaving' }),
+    ).toBeFocused();
+    await owner.keyboard.press('Enter');
+    const refusal = owner.getByText(
+      'An organization needs at least one owner.',
+      { exact: false },
+    );
+    await expect(refusal).toBeFocused();
+    await expectAccessible(owner);
+  });
+
+  const files = contributor.getByRole('region', { name: 'Files' });
+
+  await test.step('the owner makes the contributor a viewer, whose open page follows', async () => {
+    // Said once the page is listening.
+    const listening = contributor.waitForResponse((response) =>
+      response.url().endsWith(`${api}/changes`),
+    );
+    await contributor.goto(soundUrl);
+    await listening;
+    await expect(files.getByLabel('Add a file')).toBeVisible();
+
+    await owner.goto(`/orgs/${slug}`);
+    await reach(owner, 'link', 'Members');
+    await reach(owner, 'link', contributorEmail);
+    await expect(owner.getByRole('heading', { level: 1 })).toHaveText(
+      contributorEmail,
+    );
+    const role = owner.getByLabel('New role');
+    await tabTo(owner, role, 20);
+    await owner.keyboard.type('viewer');
+    await expect(role).toHaveValue('viewer');
+    await expect(
+      owner.getByText('cannot record results or add files', { exact: false }),
+    ).toBeVisible();
+    await expectAccessible(owner);
+    await expectReflows(owner);
+    await owner.keyboard.press('Tab');
+    await owner.keyboard.press('Enter');
+    const said = owner.getByRole('status').first();
+    await expect(said).toHaveText('Their role is now viewer.');
+    await expect(said).toBeFocused();
+
+    await expect(files.getByLabel('Add a file')).toHaveCount(0, {
+      timeout: 15_000,
+    });
+  });
+
+  await test.step('the owner removes them: the open page clears, their open work is unassigned, and history keeps their name', async () => {
+    await expect(
+      owner.getByText(
+        'Removing them takes them off their unfinished work: 1 checkpoint. Finished work keeps their name.',
+        { exact: false },
+      ),
+    ).toBeVisible();
+    await reach(owner, 'button', 'Remove from organization');
+    await expect(
+      owner.getByRole('button', { name: 'Confirm removal' }),
+    ).toBeFocused();
+    await owner.keyboard.press('Enter');
+    await expect(owner).toHaveURL(`/orgs/${slug}/members`);
+    await expect(
+      owner.getByRole('list', { name: 'Members' }),
+    ).not.toContainText(contributorEmail);
+
+    // Without a reload or a click.
+    await expect(contributor.getByRole('heading', { level: 1 })).toHaveText(
+      'Page not found',
+      { timeout: 15_000 },
+    );
+    await expect(contributor.getByText('Sound check')).toHaveCount(0);
+
+    const checkpoint = await owner.request.get(`${api}/checkpoints/${sound}`);
+    expect(
+      (
+        (await checkpoint.json()) as {
+          checkpoint: { assigneeUserIds: string[] };
+        }
+      ).checkpoint.assigneeUserIds,
+    ).toEqual([]);
+
+    await owner.goto(`${soundUrl}/checks/${microphones}`);
+    await expect(owner.getByText('Owner: Former member')).toBeVisible();
+    await expect(
+      owner.getByRole('list', { name: 'Review history' }),
+    ).toContainText(`Reviewed by ${contributorEmail}`);
   });
 });

@@ -14,7 +14,11 @@ import {
   type CheckpointStatus,
 } from '../schema.js';
 
-import { findActiveMembershipId } from './active-membership.js';
+import { findActiveMembershipId, lockMembership } from './active-membership.js';
+import {
+  finishedCheckpointStatuses,
+  releaseFormerAssignees,
+} from './unfinished-work.js';
 
 /** A checkpoint as seen by a member of its organization. */
 export interface Checkpoint {
@@ -365,6 +369,7 @@ export function createCheckpointRepository(db: Database): CheckpointRepository {
         db,
         context,
         async (tx, events) => {
+          await lockMembership(tx, organizationId, 'shared');
           const actorMembershipId = await findActiveMembershipId(
             tx,
             organizationId,
@@ -490,6 +495,7 @@ export function createCheckpointRepository(db: Database): CheckpointRepository {
         db,
         context,
         async (tx, events) => {
+          await lockMembership(tx, organizationId, 'shared');
           const actorMembershipId = await findActiveMembershipId(
             tx,
             organizationId,
@@ -634,6 +640,7 @@ export function createCheckpointRepository(db: Database): CheckpointRepository {
         db,
         context,
         async (tx, events) => {
+          await lockMembership(tx, organizationId, 'shared');
           const actorMembershipId = await findActiveMembershipId(
             tx,
             organizationId,
@@ -699,6 +706,23 @@ export function createCheckpointRepository(db: Database): CheckpointRepository {
             type: rule.event,
             payload: { from: current.status, to: rule.to },
           });
+          let { assigneeUserIds } = current;
+
+          // Those who left keep finished work, not work that is open again.
+          if (
+            finishedCheckpointStatuses.includes(current.status) &&
+            !finishedCheckpointStatuses.includes(rule.to)
+          ) {
+            await releaseFormerAssignees(
+              tx,
+              organizationId,
+              actorMembershipId,
+              id,
+            );
+            assigneeUserIds = (
+              (await assignmentsOf(tx, organizationId, [id])).get(id) ?? []
+            ).map((assignment) => assignment.userId);
+          }
           events.record({
             type: rule.event,
             payload: {
@@ -714,6 +738,7 @@ export function createCheckpointRepository(db: Database): CheckpointRepository {
             ok: true,
             checkpoint: {
               ...current,
+              assigneeUserIds,
               status: rule.to,
               completedAt: updated!.completedAt,
               updatedAt: updated!.updatedAt,
