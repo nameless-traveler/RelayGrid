@@ -236,9 +236,9 @@ const errorResponses = {
     'That address already belongs to a member.',
   ),
   InvitationLimitReached: errorResponse(
-    'No more invitation emails can be sent today, by the caller or to that address (`invitation_limit_reached`).',
-    'invitation_limit_reached',
-    'No more invitation emails can be sent today.',
+    'No more invitation emails can be sent today: by the caller (`invitation_sender_limit`) or to that address (`invitation_address_limit`).',
+    'invitation_sender_limit',
+    'You cannot send more invitation emails today.',
   ),
   EmailNotSent: errorResponse(
     'The mail server did not take the email, so nothing was saved (`email_not_sent`).',

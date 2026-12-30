@@ -6622,7 +6622,7 @@
         }
       },
       "InvitationLimitReached": {
-        "description": "No more invitation emails can be sent today, by the caller or to that address (`invitation_limit_reached`).",
+        "description": "No more invitation emails can be sent today: by the caller (`invitation_sender_limit`) or to that address (`invitation_address_limit`).",
         "headers": {
           "x-request-id": {
             "$ref": "#/components/headers/RequestId"
@@ -6635,8 +6635,8 @@
             },
             "example": {
               "error": {
-                "code": "invitation_limit_reached",
-                "message": "No more invitation emails can be sent today.",
+                "code": "invitation_sender_limit",
+                "message": "You cannot send more invitation emails today.",
                 "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
               }
             }

@@ -230,7 +230,7 @@ The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-u
 
 ### RG-011: Invite and manage members
 
-**Status:** Next, ahead of RG-010's security review and accessibility pass, which are to cover it.
+**Status:** In progress, ahead of RG-010's security review and accessibility pass, which are to cover it. Step 1 (`rg-011/invitations`): owners and operators invite by email and withdraw, and the invitee accepts ([ADR 0012](adr/0012-invitations-by-email.md)). Role changes, removal, and leaving come next, then the list of a person's organizations.
 
 **Outcome:** A team can join an organization, and its owners and operators control who is in it and in which role.
 

@@ -31,6 +31,7 @@ API and data:
 - The server makes every id. Tenant request bodies are zod strict objects, so a client-sent id is a `400`. Validate every value before it reaches SQL: a bad id or cursor, or a NUL in text, is a `400` or `404`, never a `500`.
 - A change locks its row, writes nothing when nothing changes, and writes its activity event in the same transaction as its outbox event. Payloads hold no personal data.
 - A new kind of event notifies nobody until a rule in `packages/domain/src/notifications.ts` names it.
+- Invitations ([ADR 0012](../adr/0012-invitations-by-email.md)): store only a token's hash. Whatever changes who may invite takes `lockMembership` (`packages/db/src/repositories/invitations.ts`) first. The email log is reached only through its two database functions.
 - Never sign a `PUT` for a confirmed file, and list and serve only files with `uploaded_at` set.
 - The delivery map is one read, not pages. At 500 checkpoints, 950 dependencies, and 1,000 checks its API answered in about 80 ms (measured 2026-12-25). Measure again before adding to it.
 
@@ -40,7 +41,7 @@ Web:
 - The Content-Security-Policy refuses `style` attributes, so style by class. `VisuallyHidden` sets one; give it a class before its first use.
 - A signed-in page and the layout above it both call `requireUser()`, because a layout does not run again between its pages. A retry on an error page calls `router.refresh()` and `reset()`.
 - Keep logic out of `layout.tsx` and `page.tsx`: unit coverage skips them.
-- **Browser flow test:** `apps/web/e2e/*.e2e.ts` drive a stack that is already running, by keyboard only, with an axe scan in light and dark, in Chromium. A new page or flow adds its steps there. Nothing in the app adds a member, so `members.ts` writes memberships to the database (`DATABASE_URL`, the Compose one by default).
+- **Browser flow test:** `apps/web/e2e/*.e2e.ts` drive a stack that is already running, by keyboard only, with an axe scan in light and dark, in Chromium. A new page or flow adds its steps there.
 
 ### Open follow-ups
 
@@ -58,12 +59,13 @@ Security and data:
 
 - The `memberships` `UPDATE` policy (migration 0003) checks only the organization, so SQL run in an organization's context can change `user_id`, `role`, and `removed_at`. The API never does. Harden it before treating a membership row as proof of identity, as the `activity_events` actor policy does.
 - The API sends no `X-Content-Type-Options: nosniff`, and responses the web app forwards get none of its security headers.
-- An organization name is not checked for control characters: a NUL in it answers `500`.
+- An organization's name, which its creator chooses, is shown in the invitation email, so it can carry text or a link to a stranger, within the email limits.
 - A check's notes are read by everyone who can see the check, so nothing keeps names or other personal details out of them.
 
 Behavior:
 
-- No page or route invites a member, changes a role, or removes one: an organization has only its creator ([`NEXT_TASK.md`](NEXT_TASK.md), "Waiting for the owner").
+- No page or route changes a role or removes a member yet, and the web app cannot switch between organizations ([`NEXT_TASK.md`](NEXT_TASK.md), steps 1 and 2).
+- If saving an invitation fails after its email has gone, the link in it says the invitation is no longer valid.
 - Completing a checkpoint is not refused while one it depends on is unfinished; the summary only warns.
 - Initiatives, workstreams, and checkpoints cannot be deleted. A delete of an initiative must lock it before removing its workstreams, or a workstream created at the same moment fails on the foreign key (`500`).
 - Deleting a check removes its review history page; the entries stay in the activity log.
