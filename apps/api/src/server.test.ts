@@ -61,6 +61,8 @@ describe('API health routes', () => {
     for (const url of [
       `/v1/orgs/typed-slug/things/${id}`,
       '/v1/orgs/typed-slug/things/typed-id',
+      `/v1/orgs/typed-slug/things/typed-${id}`,
+      `/v1/orgs/typed-slug/things/${id}-typed`,
       '/api/auth/typed/token',
       `/typed/${id}`,
       `/v1/orgs/${'typed'.repeat(40)}/things/${id}`,
@@ -77,6 +79,8 @@ describe('API health routes', () => {
 
     expect(written).toEqual([
       `/v1/orgs/:orgSlug/things/${id}`,
+      '/v1/orgs/:orgSlug/things/:thingId',
+      '/v1/orgs/:orgSlug/things/:thingId',
       '/v1/orgs/:orgSlug/things/:thingId',
       '/api/auth/*',
       'unmatched',

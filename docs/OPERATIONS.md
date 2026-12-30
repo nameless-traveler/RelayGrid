@@ -143,7 +143,7 @@ Expect afterwards: events the worker had not handled at backup time are handled 
 
 First write down the time and what is seen. Then limit the harm, fix, and record the cause and the follow-up.
 
-Logs are JSON lines. An error answer carries a `correlationId`; search the API log for it.
+Logs are JSON lines. An error answer carries a `correlationId`; search the API log for it. A request line names the route it matched, not the path, keeping the ids that are UUIDs; `unmatched` matched none.
 
 | Seen                                                     | Check                                                                                                                                                                                                                              |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

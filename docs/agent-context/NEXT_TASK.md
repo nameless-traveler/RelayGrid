@@ -8,8 +8,7 @@ Keep the web app free of business logic: pages call the API and render what it r
 
 One branch and one pull request each, in this order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md).
 
-1. `rg-010/request-log-routes` (**next**): a request line in the log shows the route pattern, keeping record ids that are UUIDs (the owner, 2026-12-30). Today `requestLine` in `packages/observability/src/index.ts` writes the path as asked for. An address that matches no route has no pattern; recommended: write a fixed word, never the path.
-2. `rg-010/release-review`: critical journeys in CI, a security review, and an accessibility pass. Start from [`README.md`](README.md) ("Open follow-ups" and "Never verified") and [`OPERATIONS.md`](../OPERATIONS.md) ("Before the first deployment").
+1. `rg-010/release-review` (**next**): critical journeys in CI, a security review, and an accessibility pass. Start from [`README.md`](README.md) ("Open follow-ups" and "Never verified") and [`OPERATIONS.md`](../OPERATIONS.md) ("Before the first deployment").
 
 ## Waiting for the owner
 

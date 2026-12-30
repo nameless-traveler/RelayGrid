@@ -48,7 +48,7 @@ Known limits. Fix one when a step touches it, or when the owner asks.
 
 Logs:
 
-- The request log holds each path, with whatever a caller typed into it (the first step in [`NEXT_TASK.md`](NEXT_TASK.md)).
+- Fastify's two "Reply was already sent" warnings, which only a bug produces, still name the path.
 - The log cleaner (`packages/observability`) takes query strings out of top-level text fields only: a nested object or array is written as it is.
 - Logging an error whose `message` is not text (a symbol, or an object with no prototype) makes the log call throw.
 - Errors other than database, mail, and syntax errors are logged with their own message, and `next dev` prints page addresses as they are.
