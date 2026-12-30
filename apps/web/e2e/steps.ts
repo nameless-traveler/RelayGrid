@@ -38,6 +38,15 @@ export async function expectAccessible(page: Page) {
   await page.emulateMedia({ colorScheme: 'light' });
 }
 
+/** No part of the page needs a sideways scroll (WCAG 1.4.10 reflow). */
+export async function expectNoSidewaysScroll(page: Page) {
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+}
+
 /** Ask for a sign-in link with the keyboard alone and wait for the "Check your email" state. */
 export async function requestSignInLink(page: Page, email: string) {
   await page.goto('/sign-in');

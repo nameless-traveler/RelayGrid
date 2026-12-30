@@ -1,10 +1,11 @@
 import { readFile } from 'node:fs/promises';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import {
   createOrganization,
   expectAccessible,
+  expectNoSidewaysScroll,
   openSignInLink,
   requestSignInLink,
   signOut,
@@ -14,15 +15,6 @@ import {
 // Names nobody else uses, so the tests need no cleanup and can run again.
 const run = Date.now().toString(36);
 const longName = 'W'.repeat(120);
-
-/** No part of the page needs a sideways scroll (WCAG 1.4.10 reflow). */
-async function expectNoSidewaysScroll(page: Page) {
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
-}
 
 test('a member reads the initiatives page by page, with the keyboard alone and on a narrow screen', async ({
   page,

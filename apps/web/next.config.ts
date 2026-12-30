@@ -1,7 +1,7 @@
 import type { NextConfig } from 'next';
 
 import { loadWebConfiguration } from './src/environment';
-import { apiRewrites, securityHeaders } from './src/gateway';
+import { apiRewrites, securityHeaders, unloggedRequests } from './src/gateway';
 
 const nextConfig: NextConfig = {
   // The footprint of the app is small, and the X-Powered-By header tells
@@ -11,6 +11,8 @@ const nextConfig: NextConfig = {
   // The app has no images to resize. With no pattern, `/_next/image` refuses
   // every address at once; Next.js would log what a caller put there.
   images: { localPatterns: [] },
+  // `next dev` logs each request; not the ones that carry a token.
+  logging: { incomingRequests: { ignore: unloggedRequests } },
 
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders() }];

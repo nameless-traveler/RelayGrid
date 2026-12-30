@@ -52,6 +52,19 @@ describe('asking for a link', () => {
     });
   });
 
+  it('lands where it is told to, as an invitation needs', async () => {
+    const fetchMock = answers(200);
+    const user = userEvent.setup();
+    render(<SignInForm callbackURL="/invitations/accept?token=abc" />);
+
+    await user.type(screen.getByLabelText('Email'), 'ada@example.com{Enter}');
+    await screen.findByRole('status');
+
+    expect(sentRequest(fetchMock).body).toMatchObject({
+      callbackURL: '/invitations/accept?token=abc',
+    });
+  });
+
   it('sends only one request while one is on its way', async () => {
     let finish: (response: Response) => void = () => undefined;
     const fetchMock = vi.fn(

@@ -4,6 +4,8 @@ import {
   createActivityRepository,
   createAttachmentRepository,
   createInboxRepository,
+  createInvitationRepository,
+  invitationLimits,
   createCheckpointRepository,
   createDecisionRepository,
   createDependencyRepository,
@@ -28,6 +30,7 @@ import {
 } from './auth/better-auth.js';
 import { createMagicLinkMailer } from './auth/mailer.js';
 import { loadApiConfiguration } from './environment.js';
+import { createInvitationMailer } from './invitations/mailer.js';
 import { createApiServer } from './server.js';
 import { stopOnSignals } from './shutdown.js';
 
@@ -82,6 +85,15 @@ async function main(): Promise<void> {
     },
     activity: createActivityRepository(database.db),
     inbox: createInboxRepository(database.db),
+    invitations: {
+      invitations: createInvitationRepository(database.db),
+      send: createInvitationMailer({
+        from: configuration.MAIL_FROM,
+        connection: smtpConnection(configuration),
+        webBaseURL: configuration.WEB_BASE_URL,
+        lifetimeDays: invitationLimits.lifetimeDays,
+      }),
+    },
     auth,
     clientIpHeader: configuration.CLIENT_IP_HEADER,
     checkpoints: createCheckpointRepository(database.db),

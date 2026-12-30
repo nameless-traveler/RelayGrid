@@ -74,3 +74,4 @@ Until individual ADRs supersede them, the architectural direction documented in 
 | [0009](0009-serve-web-and-api-from-one-origin.md)                     | Accepted           | Serve the web app and the API from one origin        |
 | [0010](0010-scan-uploads-with-clamav.md)                              | Superseded by 0011 | Scan uploads with ClamAV while they are confirmed    |
 | [0011](0011-scan-uploads-in-the-worker.md)                            | Accepted           | Scan uploads in the worker                           |
+| [0012](0012-invitations-by-email.md)                                  | Accepted           | Invitations by email                                 |

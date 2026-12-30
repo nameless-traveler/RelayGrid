@@ -9,6 +9,11 @@ export interface DatabaseContext {
   readonly userId?: string | undefined;
   /** The active organization. Scopes every tenant-owned row (ADR 0004). */
   readonly organizationId?: string | undefined;
+  /**
+   * Lets a person who is not a member yet read the one invitation whose token
+   * they hold (RG-011).
+   */
+  readonly invitationTokenHash?: string | undefined;
 }
 
 /**
@@ -27,7 +32,8 @@ export function withContext<T>(
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`select set_config('app.user_id', ${context.userId ?? ''}, true),
-        set_config('app.organization_id', ${context.organizationId ?? ''}, true)`,
+        set_config('app.organization_id', ${context.organizationId ?? ''}, true),
+        set_config('app.invitation_token_hash', ${context.invitationTokenHash ?? ''}, true)`,
     );
 
     return work(tx);

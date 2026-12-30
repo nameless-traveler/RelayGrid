@@ -22,6 +22,10 @@ import type {
   ReadinessFactsService,
 } from './readiness/port.js';
 import type { InitiativeService } from './initiatives/port.js';
+import {
+  registerInvitationAccessRoutes,
+  type InvitationRoutesOptions,
+} from './invitations/routes.js';
 import type { InboxService } from './notifications/port.js';
 import type { ChangeStreamTiming } from './notifications/stream.js';
 import type { OrganizationService } from './organizations/port.js';
@@ -48,6 +52,8 @@ export interface ApiServerOptions {
   activity?: ActivityService;
   /** Adds the notification routes inside the organization routes. */
   inbox?: InboxService;
+  /** Adds inviting to the organization routes, and accepting. */
+  invitations?: InvitationRoutesOptions;
   /** How often the change stream looks and how long it lasts; tests shorten it. */
   changeStream?: ChangeStreamTiming;
   /** Enables the attachment routes: the records and where the files go. */
@@ -118,6 +124,7 @@ export function createApiServer({
   clientIpHeader,
   activity,
   inbox,
+  invitations,
   changeStream,
   files,
   checkpoints,
@@ -160,6 +167,7 @@ export function createApiServer({
       registerOrganizationRoutes(server, {
         activity,
         inbox,
+        invitations,
         changeStream,
         files,
         checkpoints,
@@ -171,6 +179,13 @@ export function createApiServer({
         organizations,
         requireSession,
         workstreams,
+      });
+    }
+
+    if (invitations) {
+      registerInvitationAccessRoutes(server, {
+        invitations: invitations.invitations,
+        requireSession,
       });
     }
   }

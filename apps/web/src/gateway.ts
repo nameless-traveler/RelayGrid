@@ -55,3 +55,9 @@ export function securityHeaders(): Header[] {
     { key: 'X-Frame-Options', value: 'DENY' },
   ];
 }
+
+/**
+ * Addresses the development server must not write to its log: they hold a
+ * sign-in or invitation token. The built server logs no requests.
+ */
+export const unloggedRequests = [/token(=|%3D)/i];

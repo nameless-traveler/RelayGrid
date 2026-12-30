@@ -122,6 +122,33 @@ describe('pageSchema', () => {
 });
 
 describe('createOrganizationBodySchema', () => {
+  it('takes a name in any script, with emoji', () => {
+    expect(
+      createOrganizationBodySchema.safeParse({
+        name: 'Café 🚀 שלום مرحبا',
+        slug: 'acme',
+      }).success,
+    ).toBe(true);
+  });
+
+  // The name goes into emails.
+  it.each([
+    'Acme\u0000',
+    'Acme\nBcc: x@example.com',
+    'Ac\tme',
+    'Acme\u007f',
+    // Line and paragraph separators, a direction override, half a character.
+    'Acme\u2028Your account is locked',
+    'Acme\u2029x',
+    'Acme\u202Egnp.exe',
+    'Acme\u2067x',
+    'Acme\uD800',
+  ])('refuses the control character in %j', (name) => {
+    expect(
+      createOrganizationBodySchema.safeParse({ name, slug: 'acme' }).success,
+    ).toBe(false);
+  });
+
   const valid = { name: 'Acme', slug: 'acme' };
 
   it('trims the name', () => {

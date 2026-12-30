@@ -228,6 +228,25 @@ The open questions in `TENANT_ISOLATION.md` are settled in [ADR 0004](adr/0004-u
 - Critical user journeys pass in CI.
 - Deployment/rollback, migration, and incident-response basics are documented.
 
+### RG-011: Invite and manage members
+
+**Status:** In progress, ahead of RG-010's security review and accessibility pass, which are to cover it. Step 1 (`rg-011/invitations`): owners and operators invite by email and withdraw, and the invitee accepts ([ADR 0012](adr/0012-invitations-by-email.md)). Role changes, removal, and leaving come next, then the list of a person's organizations.
+
+**Outcome:** A team can join an organization, and its owners and operators control who is in it and in which role.
+
+**Scope**
+
+- Invitations by email with a role, which can be withdrawn.
+- Accepting an invitation, changing a role, and removing a member.
+- A screen for members and invitations.
+
+**Acceptance criteria**
+
+- Owners invite with any role, change roles, and remove members. Operators invite and remove only contributors and viewers, and switch them between those two roles.
+- An organization always keeps at least one owner, also when two changes happen at the same moment.
+- An invitation works once, only for the address it was sent to, and expires after 7 days.
+- A removed member loses access at once, and history still shows who did what.
+
 ## Explicitly deferred from the MVP
 
 - Generic real-time chat and embedded code editing
