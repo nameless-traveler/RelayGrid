@@ -12,7 +12,7 @@ Open only the heading you need ([`AGENTS.md`](../../AGENTS.md), "Read first"). R
 
 ## Current status
 
-RG-001 to RG-009 are done; RG-011 and RG-010 are in progress. [`NEXT_TASK.md`](NEXT_TASK.md) says what is next.
+RG-001 to RG-009 and RG-011 are done; RG-010 is in progress. [`NEXT_TASK.md`](NEXT_TASK.md) says what is next.
 
 ### Conventions the code relies on
 

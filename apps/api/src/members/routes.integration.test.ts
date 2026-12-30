@@ -780,6 +780,41 @@ describe('members', () => {
       expect(await names()).toEqual(['con', 'oli']);
     });
 
+    // The review history of a check names whoever passed, failed, or reset it,
+    // even after the check is reset and owned by someone else, so the list has
+    // to name them too, or the page could not mark them as former.
+    it('include one whom only the review history of a reset check names', async () => {
+      const work = await workOf('vic');
+
+      await post('oli', `/readiness-checks/${work.check}/fail`, {
+        testedVersion: 'build-2',
+      });
+      await post('oli', `/readiness-checks/${work.check}/reset`);
+      await remove('ada', 'oli');
+      await query(
+        `update readiness_checks set owner_membership_id = null
+         where organization_id = $1`,
+        [world.acme.id],
+      );
+      for (const table of tables.filter((t) => t !== 'readiness_checks')) {
+        await query(`update ${table} set owner_membership_id = null`);
+      }
+      await query('delete from checkpoint_assignees');
+
+      const reviews = (
+        await get('ada', `/readiness-checks/${work.check}/reviews`)
+      ).json() as {
+        items: { action: string; reviewer: { userId: string } | null }[];
+      };
+      expect(
+        reviews.items.map((item) => [item.action, item.reviewer?.userId]),
+      ).toEqual([
+        ['reset', id('oli')],
+        ['failed', id('oli')],
+      ]);
+      expect(await names()).toEqual(['oli']);
+    });
+
     it('are read a page at a time, by their name or else their address', async () => {
       await workOf('con');
       await workOf('vic');
