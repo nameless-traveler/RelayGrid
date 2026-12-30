@@ -50,6 +50,8 @@ The sign-in limit (5 requests a minute for each client; an IPv6 client is its /6
 - `x-forwarded-for` when the proxy appends the address it saw, as most do;
 - or a header the proxy always overwrites, such as `x-real-ip` or your host's own.
 
+A port after the address (`198.51.100.1:5001`, `[2001:db8::1]:5001`) is dropped.
+
 With a second proxy or a CDN in front of the first, use the header that holds the visitor's address; the last `x-forwarded-for` value would be the CDN's, shared by many. If the proxy passes a client's header through, or the web app can be reached around it, a client can pick its own address and is not limited. Check this after every change to what is in front (deploy step 6).
 
 ## Database owner
@@ -74,6 +76,12 @@ From a commit on `main` with green CI:
 
    ```bash
    for i in 1 2 3 4 5 6 7; do curl -s -o /dev/null -w '%{http_code}\n' -H 'content-type: application/json' -H 'origin: <web address>' -H "x-forwarded-for: 198.51.100.$i" -H "<CLIENT_IP_HEADER>: 198.51.100.$i" -d '{"email":"<yours>"}' <web address>/api/auth/sign-in/magic-link; done
+   ```
+
+   Then, within a minute of those `429`s, ask once from a second network (a phone on mobile data, for example): it must still answer `200`. A `429` there means that visitors are being counted as one.
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' -H 'content-type: application/json' -H 'origin: <web address>' -d '{"email":"<yours>"}' <web address>/api/auth/sign-in/magic-link
    ```
 
 ## Migrations

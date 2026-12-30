@@ -19,6 +19,17 @@ declare module 'fastify' {
 
 const hopByHopHeaders = new Set(['content-length', 'transfer-encoding']);
 
+/**
+ * Some proxies write `address:port`, an IPv6 address then in brackets. The port
+ * changes with each connection and is no part of who the client is.
+ */
+function withoutPort(address: string): string {
+  // Without brackets a port follows only an address that has no other colon.
+  const parts = /^\[([^\]]*)\](?::\d+)?$|^([^:]*):\d+$/.exec(address);
+
+  return parts?.[1] ?? parts?.[2] ?? address;
+}
+
 async function forwardToAuth(
   auth: AuthPort,
   request: FastifyRequest,
@@ -29,8 +40,9 @@ async function forwardToAuth(
   headers.delete(clientAddressHeader);
   // Only the last value. A proxy appends the address it saw, so anything
   // before it is the caller's own claim.
-  const address =
+  const written =
     clientIpHeader && headers.get(clientIpHeader)?.split(',').at(-1)?.trim();
+  const address = written && withoutPort(written);
   if (address) headers.set(clientAddressHeader, address);
   // The body was read verbatim below, but let the runtime recompute framing.
   headers.delete('content-length');
