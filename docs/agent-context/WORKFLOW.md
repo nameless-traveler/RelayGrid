@@ -8,6 +8,10 @@ How a step is delivered. [`AGENTS.md`](../../AGENTS.md) holds the rules (its **H
 - Choosing between technical alternatives is delegated: pick one and say why in a line. Accounts, credentials, cost, and visual identity belong to the owner: ask once, with options and a recommendation, and do the unblocked work meanwhile.
 - Every chosen rule, limit, or permission goes in [`DECISIONS.md`](../DECISIONS.md).
 - Replies are short: what changed, the pull request link, what the owner must do next.
+- A numbered list from the owner is the whole scope. "Start" or "next steps" means the next step in `NEXT_TASK.md`.
+- When the owner says a pull request is merged, confirm it (`gh pr view <number>`) and start from the latest `main`.
+- The owner agrees to decisions in a message; tick those rows in the next pull request.
+- Use no paid service.
 
 ### Starting a session
 
@@ -40,7 +44,7 @@ Without `apps/web/.env`, `pnpm build` needs `API_INTERNAL_URL=http://127.0.0.1:4
 
 ## Running it on the owner's machine
 
-Docker is available and the repository's services have the machine's ports to themselves. CI is the reference: it runs Node 22 (`.node-version`), so use Node 22 locally, or say under "Not verified" which version you used.
+Docker is available. Containers of other projects may be running (one has used `127.0.0.1:5433`): leave them. CI is the reference: it runs Node 22 (`.node-version`), so use Node 22 locally, or say under "Not verified" which version you used.
 
 The owner creates the `.env` files once, from each `.env.example` (see the root [`README.md`](../../README.md), "Installation"). Then:
 
@@ -62,6 +66,15 @@ That address is the local placeholder CI uses, not a secret. The integration tes
 - **Better Auth in tests.** It skips its origin and callback checks in a test environment, so `better-auth.ts` pins `disableOriginCheck: false`. The log line `Invalid callbackURL: https://evil.example/` in test output is that protection working; a test sends the hostile URL on purpose.
 - **Fastify `onRoute`.** A hook added after `createApiServer` misses routes registered at creation. Use `server.printRoutes()` with `pathsInRouteTable` and `server.hasRoute()`, as `apps/api/src/openapi.test.ts` does.
 - **Generated OpenAPI file.** `packages/contracts/openapi/v1.json` is excluded from Prettier so it stays byte-for-byte what the generator writes. Never edit it by hand; run `pnpm openapi:generate`.
-- **Type checking.** `pnpm typecheck` skips `*.test.ts` in `apps/api`; there are known type errors in two auth test files (listed in [`README.md`](README.md)).
+- **Type checking.** `pnpm typecheck` skips `*.test.ts` in `apps/api`; see "Open follow-ups" in [`README.md`](README.md).
 - **Coverage.** Thresholds are in `vitest.config.ts`. Code covered only by integration tests (`better-auth.ts`, `packages/db`, `cli.ts` wrappers, `testing/`) is excluded on purpose.
-- **Prettier changes JSON and Markdown too.** Run `pnpm exec prettier --write <paths>` before `format:check`, except on the generated file.
+- **Prettier changes JSON and Markdown too.** Run `pnpm exec prettier --write <paths>` before `format:check`, except on the generated file. It pads table cells, so edit a table row by matching its start.
+- **Old `.env` files.** The owner's lack newer settings (seen 2026-12-30: the worker's mail and storage settings and the web app's `STORAGE_ORIGIN`). Do not open them; the `real-run` skill fills the gaps from `.env.example`.
+- **Leftover processes.** Apps from an earlier session have held ports 3000 and 4001 for hours, and browser tests then fail with `EADDRINUSE`. Check the ports before you start (`real-run`).
+- **Development database behind.** Pages say "Something went wrong" while a migration is pending: back up, then migrate (`real-run`, step 1).
+- **The sign-in limit** is off outside production; a test of it passes `rateLimit: true`.
+- **Test code.** `execSync` blocks the event loop and drops kept-alive connections: use `exec`. Vitest's `toEqual` on multi-megabyte buffers times out: compare with `.equals`. `pino` does not resolve from `apps/api`: use `createLogger` with a `destination`.
+- **Web component tests.** Put `// @vitest-environment jsdom` on the first line. Next.js adds a `role="alert"` route announcer, so pick a page's alert by class or text.
+- **Commands Kiro refuses.** One that names `services.sh` before another argument is denied, even to read it: name it last. One its permission check cannot parse (seen: `echo == ;`) is not run: quote such text.
+- **Pull requests.** `gh pr checks --watch` prints nothing until the checks finish. Write the body file before you call `gh pr create`, not alongside it: done at once, the body came out empty.
+- **`/tmp`** does not last between sessions.
