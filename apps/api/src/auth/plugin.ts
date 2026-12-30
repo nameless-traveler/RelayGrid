@@ -48,7 +48,10 @@ async function forwardToAuth(
   headers.delete('content-length');
 
   const body = typeof request.body === 'string' ? request.body : '';
-  const url = new URL(request.url, `${request.protocol}://${request.host}`);
+  // Better Auth has its own address for itself and reads only the path and
+  // query. The `Host` header is the caller's, and a malformed one would fail
+  // here, with the query in the error.
+  const url = new URL(request.url, 'http://api.internal');
   const response = await auth.handle(
     new Request(url, {
       method: request.method,

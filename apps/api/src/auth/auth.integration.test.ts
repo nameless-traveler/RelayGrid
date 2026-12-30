@@ -1,11 +1,13 @@
+import { smtpConnection } from '@relaygrid/config';
 import type { DatabaseConnection } from '@relaygrid/db';
 import { createTestDatabase, type TestDatabase } from '@relaygrid/db/testing';
 import { createLogger } from '@relaygrid/observability';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createApiServer } from '../server.js';
 
 import { createBetterAuthPort } from './better-auth.js';
+import { createMagicLinkMailer } from './mailer.js';
 import type { MagicLinkMessage } from './port.js';
 
 const apiUrl = 'http://localhost:4000';
@@ -319,4 +321,78 @@ describe('the sign-in limit', () => {
       }
     },
   );
+});
+
+describe('a sign-in mail the server refuses', () => {
+  let database: TestDatabase;
+
+  beforeAll(async () => {
+    database = await createTestDatabase({ prefix: 'relaygrid_mail_it' });
+  });
+
+  afterAll(async () => {
+    vi.restoreAllMocks();
+    await database?.drop();
+  });
+
+  it('leaves the address out of the log and off the console', async () => {
+    let log = '';
+    const printed: unknown[][] = [];
+    for (const name of ['error', 'warn', 'log', 'info'] as const) {
+      vi.spyOn(console, name).mockImplementation(
+        (...args) => void printed.push(args),
+      );
+    }
+    const logger = createLogger({
+      service: 'api',
+      destination: { write: (line) => void (log += line) },
+    });
+    const address = 'refused.person@example.com';
+    const server = createApiServer({
+      logger,
+      auth: createBetterAuthPort({
+        logger,
+        baseURL: apiUrl,
+        database: database.runtime.db,
+        secret: 'integration-test-secret-with-at-least-32-chars',
+        webBaseURL: webUrl,
+        sendMagicLink: createMagicLinkMailer(
+          {
+            from: 'a@b.test',
+            linkLifetimeMinutes: 5,
+            connection: smtpConnection({
+              SMTP_HOST: 'localhost',
+              SMTP_PORT: 25,
+              NODE_ENV: 'test',
+            }),
+          },
+          {
+            // As nodemailer reports a refused recipient.
+            sendMail: () =>
+              Promise.reject(
+                Object.assign(new Error(`550 <${address}> unknown`), {
+                  command: 'RCPT TO',
+                  responseCode: 550,
+                  rejected: [address],
+                }),
+              ),
+          },
+        ),
+      }),
+    });
+
+    const response = await server.inject({
+      method: 'POST',
+      url: '/api/auth/sign-in/magic-link',
+      headers: { 'content-type': 'application/json', origin: webUrl },
+      payload: JSON.stringify({ email: address }),
+    });
+    await server.close();
+
+    expect(response.statusCode).toBe(500);
+    expect(log).toContain('"type":"MailError"');
+    expect(log).toContain('"responseCode":550');
+    expect(printed).toEqual([]);
+    expect(log).not.toContain('refused.person');
+  });
 });

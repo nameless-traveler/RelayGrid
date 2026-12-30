@@ -11,6 +11,34 @@ describe('API health routes', () => {
     servers.clear();
   });
 
+  it('logs no query string, no Host, and no id of the caller but a UUID', async () => {
+    let log = '';
+    const server = createApiServer({
+      logger: createLogger({
+        service: 'api',
+        destination: { write: (line) => void (log += line) },
+      }),
+    });
+    servers.add(server);
+    const uuid = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+    const kept = await server.inject({
+      url: '/health/live?token=SECRET',
+      headers: { 'x-request-id': uuid, host: 'from-the-caller.test' },
+    });
+    const replaced = await server.inject({
+      url: '/nothing-here?token=SECRET',
+      headers: { 'x-request-id': 'carol.at.example-198.51.100.7' },
+    });
+
+    expect(kept.headers['x-request-id'] ?? uuid).toBe(uuid);
+    expect(replaced.statusCode).toBe(404);
+    expect(log).toContain('"url":"/health/live"');
+    expect(log).toContain('"url":"/nothing-here"');
+    expect(log).toContain(`"correlationId":"${uuid}"`);
+    expect(log).not.toMatch(/SECRET|carol|198\.51|from-the-caller/);
+  });
+
   it('returns live and ready states without disclosing configuration', async () => {
     const server = createApiServer({
       logger: createLogger({ level: 'silent', service: 'api' }),

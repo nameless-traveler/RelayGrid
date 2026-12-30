@@ -1,7 +1,8 @@
 import { smtpConnection } from '@relaygrid/config';
+import { MailError } from '@relaygrid/observability';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createReminderMailer, MailError } from './mailer.js';
+import { createReminderMailer } from './mailer.js';
 
 const reminder = {
   to: 'cal@example.com',

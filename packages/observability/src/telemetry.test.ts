@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -243,11 +244,17 @@ describe('reportCrashes', () => {
     const [added] = process
       .listeners('uncaughtException')
       .filter((listener) => !before.includes(listener));
-    added!(new Error('boom'), 'uncaughtException');
+    const failed = Object.assign(new Error('boom\nparams: ada@example.com'), {
+      query: 'select $1',
+      params: ['ada@example.com'],
+    });
+    added!(failed, 'uncaughtException');
     process.off('uncaughtException', added!);
 
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1));
     expect(received).toHaveLength(1);
+    // Printed without the values of the statement.
+    expect(inspect(log.mock.calls)).not.toContain('ada@example.com');
     log.mockRestore();
   });
 

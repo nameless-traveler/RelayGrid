@@ -7,7 +7,7 @@ import {
 } from '@relaygrid/observability';
 import Fastify, { LogController } from 'fastify';
 
-const safeCorrelationId = /^[a-zA-Z0-9._:-]{1,128}$/;
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface WorkerHealthServerOptions {
   logger: Logger;
@@ -16,7 +16,8 @@ export interface WorkerHealthServerOptions {
 }
 
 function getCorrelationId(header: string | string[] | undefined): string {
-  if (typeof header === 'string' && safeCorrelationId.test(header)) {
+  // Only a UUID: anything else would put a caller's text on every log line.
+  if (typeof header === 'string' && uuid.test(header)) {
     return header;
   }
 

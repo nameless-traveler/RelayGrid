@@ -51,6 +51,22 @@ describe('auth routes', () => {
     expect(signIn.statusCode).toBe(404);
   });
 
+  it('does not build the address it forwards from the Host header', async () => {
+    const auth = createFakeAuth();
+    const server = createServer(auth);
+
+    // A `Host` that is no address would fail, with the token in the error.
+    const response = await server.inject({
+      url: '/api/auth/magic-link/verify?token=t',
+      headers: { host: 'not a host' },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(auth.handle.mock.calls[0]![0].url).toBe(
+      'http://api.internal/api/auth/magic-link/verify?token=t',
+    );
+  });
+
   describe('the client address for the sign-in limit', () => {
     async function seen(
       clientIpHeader: string | undefined,

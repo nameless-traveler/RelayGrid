@@ -29,9 +29,9 @@ Every error from `/v1` routes, including unknown routes and failures raised by t
 
 - `code` is stable and snake_case. Clients branch on it, never on `message`.
 - `message` is for people and is safe to show. It never quotes the rejected value.
-- `correlationId` is the request id, also sent as the `x-request-id` header on every response. A caller's `x-request-id` is reused when it is a short, safe string and replaced otherwise.
+- `correlationId` is the request id, also sent as the `x-request-id` header on every response. A caller's `x-request-id` is reused when it is a UUID and replaced otherwise. (Narrowed 2026-12-30 from any short, safe string, which put a caller's text on every log line.)
 - `fields` appears only for `validation_failed`. Each entry has a dotted `path` (`$` for the whole body) and a stable `code` taken from the validation library's issue kind (`too_small`, `too_big`, `invalid_type`, `invalid_format`), with refinements reported as `invalid` and a client-sent organization id as `not_allowed`. The web app writes the visible text for each code.
-- Routes and guards throw an `ApiError`; one error handler produces the body. Unexpected errors are logged in full with the correlation id and reach the client only as `internal_error` with a generic message. Framework error messages are never forwarded.
+- Routes and guards throw an `ApiError`; one error handler produces the body. Unexpected errors are logged with the correlation id (without query strings or the values of database statements, `packages/observability/src/redact.ts`) and reach the client only as `internal_error` with a generic message. Framework error messages are never forwarded.
 - Cross-tenant lookups stay `404`, as in ADR 0005.
 - Out of scope: the health endpoints keep their small probe bodies, and `/api/auth/*` keeps Better Auth's own format.
 

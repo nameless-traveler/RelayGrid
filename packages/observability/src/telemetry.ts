@@ -10,6 +10,8 @@ import {
   type ErrorEvent,
 } from '@sentry/node';
 
+import { withoutSecrets } from './redact.js';
+
 /**
  * Error reports (Sentry) and traces (OpenTelemetry) for the server processes,
  * both off until configured.
@@ -276,7 +278,7 @@ export function reportCrashes(
   if (!telemetry.enabled) return;
 
   process.on('uncaughtException', (error) => {
-    console.error(error);
+    console.error(withoutSecrets(error));
     telemetry.report(error);
     void telemetry.flush().finally(() => exit(1));
   });

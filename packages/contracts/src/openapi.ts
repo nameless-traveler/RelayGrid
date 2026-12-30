@@ -1461,8 +1461,8 @@ export function buildOpenApiDocument(): OpenApiDocument {
           in: 'header',
           required: false,
           description:
-            'Your own correlation id. It is echoed in the response and in every log line for the request. Generated when absent.',
-          schema: { type: 'string' },
+            'Your own correlation id, a UUID. It is echoed in the response and in every log line for the request. Generated when absent, or when not a UUID.',
+          schema: { type: 'string', format: 'uuid' },
         },
         ...Object.fromEntries(
           Object.entries(pathParameters).map(([name, parameter]) => [

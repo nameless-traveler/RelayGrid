@@ -1,4 +1,7 @@
+import { inspect } from 'node:util';
+
 import { smtpConnection } from '@relaygrid/config';
+import { MailError } from '@relaygrid/observability';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createMagicLinkMailer } from './mailer.js';
@@ -61,13 +64,30 @@ describe('createMagicLinkMailer', () => {
     expect(html).toContain('&quot;');
   });
 
-  it('passes a delivery failure to the caller', async () => {
+  it('passes a delivery failure on without the address', async () => {
+    // As nodemailer reports a refused recipient.
+    const refused = Object.assign(
+      new Error('550 5.1.1 <ada@example.com> unknown'),
+      {
+        code: 'EENVELOPE',
+        responseCode: 550,
+        command: 'RCPT TO',
+        response: '550 5.1.1 <ada@example.com> unknown',
+        rejected: ['ada@example.com'],
+        recipient: 'ada@example.com',
+      },
+    );
     const send = createMagicLinkMailer(options, {
-      sendMail: vi.fn(() => Promise.reject(new Error('SMTP unreachable'))),
+      sendMail: vi.fn(() => Promise.reject(refused)),
     });
 
-    await expect(
-      send({ email: 'ada@example.com', url: 'http://x/' }),
-    ).rejects.toThrow('SMTP unreachable');
+    const failure = await send({
+      email: 'ada@example.com',
+      url: 'http://x/',
+    }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(MailError);
+    expect(failure).toMatchObject({ code: 'EENVELOPE', responseCode: 550 });
+    expect(inspect(failure)).not.toContain('ada@example.com');
   });
 });
