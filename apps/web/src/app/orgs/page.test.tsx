@@ -39,11 +39,40 @@ describe('OrganizationsPage', () => {
     expect(organizations.fetchOrganizations).not.toHaveBeenCalled();
   });
 
-  it('lands a visitor with organizations in the first one', async () => {
+  it('lands a visitor with one organization in it', async () => {
+    session.requireUser.mockResolvedValue({ email: 'ada@example.com' });
+    organizations.fetchOrganizations.mockResolvedValue([acme]);
+
+    await expect(OrganizationsPage()).rejects.toThrow('redirect:/orgs/acme');
+  });
+
+  it('lists a visitor’s organizations, with their role in each, when there are several', async () => {
     session.requireUser.mockResolvedValue({ email: 'ada@example.com' });
     organizations.fetchOrganizations.mockResolvedValue([acme, beta]);
 
-    await expect(OrganizationsPage()).rejects.toThrow('redirect:/orgs/acme');
+    const html = renderToStaticMarkup(await OrganizationsPage());
+
+    expect(html).toContain('<h1>Organizations</h1>');
+    expect(html).toContain('href="/orgs/acme"');
+    expect(html).toContain('>Acme</a>');
+    expect(html).toContain('(your role: owner)');
+    expect(html).toContain('href="/orgs/beta"');
+    expect(html).toContain('>Beta</a>');
+    expect(html).toContain('(your role: viewer)');
+    expect(html).toContain('THE FORM');
+    expect(html).not.toContain('You are not in an organization yet.');
+  });
+
+  it('keeps a slug from changing the link it is put in', async () => {
+    session.requireUser.mockResolvedValue({ email: 'ada@example.com' });
+    organizations.fetchOrganizations.mockResolvedValue([
+      acme,
+      { ...beta, slug: 'a/b?c' },
+    ]);
+
+    const html = renderToStaticMarkup(await OrganizationsPage());
+
+    expect(html).toContain('href="/orgs/a%2Fb%3Fc"');
   });
 
   it('tells a visitor with none that they are not in one yet', async () => {

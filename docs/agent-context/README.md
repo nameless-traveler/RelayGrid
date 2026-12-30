@@ -52,7 +52,7 @@ Behavior:
 - Completing a checkpoint is not refused while one it depends on is unfinished; the summary only warns.
 - Initiatives, workstreams, and checkpoints cannot be deleted. Deleting an initiative must first lock it, or a workstream created at that moment answers `500`.
 - A check is marked passed or failed on its own page only, and deleting it removes its review history page.
-- The web app reads at most 1,000 members, and cannot create a second organization.
+- The web app reads at most 1,000 members. A visitor with one organization is not offered the form for a second; one with several is, on the list at `/orgs`.
 - An error in the root layout shows unstyled, and `/health/ready` does not check object storage.
 
 Tooling:

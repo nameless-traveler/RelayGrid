@@ -56,8 +56,12 @@ afterEach(() => {
 });
 
 describe('landingPath', () => {
-  it('is the first organization, as the API ordered them', () => {
-    expect(landingPath([acme, beta])).toBe('/orgs/acme');
+  it('is the organization of a visitor who has exactly one', () => {
+    expect(landingPath([acme])).toBe('/orgs/acme');
+  });
+
+  it('is nowhere for a visitor with several, who choose from the list', () => {
+    expect(landingPath([acme, beta])).toBeNull();
   });
 
   it('is nowhere for a visitor with no organization', () => {

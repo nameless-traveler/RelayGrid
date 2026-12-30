@@ -3,7 +3,7 @@ import NextLink from 'next/link';
 
 import { canManageInitiatives } from '../../../initiative-shared';
 import { fetchInbox } from '../../../notifications';
-import { fetchOrganization } from '../../../organizations';
+import { fetchOrganization, fetchOrganizations } from '../../../organizations';
 import { requireUser } from '../../../session';
 
 interface Props {
@@ -22,6 +22,8 @@ export default async function OrganizationPage({ params }: Props) {
   const organization = await fetchOrganization((await params).orgSlug);
   // One row is enough: the count is of all of them.
   const { unread } = await fetchInbox(organization.slug, { limit: 1 });
+  // A way to the others, only for someone who has others to go to.
+  const several = (await fetchOrganizations()).length > 1;
 
   return (
     <main>
@@ -61,6 +63,11 @@ export default async function OrganizationPage({ params }: Props) {
         >
           Your membership
         </NextLink>
+        {several ? (
+          <NextLink className="rg-link" href="/orgs">
+            Your organizations
+          </NextLink>
+        ) : null}
       </nav>
     </main>
   );
