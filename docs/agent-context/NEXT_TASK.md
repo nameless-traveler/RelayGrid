@@ -1,18 +1,28 @@
-# Next task: secure attachments and production safeguards (RG-010)
+# Next task: the organization list (RG-011), then the release review (RG-010)
 
-Build what is left of the backlog entry [RG-010](../IMPLEMENTATION_BACKLOG.md#rg-010-add-secure-attachments-and-production-safeguards): teams can safely attach supporting material and deploy a dependable MVP.
+Keep the web app free of business logic: pages call the API and render what it returns. Tenant isolation is enforced by the API and the database, never by the browser. Every chosen rule is in [`DECISIONS.md`](../DECISIONS.md); read "Across the product" and "RG-011" there before adding a route or a screen.
 
-Keep the web app free of business logic: pages call the API and render what it returns. Tenant isolation is enforced by the API and the database, never by the browser. Every chosen rule is in [`DECISIONS.md`](../DECISIONS.md); read "Across the product" there before adding a route or a screen.
+## First: start the review that did not finish
+
+Asked by the owner on 2026-12-30: the review of #111 (commit `d4fb725`, former members' names) was aborted and reported nothing. **Before your own work, start one for it in the background, and do step 1 while it runs.** It is extra: step 1 still gets its own review if it is risky.
+
+1. Follow the [`independent-review`](../../.agents/skills/verification/independent-review/SKILL.md) skill, with base `41591ba` and commit `d4fb725`. In its prompt, say that ports 3000, 3310, 4000, and 4001 are yours. Give it these rules:
+   - Owners and operators see a former member's name, marked "(former member)", wherever a record still names them. Contributors and viewers see no other member's name, email, or id anywhere.
+   - `GET /v1/orgs/{orgSlug}/former-members` names only those whom a record of that organization still names, and nobody who is a member.
+   - Nothing about one organization, its former members included, can be read from another.
+   - A form never offers a former member as a new owner or assignee, and saving a record without touching its owner or assignees changes neither.
+2. When it reports, save the report to `~/relaygrid-review-111.md` (outside the repository; `/tmp` does not last), and say what it found when you report step 1. Keep its fixes out of step 1's pull request.
+3. After the owner merges step 1, open the follow-up, `rg-011/former-names-review-fixes`: reproduce each finding, fix it with a test that fails without the fix, and say what you did not fix and why. If it found nothing, say so and open nothing.
+4. If it is aborted again, tell the owner and ask before trying once more.
 
 ## Steps
 
-One branch and one pull request each, in this order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md). Invitations and member management ([RG-011](../IMPLEMENTATION_BACKLOG.md#rg-011-invite-and-manage-members), steps 1 and 2) are done.
+One branch and one pull request each, in this order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md).
 
-1. `rg-011/organization-list` (**next**): the web app lists a person's organizations. It opens only the first one today (`landingPath` in `apps/web/src/organizations.ts`).
-2. `rg-010/release-review-security`: a security review, invitations and members included. Start from [`README.md`](README.md) ("Open follow-ups" and "Never verified") and [`OPERATIONS.md`](../OPERATIONS.md) ("Before the first deployment").
-3. `rg-010/release-review-accessibility`: an accessibility pass, with the keyboard, a screen reader, and 200% zoom.
-
-The first part of the release review, the critical journeys in CI, is done.
+1. `rg-011/organization-list` (**next**): the web app lists a person's organizations. It opens only the first one today (`landingPath` in `apps/web/src/organizations.ts`). Acceptance: [RG-011](../IMPLEMENTATION_BACKLOG.md#rg-011-invite-and-manage-members).
+2. `rg-011/former-names-review-fixes`: the fixes from the review above.
+3. `rg-010/release-review-security`: a security review, invitations and members included. Start from [`README.md`](README.md) ("Open follow-ups" and "Never verified") and [`OPERATIONS.md`](../OPERATIONS.md) ("Before the first deployment").
+4. `rg-010/release-review-accessibility`: an accessibility pass, with the keyboard, a screen reader, and 200% zoom.
 
 ## Waiting for the owner
 
