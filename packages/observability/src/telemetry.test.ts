@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -243,19 +244,40 @@ describe('reportCrashes', () => {
     const [added] = process
       .listeners('uncaughtException')
       .filter((listener) => !before.includes(listener));
-    added!(new Error('boom'), 'uncaughtException');
+    const failed = Object.assign(new Error('boom\nparams: ada@example.com'), {
+      query: 'select $1',
+      params: ['ada@example.com'],
+    });
+    added!(failed, 'uncaughtException');
     process.off('uncaughtException', added!);
 
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1));
     expect(received).toHaveLength(1);
+    // Printed without the values of the statement.
+    expect(inspect(log.mock.calls)).not.toContain('ada@example.com');
     log.mockRestore();
   });
 
-  it('leaves Node alone when nothing is configured', () => {
-    const count = process.listenerCount('uncaughtException');
+  it('prints a crash without its values when nothing is configured', async () => {
+    const exit = vi.fn();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const before = process.listeners('uncaughtException');
 
-    reportCrashes(startTelemetry('api', {}));
+    reportCrashes(startTelemetry('api', {}), exit);
+    const [added] = process
+      .listeners('uncaughtException')
+      .filter((listener) => !before.includes(listener));
+    added?.(
+      Object.assign(new Error('boom\nparams: ada@example.com'), {
+        query: 'select $1',
+        params: ['ada@example.com'],
+      }),
+      'uncaughtException',
+    );
+    if (added) process.off('uncaughtException', added);
 
-    expect(process.listenerCount('uncaughtException')).toBe(count);
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1));
+    expect(inspect(log.mock.calls)).not.toContain('ada@example.com');
+    log.mockRestore();
   });
 });

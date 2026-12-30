@@ -41,7 +41,7 @@ In front of the apps:
 - Terminate TLS, send `Strict-Transport-Security` (the apps do not), and serve over HTTP/2: each open tab holds one change stream.
 - Expose only the web app, and only through the front proxy. The API, worker, and scanner ports stay private.
 - Run **one API process**. Each process keeps its own rate-limit counts and its own key for the change stream, so with several the limit is multiplied and pages reload more than they need to.
-- Keep web server logs restricted: if the API is down, a sign-in link with its token is logged there.
+- The apps leave query strings out of their logs. A proxy or CDN in front logs whole addresses by default, sign-in tokens included: turn query strings off there too, or restrict who reads those logs.
 
 ### Client addresses
 

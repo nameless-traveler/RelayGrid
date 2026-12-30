@@ -192,18 +192,22 @@ describe('error handling', () => {
       expect(response.headers['x-request-id']).toBe(correlationId);
     });
 
-    it('reuses a safe id sent by the caller, so a request can be traced end to end', async () => {
+    it('reuses a UUID sent by the caller, so a request can be traced end to end', async () => {
       const server = createApiServer({ logger: silent() });
       servers.push(server);
 
       const response = await server.inject({
         method: 'GET',
         url: '/no-such-route',
-        headers: { 'x-request-id': 'web-7f3a' },
+        headers: { 'x-request-id': '0F8FAD5B-D9CB-469F-A165-70867728950E' },
       });
 
-      expect(response.json().error.correlationId).toBe('web-7f3a');
-      expect(response.headers['x-request-id']).toBe('web-7f3a');
+      expect(response.json().error.correlationId).toBe(
+        '0F8FAD5B-D9CB-469F-A165-70867728950E',
+      );
+      expect(response.headers['x-request-id']).toBe(
+        '0F8FAD5B-D9CB-469F-A165-70867728950E',
+      );
     });
 
     it('replaces an unsafe id from the caller with a generated one', async () => {

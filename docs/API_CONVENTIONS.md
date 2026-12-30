@@ -9,10 +9,18 @@ How to write a route so it behaves like the others. The decisions behind these r
 - Limit an action to some roles with `requireRole(...)` in the route's `preHandler`.
 - Add the route to `tenantRouteSpecs` in `apps/api/src/organizations/tenant-isolation.integration.test.ts` with the roles that may call it. Without that, the test run fails.
 
+## Logging
+
+Logs hold internal ids, never tokens, email addresses, or text a caller wrote.
+
+- Make loggers with `createLogger`. It leaves out query strings and the `Host` header, and describes an error from a list of safe fields, so that database values and whatever a library attaches stay out.
+- A library whose errors carry personal data is caught where it is called, and something safe is thrown in its place, as `MailError` does for mail.
+- Do not log a value a caller sent, a rejected one included.
+
 ## Errors
 
 - Throw, do not reply. In a route, guard, or use case: `throw notFound(...)`, `forbidden()`, `unauthenticated()`, `conflict('code', 'message')`, `validationFailed(fields)`, or `new ApiError(status, code, message)` from `apps/api/src/http/errors.ts`. One handler turns it into the standard body.
-- Every error body is `{ "error": { "code", "message", "correlationId", "fields"? } }`. The same id is in the `x-request-id` header.
+- Every error body is `{ "error": { "code", "message", "correlationId", "fields"? } }`. The same id is in the `x-request-id` header. A caller may send its own there, as a UUID.
 - Clients branch on `code`. `message` is for people and must not include the rejected value, internals, or another tenant's data.
 - Anything that is not an `ApiError` or a client error from Fastify becomes `500 internal_error`. The details are logged with the correlation id, not sent.
 

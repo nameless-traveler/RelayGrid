@@ -24,6 +24,13 @@ export interface BetterAuthPortOptions {
   rateLimit?: boolean;
 }
 
+/**
+ * Better Auth puts what a caller sent into some of its messages: "Invalid
+ * origin: ..." and the same for each callback address. Keep only the name.
+ */
+const withoutRejectedValue = (message: string) =>
+  message.replace(/^(Invalid [^:]*):[\s\S]*/, '$1');
+
 /** Magic links are valid for five minutes and work once. */
 export const magicLinkLifetimeSeconds = 300;
 
@@ -42,15 +49,25 @@ export function createBetterAuthPort({
     // handler. Logging them here is what gets them reported.
     ...(logger && {
       logger: {
-        log(level, message, ...details: unknown[]) {
-          const error = details.find((detail) => detail instanceof Error);
+        // Below this it quotes addresses and URLs in its advice.
+        level: 'warn' as const,
+        log(level, message: unknown, ...details: unknown[]) {
+          // Some of its calls pass the error itself as the message.
+          const error = [message, ...details].find(
+            (detail) => detail instanceof Error,
+          );
 
           logger[level](
             { route: '/api/auth/*', ...(error && { err: error }) },
-            `Better Auth: ${message}`,
+            typeof message === 'string'
+              ? `Better Auth: ${withoutRejectedValue(message)}`
+              : 'Better Auth: failed',
           );
         },
       },
+      // Or its router prints an error it did not expect straight to the
+      // console, whole. `handle` logs it instead.
+      onAPIError: { throw: true },
     }),
     baseURL,
     secret,
@@ -83,7 +100,31 @@ export function createBetterAuthPort({
   });
 
   return {
-    handle: (request) => auth.handler(request),
+    async handle(request) {
+      try {
+        const response = await auth.handler(request);
+
+        // An error it meant to answer with is not logged by it any more.
+        if (response.status >= 500) {
+          logger?.error(
+            {
+              route: '/api/auth/*',
+              err: new Error(`Better Auth answered ${response.status}`),
+            },
+            'Better Auth: answered with an error',
+          );
+        }
+
+        return response;
+      } catch (error) {
+        logger?.error(
+          { route: '/api/auth/*', err: error },
+          'Better Auth: request failed',
+        );
+
+        return new Response(null, { status: 500 });
+      }
+    },
     async getSession(headers) {
       const result = await auth.api.getSession({ headers });
 

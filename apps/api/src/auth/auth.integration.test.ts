@@ -1,11 +1,13 @@
+import { smtpConnection } from '@relaygrid/config';
 import type { DatabaseConnection } from '@relaygrid/db';
 import { createTestDatabase, type TestDatabase } from '@relaygrid/db/testing';
 import { createLogger } from '@relaygrid/observability';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createApiServer } from '../server.js';
 
 import { createBetterAuthPort } from './better-auth.js';
+import { createMagicLinkMailer } from './mailer.js';
 import type { MagicLinkMessage } from './port.js';
 
 const apiUrl = 'http://localhost:4000';
@@ -319,4 +321,180 @@ describe('the sign-in limit', () => {
       }
     },
   );
+});
+
+describe('a sign-in mail the server refuses', () => {
+  let database: TestDatabase;
+
+  beforeAll(async () => {
+    database = await createTestDatabase({ prefix: 'relaygrid_mail_it' });
+  });
+
+  afterAll(async () => {
+    vi.restoreAllMocks();
+    await database?.drop();
+  });
+
+  it('leaves the address out of the log and off the console', async () => {
+    let log = '';
+    const printed: unknown[][] = [];
+    for (const name of ['error', 'warn', 'log', 'info'] as const) {
+      vi.spyOn(console, name).mockImplementation(
+        (...args) => void printed.push(args),
+      );
+    }
+    const logger = createLogger({
+      service: 'api',
+      destination: { write: (line) => void (log += line) },
+    });
+    const address = 'refused.person@example.com';
+    const server = createApiServer({
+      logger,
+      auth: createBetterAuthPort({
+        logger,
+        baseURL: apiUrl,
+        database: database.runtime.db,
+        secret: 'integration-test-secret-with-at-least-32-chars',
+        webBaseURL: webUrl,
+        sendMagicLink: createMagicLinkMailer(
+          {
+            from: 'a@b.test',
+            linkLifetimeMinutes: 5,
+            connection: smtpConnection({
+              SMTP_HOST: 'localhost',
+              SMTP_PORT: 25,
+              NODE_ENV: 'test',
+            }),
+          },
+          {
+            // As nodemailer reports a refused recipient.
+            sendMail: () =>
+              Promise.reject(
+                Object.assign(new Error(`550 <${address}> unknown`), {
+                  command: 'RCPT TO',
+                  responseCode: 550,
+                  rejected: [address],
+                }),
+              ),
+          },
+        ),
+      }),
+    });
+
+    const response = await server.inject({
+      method: 'POST',
+      url: '/api/auth/sign-in/magic-link',
+      headers: { 'content-type': 'application/json', origin: webUrl },
+      payload: JSON.stringify({ email: address }),
+    });
+    await server.close();
+
+    expect(response.statusCode).toBe(500);
+    expect(log).toContain('"type":"MailError"');
+    expect(log).toContain('"responseCode":550');
+    expect(printed).toEqual([]);
+    expect(log).not.toContain('refused.person');
+  });
+});
+
+describe('a sign-in failure inside the library', () => {
+  let database: TestDatabase;
+  let server: ReturnType<typeof createApiServer>;
+  let cookie: string;
+  let log = '';
+
+  beforeAll(async () => {
+    database = await createTestDatabase({ prefix: 'relaygrid_fail_it' });
+    const logger = createLogger({
+      service: 'api',
+      destination: { write: (line) => void (log += line) },
+    });
+    const links: string[] = [];
+    server = createApiServer({
+      logger,
+      auth: createBetterAuthPort({
+        logger,
+        baseURL: apiUrl,
+        database: database.runtime.db,
+        secret: 'integration-test-secret-with-at-least-32-chars',
+        webBaseURL: webUrl,
+        sendMagicLink: ({ url }) => (links.push(url), Promise.resolve()),
+      }),
+    });
+    await server.inject({
+      method: 'POST',
+      url: '/api/auth/sign-in/magic-link',
+      headers: { 'content-type': 'application/json', origin: webUrl },
+      payload: JSON.stringify({ email: 'fails@example.com' }),
+    });
+    const link = new URL(links[0]!);
+    const verified = await server.inject(link.pathname + link.search);
+    cookie = cookieHeader(verified.headers['set-cookie']);
+  });
+
+  afterAll(async () => {
+    await server?.close();
+    await database?.drop();
+  });
+
+  // Both only in this test's own database.
+  const sql = (text: string) => database.owner.pool.query(text);
+
+  it('logs no session token when the session cannot be read', async () => {
+    const token = decodeURIComponent(cookie.split('=')[1]!).split('.')[0]!;
+    log = '';
+    await sql('revoke select on sessions from relaygrid_app');
+
+    try {
+      const response = await server.inject({
+        url: '/v1/me',
+        headers: { cookie },
+      });
+
+      expect(response.statusCode).toBe(500);
+    } finally {
+      await sql('grant select on sessions to relaygrid_app');
+    }
+
+    expect(token.length).toBeGreaterThan(20);
+    // Why it failed is still there.
+    expect(log).toContain('42501');
+    expect(log).not.toContain(token);
+  });
+
+  it('logs a state it cannot read without repeating it', async () => {
+    log = '';
+
+    await server.inject(
+      `/api/auth/callback/x?state=${encodeURIComponent('typed by carol@example.test')}`,
+    );
+
+    expect(log).toContain('Better Auth:');
+    expect(log).not.toContain('carol');
+  });
+
+  it('still says why the list of sessions failed', async () => {
+    log = '';
+    // Fails the one query that lists a user's sessions, and no other.
+    await sql('alter table sessions enable row level security');
+    await sql(`create policy fails on sessions using (case
+      when current_query() like '%"sessions"."user_id" = $1%'
+      then 1 / (length(current_query()) * 0) = 1 else true end)`);
+
+    try {
+      const response = await server.inject({
+        url: '/api/auth/list-sessions',
+        headers: { cookie },
+      });
+
+      expect(response.statusCode).toBe(500);
+    } finally {
+      await sql('drop policy fails on sessions');
+      await sql('alter table sessions disable row level security');
+    }
+
+    // Division by zero.
+    expect(log).toContain('22012');
+    expect(log).not.toContain('replace is not a function');
+  });
 });

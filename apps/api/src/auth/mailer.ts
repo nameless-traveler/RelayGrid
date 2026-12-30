@@ -1,4 +1,5 @@
 import type { SmtpConnection } from '@relaygrid/config';
+import { MailError } from '@relaygrid/observability';
 import { createTransport, type Transporter } from 'nodemailer';
 
 import type { SendMagicLink } from './port.js';
@@ -34,24 +35,29 @@ export function createMagicLinkMailer(
     const ignore =
       'If you did not ask to sign in to Relaygrid, you can ignore this email.';
 
-    await transport.sendMail({
-      from,
-      to: email,
-      subject: 'Your Relaygrid sign-in link',
-      text: [
-        'Use this link to sign in to Relaygrid:',
-        '',
-        url,
-        '',
-        expiry,
-        ignore,
-      ].join('\n'),
-      html: [
-        '<p>Use this link to sign in to Relaygrid:</p>',
-        `<p><a href="${escapeHtml(url)}">Sign in to Relaygrid</a></p>`,
-        `<p>${expiry}</p>`,
-        `<p>${ignore}</p>`,
-      ].join('\n'),
-    });
+    try {
+      await transport.sendMail({
+        from,
+        to: email,
+        subject: 'Your Relaygrid sign-in link',
+        text: [
+          'Use this link to sign in to Relaygrid:',
+          '',
+          url,
+          '',
+          expiry,
+          ignore,
+        ].join('\n'),
+        html: [
+          '<p>Use this link to sign in to Relaygrid:</p>',
+          `<p><a href="${escapeHtml(url)}">Sign in to Relaygrid</a></p>`,
+          `<p>${expiry}</p>`,
+          `<p>${ignore}</p>`,
+        ].join('\n'),
+      });
+    } catch (error) {
+      // Not the library's error: it names the address.
+      throw new MailError(error);
+    }
   };
 }

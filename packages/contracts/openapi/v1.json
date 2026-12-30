@@ -5819,9 +5819,10 @@
         "name": "x-request-id",
         "in": "header",
         "required": false,
-        "description": "Your own correlation id. It is echoed in the response and in every log line for the request. Generated when absent.",
+        "description": "Your own correlation id, a UUID. It is echoed in the response and in every log line for the request. Generated when absent, or when not a UUID.",
         "schema": {
-          "type": "string"
+          "type": "string",
+          "format": "uuid"
         }
       },
       "OrgSlug": {

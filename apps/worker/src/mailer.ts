@@ -1,5 +1,6 @@
 import type { SmtpConnection } from '@relaygrid/config';
 import type { EmailReminder, SendReminder } from '@relaygrid/db';
+import { MailError } from '@relaygrid/observability';
 import { createTransport, type Transporter } from 'nodemailer';
 
 export interface ReminderMailerOptions {
@@ -24,30 +25,6 @@ function escapeHtml(value: string): string {
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
-}
-
-/**
- * Why a send failed, without the addresses: the library's own error carries
- * them, and this one is logged.
- */
-export class MailError extends Error {
-  readonly code: string | undefined;
-  readonly responseCode: number | undefined;
-  /** Refused at the recipient or the content: others may still go. */
-  readonly oneMessage: boolean;
-
-  constructor(cause: unknown) {
-    super('The mail server did not take a reminder');
-    this.name = 'MailError';
-    const { code, responseCode, command } = cause as {
-      code?: string;
-      responseCode?: number;
-      command?: string;
-    };
-    this.code = code;
-    this.responseCode = responseCode;
-    this.oneMessage = command === 'RCPT TO' || command === 'DATA';
-  }
 }
 
 /**

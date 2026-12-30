@@ -27,6 +27,18 @@ afterEach(() => {
 });
 
 describe('proxy', () => {
+  it('refuses a server action, which the app has none of', () => {
+    // Next.js would log the header's value, whatever a caller put there.
+    const response = proxy(
+      new NextRequest('http://localhost:3000/sign-in', {
+        method: 'POST',
+        headers: { 'next-action': 'typed by carol@example.com' },
+      }),
+    );
+
+    expect(response.status).toBe(404);
+  });
+
   it('sets the policy on the response and passes the same one to the page render', () => {
     const { policy, forPage } = run();
 
@@ -75,6 +87,8 @@ describe('proxy matcher', () => {
     '/health',
     '/health/x',
     '/health/liveness',
+    // There is no such file, so this is the 404 page too.
+    '/favicon.ico',
     '/favicon.icons',
     '/_next/staticx',
   ])('runs for %s, which serves a page', (path) => {
@@ -90,7 +104,6 @@ describe('proxy matcher', () => {
     '/health/ready',
     '/_next/static/chunks/app.js',
     '/_next/image',
-    '/favicon.ico',
   ])('does not run for %s, which is not a page', (path) => {
     expect(runsFor(path)).toBe(false);
   });

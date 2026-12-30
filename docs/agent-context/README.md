@@ -69,10 +69,7 @@ The rules that bind every task are in [`AGENTS.md`](../../AGENTS.md) ("Invariant
 
 ### Open follow-ups
 
-- Logs that hold more than ids (found by the security review of 2026-12-30, all older than it; reproduced, not fixed):
-  - The API's request log holds the whole address of `/api/auth/magic-link/verify`, token included. A refused attempt leaves an unused token there, which signs in for 5 minutes.
-  - When the mail server refuses a recipient, the API logs the email address. The worker's `MailError` strips it; the sign-in mailer (`apps/api/src/auth/mailer.ts`) does not.
-  - A caller's own text reaches the log: an invalid `callbackURL` or `Origin`, and any well-formed `x-request-id`, which becomes the correlation id.
+- The request log still holds each path, so text a caller puts in a path (a made-up address, say) reaches it. Errors other than database, mail, and syntax errors are logged with their own message. `next dev` prints page addresses as they are (development only).
 - Uploads that are never confirmed leave their object under `incoming/` in the bucket; `pnpm storage:setup` sets a rule that expires them after a day, which has not been watched running. Check it with the operations step, along with what a storage outage looks like to `/health/ready` (nothing today).
 - Saving gives no warning when someone else changed the record since it was opened: the last save wins, including the whole assignee list once it has been touched. The owner agreed on 2026-12-27 to fix this later.
 - A check is marked passed or failed on its own page only; buttons in the checkpoint's list would save a step per check.

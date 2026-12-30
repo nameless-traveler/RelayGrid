@@ -1,5 +1,6 @@
 import pino, { type Logger } from 'pino';
 
+import { describeError, withoutQueryStrings } from './redact.js';
 import type { ReportContext, Telemetry } from './telemetry.js';
 
 export interface LoggerConfiguration {
@@ -8,6 +9,66 @@ export interface LoggerConfiguration {
   service: string;
   /** Also reports every error logged with an `Error` in it. */
   telemetry?: Telemetry | undefined;
+  /** Where the lines go, instead of standard output; tests read them. */
+  destination?: { write(line: string): void };
+}
+
+/**
+ * A request as it is logged: the path without its query string, and no `Host`,
+ * which the caller writes.
+ */
+function requestLine(request: {
+  method?: string;
+  url?: string;
+  ip?: string;
+  socket?: { remotePort?: number };
+}) {
+  return {
+    method: request.method,
+    // A request may name a whole address, with a user and a password.
+    url: request.url?.replace(/^[a-z][\w+.-]*:\/\/[^/?#]*/i, '').split('?')[0],
+    remoteAddress: request.ip,
+    remotePort: request.socket?.remotePort,
+  };
+}
+
+/** An error by what may be said of it, and a text without query strings. */
+function safeValue(value: unknown): unknown {
+  if (value instanceof Error) return describeError(value);
+
+  return typeof value === 'string' ? withoutQueryStrings(value) : value;
+}
+
+/** The same for each field. `err` and `req` have serializers of their own. */
+function safeFields(value: unknown): unknown {
+  // An error here goes to pino, which puts it under `err`.
+  if (typeof value !== 'object' || value === null || value instanceof Error) {
+    return typeof value === 'string' ? withoutQueryStrings(value) : value;
+  }
+
+  if (Object.getPrototypeOf(value) !== Object.prototype) return value;
+
+  return Object.fromEntries(
+    Object.entries(value).map(([name, field]) => [
+      name,
+      name === 'err' || name === 'req' ? field : safeValue(field),
+    ]),
+  );
+}
+
+/**
+ * The arguments of one log call, safe to write. Without a message pino would
+ * use the error's own, so it gets the safe one here.
+ */
+function safeArguments([first, ...rest]: unknown[]): unknown[] {
+  const others = rest.map(safeValue);
+  const fields = safeFields(first);
+  const error =
+    first instanceof Error ? first : (first as { err?: unknown } | null)?.err;
+
+  return others.length === 0 && error instanceof Error
+    ? [fields, describeError(error).message]
+    : [fields, ...others];
 }
 
 export function createLogger({
@@ -15,8 +76,9 @@ export function createLogger({
   level = 'info',
   service,
   telemetry,
+  destination,
 }: LoggerConfiguration): Logger {
-  return pino({
+  const options = {
     base: {
       service,
       ...bindings,
@@ -32,16 +94,29 @@ export function createLogger({
       remove: true,
     },
     timestamp: pino.stdTimeFunctions.isoTime,
-    ...(telemetry?.enabled && {
-      hooks: {
-        logMethod(args, method, level) {
-          // 50 is pino's `error`; `fatal` is above it.
-          if (level >= 50) report(telemetry, this.bindings(), args[0]);
-          method.apply(this, args);
-        },
+    // Fastify keeps these over its own.
+    serializers: {
+      req: requestLine,
+      err: (error: unknown) => describeError(error),
+    },
+    hooks: {
+      logMethod(
+        this: Logger,
+        args: Parameters<pino.LogFn>,
+        method: pino.LogFn,
+        level: number,
+      ) {
+        // 50 is pino's `error`; `fatal` is above it.
+        if (telemetry?.enabled && level >= 50) {
+          report(telemetry, this.bindings(), args[0]);
+        }
+
+        method.apply(this, safeArguments(args) as Parameters<pino.LogFn>);
       },
-    }),
-  });
+    },
+  };
+
+  return destination ? pino(options, destination) : pino(options);
 }
 
 function report(
@@ -85,6 +160,8 @@ export {
 } from './readiness.js';
 export type { Logger } from 'pino';
 export { SpanKind } from '@opentelemetry/api';
+export { MailError } from './mail-error.js';
+export { errorText, withoutQueryStrings } from './redact.js';
 export {
   reportCrashes,
   startTelemetry,
