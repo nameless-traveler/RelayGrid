@@ -727,6 +727,37 @@ describe('members', () => {
       },
     );
 
+    // The world's matrix has no former member whom anything names.
+    it('are never named to another organization, even to someone in both', async () => {
+      // `dual` owns in Acme and views in Bolt; make them an owner there too.
+      await query(
+        "update memberships set role = 'owner' where organization_id = $1 and user_id = $2",
+        [world.bolt.id, id('dual')],
+      );
+      await workOf('con');
+      await remove('ada', 'con');
+      const ofBolt = async () =>
+        (
+          await world.request('dual', {
+            url: '/v1/orgs/bolt/former-members',
+          })
+        ).json() as { items: unknown[] };
+
+      expect(await names()).toEqual(['con']);
+      expect((await ofBolt()).items).toEqual([]);
+      // Someone who left Bolt, and is named nowhere there, stays unnamed
+      // though Acme's records name them.
+      await world.addMember(world.bolt.id, 'vic', 'viewer');
+      await workOf('vic');
+      await world.removeMember(world.bolt.id, 'vic');
+      expect((await ofBolt()).items).toEqual([]);
+      expect(await names()).toEqual(['con']);
+      expect(
+        (await world.request('bob', { url: `${org}/former-members` }))
+          .statusCode,
+      ).toBe(404);
+    });
+
     it('include who added a file or recorded a result, and owned nothing', async () => {
       const work = await workOf('vic');
 
