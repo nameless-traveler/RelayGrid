@@ -16,7 +16,7 @@ These come first and override everything below.
 6. **Prove it, or say you did not.** Never write that something passes or works without having run it in this session. A pull request is ready for review only when its CI checks are green.
 7. **A pull request shows its proof.** Fill in every section of [the template](.github/pull_request_template.md): what changed, commands and their results, what was not verified, decisions, follow-ups.
 8. **When in doubt, stop and ask one question.** Do not widen the scope or reinterpret these rules, and leave accounts, credentials, cost, and visual identity to the owner.
-9. **Leave nothing running.** Before you report a step as finished, or stop to ask me something, stop every app, worker, test server and container that you or your sub-agents started. Stop only what you started, and never delete containers' data. Then check that it has stopped, and say in your report what you stopped and anything still running.
+9. **Leave nothing running.** Before you report a step as finished, or stop to ask me something, stop every app, worker, test server and container that you or your sub-agents started. Stop only what you started, and never delete containers' data. Then check that it has stopped, and say in your report what you stopped and anything of yours still running.
 
 ## Read first
 

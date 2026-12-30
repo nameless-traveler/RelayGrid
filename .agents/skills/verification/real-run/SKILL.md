@@ -12,22 +12,9 @@ Unit tests do not show what a built app does. A real run found, among other thin
 Never run `services.sh` here, and never empty the development database.
 
 1. Start the services and migrate as in [`WORKFLOW.md`](../../../../docs/agent-context/WORKFLOW.md), "Running it on the owner's machine". If migrations are pending, back the database up first, outside the repository: `docker compose --file infra/docker-compose.yml exec -T postgres pg_dump -U relaygrid -d relaygrid > <file>`.
-2. `pnpm build`. Check that the ports are free (`ss -ltnp`: 3000, 4000, 4001, 3310). Start all three apps, the worker too: it sends notifications and email, and with a scanner it is what adds an upload. Each command starts the process itself, so the saved pid is the one to stop. `.env` wins over `.env.example`, which only fills what an old `.env` lacks; do not open `.env`.
-
-   ```bash
-   mkdir -p /tmp/relaygrid-run
-   (cd apps/api && exec setsid node --env-file=.env.example --env-file=.env dist/main.js >/tmp/relaygrid-run/api.log 2>&1) & echo $! >/tmp/relaygrid-run/api.pid
-   (cd apps/worker && exec setsid node --env-file=.env.example --env-file=.env dist/main.js >/tmp/relaygrid-run/worker.log 2>&1) & echo $! >/tmp/relaygrid-run/worker.pid
-   (cd apps/web && STORAGE_ORIGIN=http://localhost:9000 exec setsid node_modules/.bin/next start >/tmp/relaygrid-run/web.log 2>&1) & echo $! >/tmp/relaygrid-run/web.pid
-   ```
-
-   The upload step of `pnpm test:e2e` also needs `pnpm storage:setup` once. To scan uploads, put `CLAMAV_ADDRESS=localhost:3310` before the API and worker commands (inside the parentheses, before `exec`) and before `pnpm test:e2e`, and start a scanner: the real one (root `README.md`) or the stand-in:
-
-   ```bash
-   (exec setsid node apps/worker/dist/testing/fake-clamd.js 3310 >/tmp/relaygrid-run/clamd.log 2>&1) & echo $! >/tmp/relaygrid-run/clamd.pid
-   ```
-
-3. When done, run `kill $(cat /tmp/relaygrid-run/*.pid) && rm /tmp/relaygrid-run/*.pid` and check that the ports are free again ([`AGENTS.md`](../../../../AGENTS.md), rule 9). For containers, name the services you started, so that those already running stay up: `docker compose --file infra/docker-compose.yml --profile scanning stop <service>...` (`stop` keeps their data; `down --volumes` deletes it). The accounts and records your checks made stay in the database.
+2. `pnpm build`, then `$S/apps.sh start`: the API, the worker, and the web app, ready when it returns; logs are in `/tmp/relaygrid-run`. The script fills what an old `.env` lacks from `.env.example`; do not open `.env`.
+3. **Uploads** need the worker, which `apps.sh` starts, and `pnpm storage:setup` once. To have them scanned: `$S/apps.sh start --scanner` (a stand-in), and put `CLAMAV_ADDRESS=localhost:3310` before `pnpm test:e2e`. For a real ClamAV (root `README.md`), set that variable for `apps.sh start` as well, without `--scanner`.
+4. When done, `$S/apps.sh stop` ([`AGENTS.md`](../../../../AGENTS.md), rule 9). For containers, name the services you started, so that those already running stay up: `docker compose --file infra/docker-compose.yml --profile scanning stop <service>...` (`stop` keeps their data; `down --volumes` deletes it). The accounts and records your checks made stay in the database.
 
 ## In a sandbox without Docker
 

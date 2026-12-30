@@ -4,14 +4,15 @@ How a step is delivered. [`AGENTS.md`](../../AGENTS.md) holds the rules (its **H
 
 ## The owner and how they work
 
-- The owner (GitHub `nameless-traveler`) is the only author of every commit, gets each pull request reviewed, and squash-merges after CI is green. An agent never merges.
+- The owner (GitHub `nameless-traveler`) gets each pull request reviewed and squash-merges once CI is green.
 - Choosing between technical alternatives is delegated: pick one and say why in a line. Accounts, credentials, cost, and visual identity belong to the owner: ask once, with options and a recommendation, and do the unblocked work meanwhile.
-- Every chosen rule, limit, or permission goes in [`DECISIONS.md`](../DECISIONS.md).
 - Replies are short: what changed, the pull request link, what the owner must do next.
 - A numbered list from the owner is the whole scope. "Start" or "next steps" means the next step in `NEXT_TASK.md`.
 - When the owner says a pull request is merged, confirm it (`gh pr view <number>`) and start from the latest `main`.
 - The owner agrees to decisions in a message; tick those rows in the next pull request.
 - Use no paid service.
+- One numbered step is one pull request. When the owner asks to be told something before code is written (a rule to choose, with your recommendation), answer and wait.
+- A session can be cut off by the network or the battery. When told to continue, check `git status`, the ports, the containers, and any pull request before redoing anything.
 - Services you did not start are not your concern: leave them, and leave them out of reports.
 
 ### Starting a session
@@ -24,7 +25,7 @@ Read AGENTS.md and follow its Hard rules. Your task is the next step in docs/age
 
 1. `git fetch origin && git switch main && git pull --ff-only origin main`, then a branch named like `rg-010/operations`. Check that `NEXT_TASK.md` names the step you were given.
 2. Build in small commits. Write tests with the code, then **mutation-check them**: break the behavior on purpose, see a test fail, restore it (the `break-check` skill does this).
-3. Update the docs in the same change: the backlog **Status** line, the README "What works today" list, and [`README.md`](README.md) here when the state, a convention, or the next task changes.
+3. Update the docs in the same change ([`AGENTS.md`](../../AGENTS.md), "Working rules").
 4. Run the gate (below) with everything committed, then go through [`DEFINITION_OF_DONE.md`](DEFINITION_OF_DONE.md).
 5. `git push -u origin <branch>`, write the description from [the template](../../.github/pull_request_template.md) to a file outside the repository, and `gh pr create --draft --title "<title>" --body-file <file>`.
 6. Watch CI with `gh pr checks --watch`. Fix failures on the same branch until it is green, then `gh pr ready`.
@@ -62,20 +63,28 @@ That address is the local placeholder CI uses, not a secret. The integration tes
 
 ## Pitfalls that already cost a round trip
 
-- **Browser tests.** Install the browser once (`pnpm --filter @relaygrid/web exec playwright install chromium`), start the stack, then `pnpm test:e2e`.
-- **Shared role password.** `relaygrid_app` is cluster-wide. A test that changes its password and does not restore it makes every later API start answer `/health/ready` with `503`.
-- **Better Auth in tests.** It skips its origin and callback checks in a test environment, so `better-auth.ts` pins `disableOriginCheck: false`. The log line `Invalid callbackURL: https://evil.example/` in test output is that protection working; a test sends the hostile URL on purpose.
-- **Fastify `onRoute`.** A hook added after `createApiServer` misses routes registered at creation. Use `server.printRoutes()` with `pathsInRouteTable` and `server.hasRoute()`, as `apps/api/src/openapi.test.ts` does.
-- **Generated OpenAPI file.** `packages/contracts/openapi/v1.json` is excluded from Prettier so it stays byte-for-byte what the generator writes. Never edit it by hand; run `pnpm openapi:generate`.
-- **Type checking.** `pnpm typecheck` skips `*.test.ts` in `apps/api`; see "Open follow-ups" in [`README.md`](README.md).
-- **Coverage.** Thresholds are in `vitest.config.ts`. Code covered only by integration tests (`better-auth.ts`, `packages/db`, `cli.ts` wrappers, `testing/`) is excluded on purpose.
-- **Prettier changes JSON and Markdown too.** Run `pnpm exec prettier --write <paths>` before `format:check`, except on the generated file. It pads table cells, so edit a table row by matching its start.
-- **Old `.env` files.** The owner's lack newer settings (seen 2026-12-30: the worker's mail and storage settings and the web app's `STORAGE_ORIGIN`). Do not open them; the `real-run` skill fills the gaps from `.env.example`.
-- **Leftover processes.** Apps from an earlier session have held ports 3000 and 4001 for hours, and browser tests then fail with `EADDRINUSE`. Check the ports before you start (`real-run`).
-- **Development database behind.** Pages say "Something went wrong" while a migration is pending: back up, then migrate (`real-run`, step 1).
-- **The sign-in limit** is off outside production; a test of it passes `rateLimit: true`.
-- **Test code.** `execSync` blocks the event loop and drops kept-alive connections: use `exec`. Vitest's `toEqual` on multi-megabyte buffers times out: compare with `.equals`. `pino` does not resolve from `apps/api`: use `createLogger` with a `destination`.
-- **Web component tests.** Put `// @vitest-environment jsdom` on the first line. Next.js adds a `role="alert"` route announcer, so pick a page's alert by class or text.
-- **Commands Kiro refuses.** One that names `services.sh` before another argument is denied, even to read it: name it last. One its permission check cannot parse (seen: `echo == ;`) is not run: quote such text.
-- **Pull requests.** `gh pr checks --watch` prints nothing until the checks finish. Write the body file before you call `gh pr create`, not alongside it: done at once, the body came out empty.
-- **`/tmp`** does not last between sessions.
+The owner's machine:
+
+- **Old `.env` files** lack newer settings. Do not open them; `real-run` fills the gaps from `.env.example`.
+- **Leftover processes** have held ports 3000 and 4001 for hours, and browser tests then fail with `EADDRINUSE`. Start and stop apps with `real-run`. Stopping `next dev` can leave its `next-server` child: check the port.
+- **Development database behind.** Pages say "Something went wrong" while a migration is pending: back up, then migrate (`real-run`, step 1). A migration already applied there does not run again, so change it with a new one.
+- **`/tmp`** does not last between sessions or a reboot.
+
+Permissions and tools:
+
+- **Commands Kiro refuses.** One that names `services.sh` before another argument is denied, even to read it: name it last. One its permission check cannot parse (seen: `echo == ;`) is not run.
+- **Pull requests.** `gh pr checks --watch` prints nothing for about 6 minutes. Write the body file before `gh pr create`, not alongside it.
+- **Prettier** pads table cells, so edit a table row by matching its start. It also rewraps code, so copy a `break-check` `old` string after formatting.
+- **Built packages.** Vitest reads `packages/*` from source, but an app's `typecheck` and the built apps read `dist`: build a changed package first.
+
+Tests:
+
+- **Shared role password.** `relaygrid_app` is cluster-wide. A test that changes it and does not restore it makes every later API start answer `/health/ready` with `503`.
+- **A new route** also goes into the route list in `packages/contracts/src/openapi.test.ts`, and a new service into the server built in `apps/api/src/openapi.test.ts`.
+- **The tenant matrix** shares one world: whatever a spec creates is seen by later assertions.
+- **Better Auth** skips its origin checks and sign-in limit in tests: `better-auth.ts` pins `disableOriginCheck: false`, and a test of the limit passes `rateLimit: true`. `Invalid callbackURL: https://evil.example/` in test output is the protection working.
+- **Fastify `onRoute`.** A hook added after `createApiServer` misses routes registered at creation: use `server.printRoutes()` and `server.hasRoute()`, as `apps/api/src/openapi.test.ts` does.
+- **`execSync`** blocks the event loop and drops kept-alive connections: use `exec`. `toEqual` on multi-megabyte buffers times out: use `.equals`. `pino` does not resolve from `apps/api`: use `createLogger` with a `destination`.
+- **Web tests.** Put `// @vitest-environment jsdom` first. A page test that fakes a whole module breaks when it gains an export: keep the real ones with `importOriginal`.
+- **Browser tests.** Playwright matches names as substrings ("Members" also matches "Your membership"): pass `exact: true`. Next.js adds a `role="alert"` announcer. `jsx-a11y` reads a component prop named `role` as ARIA.
+- **Coverage** leaves out what only integration tests reach (`vitest.config.ts`).
