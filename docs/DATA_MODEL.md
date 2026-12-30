@@ -40,11 +40,11 @@ erDiagram
 
 ### Identity (RG-003)
 
-| Table           | Key columns (proposed)                                   | Notes                                                                                                                            |
-| --------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `users`         | `id`, `email` (unique), `name`                           | Global, not tenant-owned. Session tables are owned by Better Auth.                                                               |
-| `organizations` | `id`, `name`, `slug` (unique)                            |                                                                                                                                  |
-| `memberships`   | `id`, `organization_id`, `user_id`, `role`, `removed_at` | Unique `(organization_id, user_id)`. `role`: owner, operator, contributor, viewer. Active membership means `removed_at` is null. |
+| Table           | Key columns (proposed)                                   | Notes                                                                                                                                                                                                                                                                   |
+| --------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`         | `id`, `email` (unique), `name`                           | Global, not tenant-owned. Session tables are owned by Better Auth.                                                                                                                                                                                                      |
+| `organizations` | `id`, `name`, `slug` (unique)                            |                                                                                                                                                                                                                                                                         |
+| `memberships`   | `id`, `organization_id`, `user_id`, `role`, `removed_at` | Unique `(organization_id, user_id)`. `role`: owner, operator, contributor, viewer. Active membership means `removed_at` is null. Removing a member takes them off their unfinished work and keeps their name on finished work; inviting them again clears `removed_at`. |
 
 ### Delivery model (RG-005 to RG-007)
 

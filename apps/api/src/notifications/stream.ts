@@ -87,8 +87,14 @@ export function registerChangeStream(
         await delay(intervalMs, undefined, { signal: closed.signal });
         const state = await inbox.version(context);
 
-        // No longer a member.
-        if (state === null || closed.signal.aborted) break;
+        if (closed.signal.aborted) break;
+
+        // No longer a member: the page reads itself again and shows nothing.
+        // An event with no data would not reach the page.
+        if (state === null) {
+          response.write('event: gone\ndata: 1\n\n');
+          break;
+        }
 
         const version = versionOf(state);
         // A comment when nothing changed, so an idle connection is not cut.

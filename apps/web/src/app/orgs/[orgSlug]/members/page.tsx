@@ -38,7 +38,14 @@ export default async function MembersPage({ params }: Props) {
       <ul className="initiative-list" aria-label="Members">
         {members.map((member) => (
           <li key={member.userId}>
-            <p className="initiative-name">{memberName(member)}</p>
+            <p className="initiative-name">
+              <NextLink
+                className="rg-link"
+                href={`/orgs/${organization.slug}/members/${member.userId}`}
+              >
+                {memberName(member)}
+              </NextLink>
+            </p>
             <p>
               {memberName(member) === member.email ? '' : `${member.email}, `}
               {roleNames[member.role]}

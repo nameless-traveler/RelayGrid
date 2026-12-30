@@ -6,20 +6,20 @@ Keep the web app free of business logic: pages call the API and render what it r
 
 ## Steps
 
-One branch and one pull request each, in this order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md). Invitations ([RG-011](../IMPLEMENTATION_BACKLOG.md#rg-011-invite-and-manage-members), step 1) are done.
+One branch and one pull request each, in this order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md). Invitations and member management ([RG-011](../IMPLEMENTATION_BACKLOG.md#rg-011-invite-and-manage-members), steps 1 and 2) are done.
 
-1. `rg-011/members` (**next**): change roles, remove members, and leave. The rules are in [`DECISIONS.md`](../DECISIONS.md), "RG-011": unassign unfinished work, keep a viewer's work, withdraw the invitations the person could no longer send, and clear a removed member's open page. Test that two owners leaving at the same moment still leaves one owner. Every change to who may invite takes `lockMembership` first.
-2. `rg-011/organization-list`: the web app lists a person's organizations.
-3. `rg-010/release-review-security`: a security review, invitations included. Start from [`README.md`](README.md) ("Open follow-ups" and "Never verified") and [`OPERATIONS.md`](../OPERATIONS.md) ("Before the first deployment").
-4. `rg-010/release-review-accessibility`: an accessibility pass, with the keyboard, a screen reader, and 200% zoom.
+1. `rg-011/organization-list` (**next**): the web app lists a person's organizations. It opens only the first one today (`landingPath` in `apps/web/src/organizations.ts`).
+2. `rg-010/release-review-security`: a security review, invitations and members included. Start from [`README.md`](README.md) ("Open follow-ups" and "Never verified") and [`OPERATIONS.md`](../OPERATIONS.md) ("Before the first deployment").
+3. `rg-010/release-review-accessibility`: an accessibility pass, with the keyboard, a screen reader, and 200% zoom.
 
 The first part of the release review, the critical journeys in CI, is done.
 
 ## Waiting for the owner
 
-1. **Hosting, SMTP provider, and brand identity:** ask once when a deployment or a brand is planned. Keep Mailpit and the neutral tokens until then. For hosting, Fly.io or Railway with Neon for PostgreSQL was suggested; neither the price nor the rights of Neon's owner role ([`OPERATIONS.md`](../OPERATIONS.md), "Database owner") has been checked.
-2. **Losing work:** someone taken off a checkpoint, or whose check or decision is handed to another member, is not told, and neither is anyone when a blocker is cancelled rather than finished. Asked twice, not answered; ask before changing it.
-3. **A record of emails that could not be sent:** after a day of failures an email is dropped, and only the worker's log says so. The owner wants to decide later whether to keep a record in the database; a permanent one seemed too harsh.
+1. **A former member's name on finished work:** screens say "Former member", though "finished work keeps their name" was the rule. Recommended: show owners and operators the name, marked as former, in a small change before the release review.
+2. **Hosting, SMTP provider, and brand identity:** ask once when a deployment or a brand is planned. Keep Mailpit and the neutral tokens until then. For hosting, Fly.io or Railway with Neon for PostgreSQL was suggested; neither the price nor the rights of Neon's owner role ([`OPERATIONS.md`](../OPERATIONS.md), "Database owner") has been checked.
+3. **Losing work:** someone taken off a checkpoint, or whose check or decision is handed to another member, is not told, and neither is anyone when a blocker is cancelled rather than finished. Asked twice, not answered; ask before changing it.
+4. **A record of emails that could not be sent:** after a day of failures an email is dropped, and only the worker's log says so. The owner wants to decide later whether to keep a record in the database; a permanent one seemed too harsh.
 
 ## Asked for later
 

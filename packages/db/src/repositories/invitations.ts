@@ -4,7 +4,11 @@ import { and, asc, eq, gt, isNull, ne, sql, type SQL } from 'drizzle-orm';
 
 import type { Database } from '../client.js';
 import { withContext, type Transaction } from '../context.js';
-import { withOutbox, type EventContext } from '../outbox.js';
+import {
+  withOutbox,
+  type EventContext,
+  type EventRecorder,
+} from '../outbox.js';
 import {
   activityEvents,
   invitations,
@@ -14,6 +18,7 @@ import {
   type MembershipRole,
 } from '../schema.js';
 
+import { lockMembership } from './active-membership.js';
 import {
   invitableRoles,
   invitationLimits,
@@ -132,19 +137,6 @@ const invitationColumns = {
   expiresAt: invitations.expiresAt,
 };
 
-/**
- * Takes turns for one organization's members and invitations, until the
- * transaction ends. Whatever changes who may invite must take it too.
- */
-export async function lockMembership(
-  tx: Transaction,
-  organizationId: string,
-): Promise<void> {
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${`members:${organizationId}`}, 0))`,
-  );
-}
-
 /** The caller's own active membership, read under the lock. */
 async function actorOf(tx: Transaction, context: EventContext) {
   const [found] = await tx
@@ -176,6 +168,57 @@ async function end(
         eq(invitations.id, id),
       ),
     );
+}
+
+/**
+ * Withdraws the waiting invitations a member sent for roles they may no longer
+ * invite, with their history. Call it under `lockMembership`, before the
+ * sender's membership ends.
+ */
+export async function withdrawInvitationsSentBy(
+  tx: Transaction,
+  events: EventRecorder,
+  organizationId: string,
+  {
+    senderMembershipId,
+    actorMembershipId,
+    stillMay,
+  }: {
+    readonly senderMembershipId: string;
+    readonly actorMembershipId: string;
+    readonly stillMay: readonly MembershipRole[];
+  },
+): Promise<void> {
+  const sent = await tx
+    .select({ id: invitations.id, role: invitations.role })
+    .from(invitations)
+    .where(
+      and(
+        eq(invitations.organizationId, organizationId),
+        eq(invitations.invitedByMembershipId, senderMembershipId),
+        open,
+        inTime,
+      ),
+    )
+    .for('update');
+
+  for (const { id, role } of sent) {
+    if (stillMay.includes(role)) continue;
+
+    await end(tx, organizationId, id, 'withdrawnAt');
+    await tx.insert(activityEvents).values({
+      organizationId,
+      actorMembershipId,
+      subjectType: 'invitation',
+      subjectId: id,
+      type: 'invitation.withdrawn',
+      payload: { role },
+    });
+    events.record({
+      type: 'invitation.withdrawn',
+      payload: { invitationId: id, role },
+    });
+  }
 }
 
 export function createInvitationRepository(

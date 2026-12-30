@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function OrganizationPage({ params }: Props) {
-  await requireUser();
+  const user = await requireUser();
 
   const organization = await fetchOrganization((await params).orgSlug);
   // One row is enough: the count is of all of them.
@@ -55,6 +55,12 @@ export default async function OrganizationPage({ params }: Props) {
             Members
           </NextLink>
         ) : null}
+        <NextLink
+          className="rg-link"
+          href={`/orgs/${organization.slug}/members/${user.id}`}
+        >
+          Your membership
+        </NextLink>
       </nav>
     </main>
   );

@@ -320,6 +320,170 @@
         }
       }
     },
+    "/v1/orgs/{orgSlug}/members/{userId}": {
+      "get": {
+        "operationId": "getOrganizationMember",
+        "summary": "Get a member, and what the caller may do about them",
+        "description": "Owners and operators may ask about anyone; others only about themselves.",
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/UserId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The member.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberDetailsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateOrganizationMember",
+        "summary": "Change a member's role",
+        "description": "Owners give any role to anyone; operators switch contributors and viewers. The last owner keeps the role. Waiting invitations the member sent and may no longer send are withdrawn. The same role again changes nothing.",
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/UserId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMemberRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The member, with the role.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/LastOwner"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeOrganizationMember",
+        "summary": "Remove a member, or leave",
+        "description": "Anyone may remove themselves; owners remove anyone, operators contributors and viewers. The last owner stays. The member loses access at once, is taken off their unfinished work, and the invitations they sent are withdrawn. Finished work keeps their name.",
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/OrgSlug"
+          },
+          {
+            "$ref": "#/components/parameters/UserId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/LastOwner"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/v1/orgs/{orgSlug}/invitations": {
       "get": {
         "operationId": "listInvitations",
@@ -5231,6 +5395,86 @@
         ],
         "additionalProperties": false
       },
+      "MemberDetailsResponse": {
+        "type": "object",
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/OrganizationMember"
+          },
+          "assignableRoles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MembershipRole"
+            },
+            "description": "The roles the caller may give them; empty when none."
+          },
+          "removable": {
+            "type": "boolean",
+            "description": "Whether the caller may remove them; for oneself, leaving."
+          },
+          "unfinishedWork": {
+            "type": "object",
+            "properties": {
+              "initiatives": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "workstreams": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "checkpoints": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "readinessChecks": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "decisions": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "invitations": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "initiatives",
+              "workstreams",
+              "checkpoints",
+              "readinessChecks",
+              "decisions",
+              "invitations"
+            ],
+            "description": "What removing them unassigns, and the waiting invitations they sent."
+          }
+        },
+        "required": [
+          "member",
+          "assignableRoles",
+          "removable",
+          "unfinishedWork"
+        ]
+      },
+      "MemberResponse": {
+        "type": "object",
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/OrganizationMember"
+          }
+        },
+        "required": [
+          "member"
+        ]
+      },
       "MembershipRole": {
         "type": "string",
         "enum": [
@@ -6150,6 +6394,18 @@
         },
         "additionalProperties": false
       },
+      "UpdateMemberRequest": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/MembershipRole"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "additionalProperties": false
+      },
       "UpdateNotificationPreferencesRequest": {
         "type": "object",
         "properties": {
@@ -6404,6 +6660,16 @@
         "in": "path",
         "required": true,
         "description": "The decision's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "UserId": {
+        "name": "userId",
+        "in": "path",
+        "required": true,
+        "description": "The member's user id. One with no active membership here, or that is not an id at all, is a `404`.",
         "schema": {
           "type": "string",
           "format": "uuid"
@@ -6703,6 +6969,28 @@
               "error": {
                 "code": "invitation_for_other_address",
                 "message": "This invitation was sent to another address.",
+                "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+              }
+            }
+          }
+        }
+      },
+      "LastOwner": {
+        "description": "The organization would be left without an owner (`last_owner`).",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            },
+            "example": {
+              "error": {
+                "code": "last_owner",
+                "message": "An organization needs at least one owner.",
                 "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
               }
             }

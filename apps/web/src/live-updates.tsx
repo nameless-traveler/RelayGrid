@@ -39,11 +39,28 @@ export function LiveUpdates({ orgSlug }: { orgSlug: string }) {
         if (seen !== undefined && data !== seen) router.refresh();
         seen = data;
       });
+      // The visitor is no longer a member: read again, to show nothing.
+      source.addEventListener('gone', () => {
+        close();
+        router.refresh();
+      });
       source.addEventListener('error', () => {
         if (source?.readyState !== EventSource.CLOSED) return;
         close();
         retry = setTimeout(connect, retryAfterMilliseconds);
+        void refreshIfShutOut();
       });
+    };
+    // A membership may end between two connections. Only a refusal reads the
+    // page again: an outage must not replace a page someone is typing in.
+    const refreshIfShutOut = async () => {
+      const response = await fetch(
+        `/v1/orgs/${encodeURIComponent(orgSlug)}`,
+      ).catch(() => undefined);
+
+      if (response?.status === 401 || response?.status === 404) {
+        router.refresh();
+      }
     };
 
     document.addEventListener('visibilitychange', connect);

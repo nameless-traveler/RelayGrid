@@ -5,6 +5,7 @@ import {
   createAttachmentRepository,
   createInboxRepository,
   createInvitationRepository,
+  createMemberRepository,
   invitationLimits,
   createCheckpointRepository,
   createDecisionRepository,
@@ -85,6 +86,7 @@ async function main(): Promise<void> {
     },
     activity: createActivityRepository(database.db),
     inbox: createInboxRepository(database.db),
+    members: createMemberRepository(database.db),
     invitations: {
       invitations: createInvitationRepository(database.db),
       send: createInvitationMailer({

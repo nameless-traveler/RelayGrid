@@ -39,6 +39,11 @@ import {
   invitationResponseSchema,
   invitationTokenBodySchema,
 } from './invitations.js';
+import {
+  memberDetailsResponseSchema,
+  memberResponseSchema,
+  updateMemberBodySchema,
+} from './members.js';
 import { pageQuerySchema } from './pagination.js';
 import {
   checkpointPageSchema,
@@ -254,6 +259,11 @@ const errorResponses = {
     'The invitation is for another address than the one the caller signed in with (`invitation_for_other_address`).',
     'invitation_for_other_address',
     'This invitation was sent to another address.',
+  ),
+  LastOwner: errorResponse(
+    'The organization would be left without an owner (`last_owner`).',
+    'last_owner',
+    'An organization needs at least one owner.',
   ),
   PayloadTooLarge: errorResponse(
     'The request body is larger than the server accepts.',
@@ -550,6 +560,59 @@ const operations: readonly OperationSpec[] = [
       schema: organizationMemberPageSchema,
     },
     errors: ['ValidationFailed', 'Unauthenticated', 'Forbidden', 'NotFound'],
+  },
+  {
+    method: 'get',
+    path: '/v1/orgs/{orgSlug}/members/{userId}',
+    operationId: 'getOrganizationMember',
+    summary: 'Get a member, and what the caller may do about them',
+    description:
+      'Owners and operators may ask about anyone; others only about themselves.',
+    tag: 'Organizations',
+    pathParameters: ['orgSlug', 'userId'],
+    success: {
+      status: '200',
+      description: 'The member.',
+      schema: memberDetailsResponseSchema,
+    },
+    errors: ['Unauthenticated', 'Forbidden', 'NotFound'],
+  },
+  {
+    method: 'patch',
+    path: '/v1/orgs/{orgSlug}/members/{userId}',
+    operationId: 'updateOrganizationMember',
+    summary: "Change a member's role",
+    description:
+      'Owners give any role to anyone; operators switch contributors and viewers. The last owner keeps the role. Waiting invitations the member sent and may no longer send are withdrawn. The same role again changes nothing.',
+    tag: 'Organizations',
+    pathParameters: ['orgSlug', 'userId'],
+    requestBody: updateMemberBodySchema,
+    success: {
+      status: '200',
+      description: 'The member, with the role.',
+      schema: memberResponseSchema,
+    },
+    errors: [
+      'ValidationFailed',
+      'Unauthenticated',
+      'Forbidden',
+      'NotFound',
+      'LastOwner',
+      'PayloadTooLarge',
+      'UnsupportedMediaType',
+    ],
+  },
+  {
+    method: 'delete',
+    path: '/v1/orgs/{orgSlug}/members/{userId}',
+    operationId: 'removeOrganizationMember',
+    summary: 'Remove a member, or leave',
+    description:
+      'Anyone may remove themselves; owners remove anyone, operators contributors and viewers. The last owner stays. The member loses access at once, is taken off their unfinished work, and the invitations they sent are withdrawn. Finished work keeps their name.',
+    tag: 'Organizations',
+    pathParameters: ['orgSlug', 'userId'],
+    success: { status: '204', description: 'Removed.' },
+    errors: ['Unauthenticated', 'Forbidden', 'NotFound', 'LastOwner'],
   },
   {
     method: 'get',
@@ -1405,6 +1468,14 @@ const pathParameters: Record<string, JsonObject> = {
       "The decision's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
     schema: tidy(z.toJSONSchema(z.uuid(), jsonSchemaOptions)),
   },
+  userId: {
+    name: 'userId',
+    in: 'path',
+    required: true,
+    description:
+      "The member's user id. One with no active membership here, or that is not an id at all, is a `404`.",
+    schema: tidy(z.toJSONSchema(z.uuid(), jsonSchemaOptions)),
+  },
   invitationId: {
     name: 'invitationId',
     in: 'path',
@@ -1471,6 +1542,7 @@ function buildOperation(spec: OperationSpec): JsonObject {
           InvalidStatusChange: 409,
           AttachmentLimitReached: 409,
           AlreadyMemberOrWaiting: 409,
+          LastOwner: 409,
           InvitationLimitReached: 429,
           EmailNotSent: 503,
           InvitationInvalid: 404,

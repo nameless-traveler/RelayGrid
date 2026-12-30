@@ -3,6 +3,7 @@ import {
   createAttachmentRepository,
   createInboxRepository,
   createInvitationRepository,
+  createMemberRepository,
   createCheckpointRepository,
   createDecisionRepository,
   createDependencyRepository,
@@ -116,6 +117,7 @@ export async function createTenantWorld({
     logger: createLogger({ level: 'silent', service: 'api' }),
     activity: createActivityRepository(db),
     inbox: createInboxRepository(db),
+    members: createMemberRepository(db),
     invitations: {
       invitations: createInvitationRepository(db),
       send: (message) => {
@@ -202,7 +204,7 @@ export async function createTenantWorld({
       organizationId: string,
       userName: string,
     ): Promise<void> {
-      // The owner connection stands in for the future "remove member" feature.
+      // Directly, so that a test can set one up without the route's rules.
       await database.owner.pool.query(
         'update memberships set removed_at = now() where organization_id = $1 and user_id = $2',
         [organizationId, user(userName).id],

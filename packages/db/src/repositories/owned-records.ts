@@ -5,7 +5,7 @@ import { withContext, type Transaction } from '../context.js';
 import { withOutbox, type EventContext } from '../outbox.js';
 import { activityEvents } from '../schema.js';
 
-import { findActiveMembershipId } from './active-membership.js';
+import { findActiveMembershipId, lockMembership } from './active-membership.js';
 
 /** Who is acting and for which organization (the row-level security context). */
 export type RecordContext = EventContext;
@@ -169,6 +169,8 @@ export interface RecordDefinition<
   readonly statusKey: keyof R & string;
   readonly fields: readonly (keyof RecordInput & keyof R)[];
   readonly commands: Readonly<Record<Command, CommandRule<Status>>>;
+  /** The statuses in which an owner who left still keeps the record. */
+  readonly finished: readonly Status[];
   parentExists(
     tx: Transaction,
     organizationId: string,
@@ -242,6 +244,7 @@ export function createOwnedRecordRepository<
       db,
       context,
       async (tx, events) => {
+        await lockMembership(tx, organizationId, 'shared');
         const actorMembershipId = await findActiveMembershipId(
           tx,
           organizationId,
@@ -467,6 +470,31 @@ export function createOwnedRecordRepository<
           { ...change, ...signed },
           change,
         );
+
+        // An owner who left keeps a finished record, not one open again.
+        if (
+          definition.finished.includes(status) &&
+          !definition.finished.includes(rule.to) &&
+          current.ownerUserId &&
+          !(await findActiveMembershipId(
+            tx,
+            organizationId,
+            current.ownerUserId,
+          ))
+        ) {
+          await definition.write(tx, organizationId, id, {
+            ownerMembershipId: null,
+          });
+          await record(
+            id,
+            current[parentKey],
+            `${subject}.updated`,
+            {
+              changes: { ownerUserId: { from: current.ownerUserId, to: null } },
+            },
+            { changedFields: ['ownerUserId'] },
+          );
+        }
 
         return { ok: true, record: await reread(tx, organizationId, id) };
       });

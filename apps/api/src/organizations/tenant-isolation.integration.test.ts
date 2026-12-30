@@ -27,6 +27,23 @@ interface TenantRouteSpec {
 
 const tenantRouteSpecs: readonly TenantRouteSpec[] = [
   { method: 'GET', url: '/v1/orgs/:orgSlug', allowedRoles: membershipRoles },
+  // Of someone else: what a member may do about themselves is tested apart.
+  {
+    method: 'GET',
+    url: '/v1/orgs/:orgSlug/members/:userId',
+    allowedRoles: ['owner', 'operator'],
+  },
+  {
+    method: 'PATCH',
+    url: '/v1/orgs/:orgSlug/members/:userId',
+    allowedRoles: ['owner', 'operator'],
+    payload: { role: 'viewer' },
+  },
+  {
+    method: 'DELETE',
+    url: '/v1/orgs/:orgSlug/members/:userId',
+    allowedRoles: ['owner', 'operator'],
+  },
   {
     method: 'GET',
     url: '/v1/orgs/:orgSlug/invitations',
@@ -396,6 +413,29 @@ describe('tenant isolation (real database, real routes)', () => {
     return (sent.json() as { invitation: { id: string } }).invitation.id;
   }
 
+  /** A contributor nobody else uses, to read, change, or remove. */
+  async function addPerson(slug: 'acme' | 'bolt'): Promise<string> {
+    addresses += 1;
+    const { rows } = await world.database.owner.pool.query(
+      `with person as (
+         insert into users (email, name) values ($2, 'Temporary') returning id
+       )
+       insert into memberships (organization_id, user_id, role)
+       select $1, id, 'contributor' from person returning user_id`,
+      [world[slug].id, `temporary-${addresses}@example.net`],
+    );
+
+    return (rows[0] as { user_id: string }).user_id;
+  }
+
+  /** So that the member list holds only the world's own members again. */
+  async function retire(userId: string): Promise<void> {
+    await world.database.owner.pool.query(
+      'update memberships set removed_at = now() where user_id = $1',
+      [userId],
+    );
+  }
+
   async function addFile(
     slug: 'acme' | 'bolt',
     as: string | null,
@@ -613,6 +653,9 @@ describe('tenant isolation (real database, real routes)', () => {
     const email = Object.values(spec.payload ?? {}).includes(':newAddress')
       ? await newAddress()
       : '';
+    const userId = spec.url.includes(':userId')
+      ? await addPerson(organization)
+      : '';
     const invitationId = spec.url.includes(':invitationId')
       ? await addInvitation(organization)
       : '';
@@ -641,7 +684,7 @@ describe('tenant isolation (real database, real routes)', () => {
         ? await filesCheckpoint(organization)
         : checkpointId;
 
-    return world.request(as, {
+    const response = await world.request(as, {
       method: spec.method,
       url: `${spec.url
         .replace(':orgSlug', slug)
@@ -650,12 +693,17 @@ describe('tenant isolation (real database, real routes)', () => {
         .replace(':checkpointId', targetCheckpoint)
         .replace(':attachmentId', attachmentId)
         .replace(':invitationId', invitationId)
+        .replace(':userId', userId)
         .replace(':dependencyId', dependencyId)
         .replace(':checkId', checkId)
         .replace(':decisionId', decisionId)
         .replace(':notificationId', notificationId)}${extra.query ?? ''}`,
       ...(spec.method === 'GET' ? {} : { payload }),
     });
+
+    if (userId) await retire(userId);
+
+    return response;
   }
 
   function withoutCorrelationId(response: { json(): unknown }): unknown {

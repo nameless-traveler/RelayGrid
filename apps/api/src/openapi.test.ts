@@ -16,6 +16,7 @@ import type { InitiativeService } from './initiatives/port.js';
 import type { InboxService } from './notifications/port.js';
 import type { OrganizationService } from './organizations/port.js';
 import type { InvitationRoutesOptions } from './invitations/routes.js';
+import type { MemberService } from './members/port.js';
 import { createApiServer } from './server.js';
 import type { WorkstreamService } from './workstreams/port.js';
 import { pathsInRouteTable } from './testing/route-table.js';
@@ -38,6 +39,7 @@ describe('OpenAPI document and the API routes', () => {
     activity: {} as ActivityService,
     inbox: {} as InboxService,
     invitations: {} as InvitationRoutesOptions,
+    members: {} as MemberService,
     files: {} as AttachmentRoutesOptions,
     checkpoints: {} as CheckpointService,
     dependencies: {} as DependencyService,

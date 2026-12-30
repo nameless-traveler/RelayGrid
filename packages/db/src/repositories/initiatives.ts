@@ -12,7 +12,11 @@ import {
   type InitiativeStatus,
 } from '../schema.js';
 
-import { findActiveMembershipId } from './active-membership.js';
+import { findActiveMembershipId, lockMembership } from './active-membership.js';
+import {
+  finishedInitiativeStatuses,
+  releaseFormerWorkstreamOwners,
+} from './unfinished-work.js';
 
 /** An initiative as seen by a member of its organization. */
 export interface Initiative {
@@ -167,6 +171,7 @@ export function createInitiativeRepository(db: Database): InitiativeRepository {
         db,
         context,
         async (tx, events) => {
+          await lockMembership(tx, organizationId, 'shared');
           const actorMembershipId = await findActiveMembershipId(
             tx,
             organizationId,
@@ -266,6 +271,7 @@ export function createInitiativeRepository(db: Database): InitiativeRepository {
         db,
         context,
         async (tx, events) => {
+          await lockMembership(tx, organizationId, 'shared');
           const actorMembershipId = await findActiveMembershipId(
             tx,
             organizationId,
@@ -315,6 +321,25 @@ export function createInitiativeRepository(db: Database): InitiativeRepository {
 
           if (Object.keys(changed).length === 0) {
             return { ok: true, initiative: current };
+          }
+
+          const reopened =
+            finishedInitiativeStatuses.includes(current.status) &&
+            !finishedInitiativeStatuses.includes(next.status);
+
+          // An owner who left keeps a finished initiative, not an open one.
+          if (
+            reopened &&
+            !changed.ownerUserId &&
+            current.ownerUserId &&
+            !(await findActiveMembershipId(
+              tx,
+              organizationId,
+              current.ownerUserId,
+            ))
+          ) {
+            next.ownerUserId = null;
+            changed.ownerUserId = { from: current.ownerUserId, to: null };
           }
 
           const problems: InitiativeProblem[] = [];
@@ -368,6 +393,15 @@ export function createInitiativeRepository(db: Database): InitiativeRepository {
             type: 'initiative.updated',
             payload: { changes: changed },
           });
+
+          if (reopened) {
+            await releaseFormerWorkstreamOwners(
+              tx,
+              organizationId,
+              actorMembershipId,
+              id,
+            );
+          }
           events.record({
             type: 'initiative.updated',
             payload: {

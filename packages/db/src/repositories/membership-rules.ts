@@ -32,3 +32,25 @@ export function invitableRoles(
       return [];
   }
 }
+
+/**
+ * The roles `actor` may give a member whose role is `current`; none means they
+ * may not change them. A member is managed by whoever may invite their role.
+ */
+export function assignableRoles(
+  actor: MembershipRole,
+  current: MembershipRole,
+): readonly MembershipRole[] {
+  const managed = invitableRoles(actor);
+
+  return managed.includes(current) ? managed : [];
+}
+
+/** Anyone removes themselves; others are removed by whoever manages them. */
+export function mayRemove(
+  actor: MembershipRole,
+  target: MembershipRole,
+  self: boolean,
+): boolean {
+  return self || invitableRoles(actor).includes(target);
+}

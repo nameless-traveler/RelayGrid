@@ -12,6 +12,7 @@ How a step is delivered. [`AGENTS.md`](../../AGENTS.md) holds the rules (its **H
 - When the owner says a pull request is merged, confirm it (`gh pr view <number>`) and start from the latest `main`.
 - The owner agrees to decisions in a message; tick those rows in the next pull request.
 - Use no paid service.
+- Services you did not start are not your concern: leave them, and leave them out of reports.
 
 ### Starting a session
 

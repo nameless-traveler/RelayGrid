@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import type { Transaction } from '../context.js';
 import { memberships } from '../schema.js';
@@ -26,4 +26,25 @@ export async function findActiveMembershipId(
     .limit(1);
 
   return found?.id ?? null;
+}
+
+/**
+ * Memberships and roles change one at a time for an organization
+ * (`exclusive`). Whatever names a member as an owner or assignee, or opens
+ * finished work again, holds them steady (`shared`), so that a removal cannot
+ * miss what is being assigned. Take it first in a transaction, before any row
+ * lock. It lasts until the transaction ends.
+ */
+export async function lockMembership(
+  tx: Transaction,
+  organizationId: string,
+  mode: 'exclusive' | 'shared' = 'exclusive',
+): Promise<void> {
+  const key = sql`hashtextextended(${`members:${organizationId}`}, 0)`;
+
+  await tx.execute(
+    mode === 'shared'
+      ? sql`select pg_advisory_xact_lock_shared(${key})`
+      : sql`select pg_advisory_xact_lock(${key})`,
+  );
 }

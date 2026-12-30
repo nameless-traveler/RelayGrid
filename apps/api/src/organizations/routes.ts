@@ -10,6 +10,8 @@ import {
   registerInvitationRoutes,
   type InvitationRoutesOptions,
 } from '../invitations/routes.js';
+import type { MemberService } from '../members/port.js';
+import { registerMemberRoutes } from '../members/routes.js';
 import type { InboxService } from '../notifications/port.js';
 import { registerNotificationRoutes } from '../notifications/routes.js';
 import {
@@ -56,6 +58,7 @@ export interface OrganizationRoutesOptions {
   readonly activity?: ActivityService | undefined;
   readonly inbox?: InboxService | undefined;
   readonly invitations?: InvitationRoutesOptions | undefined;
+  readonly members?: MemberService | undefined;
   readonly changeStream?: ChangeStreamTiming | undefined;
   readonly files?: AttachmentRoutesOptions | undefined;
   readonly checkpoints?: CheckpointService | undefined;
@@ -80,6 +83,7 @@ export function registerOrganizationRoutes(
     activity,
     inbox,
     invitations,
+    members,
     changeStream,
     files,
     checkpoints,
@@ -153,6 +157,10 @@ export function registerOrganizationRoutes(
           return buildPage(rows, limit, (row) => [row.name, row.email]);
         },
       );
+
+      if (members) {
+        registerMemberRoutes(scope, { members });
+      }
 
       if (invitations) {
         registerInvitationRoutes(scope, invitations);

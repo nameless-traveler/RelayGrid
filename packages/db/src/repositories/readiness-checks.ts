@@ -112,6 +112,7 @@ export function createReadinessCheckRepository(
     idKey: 'checkId',
     parentKey: 'checkpointId',
     statusKey: 'outcome',
+    finished: ['passed'],
     fields: ['title', 'ownerUserId'],
     commands: {
       pass: {
