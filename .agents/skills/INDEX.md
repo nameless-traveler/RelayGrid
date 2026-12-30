@@ -12,7 +12,7 @@ One line per skill. Open only the one that matches your task; do not read the ot
 - [`break-check`](verification/break-check/SKILL.md): break the code on purpose, one change at a time, and see a test fail. Use after you write or change tests.
 
 - [`real-run`](verification/real-run/SKILL.md): run the built app and drive it with the helper scripts (on the owner's machine or in a sandbox). Use for any change to pages, auth, sessions, headers or the API.
-- [`independent-review`](verification/independent-review/SKILL.md): patch delivery only: a subagent reviewer for a risky step.
+- [`independent-review`](verification/independent-review/SKILL.md): one sub-agent looks for vulnerabilities in a risky change.
 
 ## Adding a skill
 
