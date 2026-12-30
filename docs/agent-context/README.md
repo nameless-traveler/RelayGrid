@@ -40,10 +40,14 @@ Logs:
 Security and data:
 
 - The `memberships` `UPDATE` policy (migration 0003) checks only the organization. The API never changes another row, but harden it before treating a membership row as proof of identity, as the `activity_events` actor policy does.
-- The API sends no `X-Content-Type-Options: nosniff`, and forwarded responses get none of the web app's security headers.
-- An organization's name is shown in invitation emails, so its creator can put text or a link in front of a stranger.
+- Responses forwarded from the API get none of the web app's security headers except the API's own `X-Content-Type-Options: nosniff`.
+- An organization's name is shown in invitation emails, so its creator can put text or a link in front of a stranger. The name refuses control characters, separators, and bidi marks, but still accepts zero-width and soft-hyphen characters, tag characters, look-alike letters, and a web address. No database check backs the rule, and the mailer does not check the name again (found by the review of 2026-12-30, [`NEXT_TASK.md`](NEXT_TASK.md)).
+- The invitation email goes out before the limit of 50 waiting invitations is checked, so under many parallel invites the refused ones have already been mailed (a link that leads nowhere) and used the sender's daily quota.
+- Three invitations to one address, from any organizations, block a fourth for a day, and the refusal (`invitation_address_limit`) tells the sender that others invited it.
+- A removed member's open change stream closes within 3 seconds, not at once; it carries only an opaque version.
+- `POST /api/auth/sign-in/magic-link` with an invalid email answers in Better Auth's own body (`{ message, code }`), not the standard error body. The sign-in form was not checked for showing that text.
 - A check's notes are read by everyone who can see the check, names in them included.
-- A write already on its way when its author's role changes still finishes. A download address already given out works up to 5 minutes.
+- A write already on its way when its author's role changes still finishes. A download or upload address already given out works up to 5 minutes, also for a member removed in between (an upload then fails at `complete` and leaves bytes in `incoming/`).
 
 Behavior:
 
@@ -73,7 +77,7 @@ Nothing has been deployed ([`OPERATIONS.md`](../OPERATIONS.md) says what that le
 - Node 22 on the owner's machine, which has 26.
 - A screen reader, and pages at 200% zoom.
 - `services.sh`, the sandbox path of `real-run`: the owner's machine refuses to run it.
-- An independent review of #111 ([`NEXT_TASK.md`](NEXT_TASK.md), "First").
+- A browser look at the sign-in form's text for a refused email, `NODE_ENV=production` for the API, and a virus scanner during the security review.
 
 ## Dependency updates
 
