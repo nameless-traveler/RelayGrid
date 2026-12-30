@@ -24,7 +24,7 @@ const refusals: Record<string, string> = {
   invitation_address_limit:
     'No more invitation emails can be sent to that address today. Try again tomorrow.',
   email_not_sent:
-    'The email could not be sent, so nothing was saved. Try again in a few minutes.',
+    'The email may not have gone, so nothing was saved. Try again in a few minutes.',
   forbidden: 'Your role does not allow that.',
 };
 

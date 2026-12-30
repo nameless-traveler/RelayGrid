@@ -183,6 +183,13 @@
       "when": 1798634609537,
       "tag": "0025_invitation_email_release",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798637467202,
+      "tag": "0026_invitation_ends",
+      "breakpoints": true
     }
   ]
 }

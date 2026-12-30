@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import nextConfig from '../next.config';
 
-import { apiRewrites, securityHeaders } from './gateway';
+import { apiRewrites, securityHeaders, unloggedRequests } from './gateway';
 
 describe('apiRewrites', () => {
   it('forwards the auth and v1 paths to the API, keeping the rest of the path', () => {
@@ -80,5 +80,27 @@ describe('the image endpoint', () => {
   it('takes no address at all, as the app has no images to resize', () => {
     // Next.js would log what a caller put in `url`, newlines and all.
     expect(nextConfig.images).toEqual({ localPatterns: [] });
+  });
+});
+
+describe('addresses the development server does not write out', () => {
+  const skipped = (url: string) =>
+    unloggedRequests.some((one) => one.test(url));
+
+  it.each([
+    '/invitations/accept?token=abc',
+    '/api/auth/magic-link/verify?token=abc&callbackURL=%2Forgs',
+  ])('skips %s', (url) => {
+    expect(skipped(url)).toBe(true);
+  });
+
+  it('keeps the rest', () => {
+    expect(skipped('/orgs/acme/members')).toBe(false);
+  });
+
+  it('is what the app is configured with', () => {
+    expect(nextConfig.logging).toEqual({
+      incomingRequests: { ignore: unloggedRequests },
+    });
   });
 });

@@ -322,7 +322,7 @@ describe('invitations', () => {
           role: 'contributor',
           tokenHash: hashInvitationToken('never-sent'),
         },
-        () => Promise.reject(new MailError(new Error('refused'))),
+        () => Promise.reject(new MailError({ responseCode: 554 })),
       ),
     ).rejects.toThrow(MailError);
 
@@ -332,6 +332,41 @@ describe('invitations', () => {
       'select count(*)::int as sent from invitation_emails',
     );
     expect(rows).toEqual([{ sent: 1 }]);
+  });
+
+  it('counts an email that may have gone, though sending it failed', async () => {
+    const repository = createInvitationRepository(world.database.runtime.db);
+    const attempt = () =>
+      repository.invite(
+        { userId: world.user('ada').id, organizationId: world.acme.id },
+        {
+          email: 'slow@x.test',
+          role: 'viewer',
+          tokenHash: hashInvitationToken(`${Math.random()}`),
+        },
+        () => Promise.reject(new MailError({ code: 'ETIMEDOUT' })),
+      );
+
+    for (let n = 0; n < 3; n++) {
+      await expect(attempt()).rejects.toThrow(MailError);
+    }
+
+    expect(await attempt()).toEqual({ ok: false, reason: 'address_limit' });
+    expect((await listed('ada')).items).toEqual([]);
+  });
+
+  it('counts the plus-aliases of an address as that address', async () => {
+    for (const alias of ['box+1@x.test', 'box+2@x.test', 'BOX@x.test']) {
+      expect((await invite('ada', alias, 'viewer')).statusCode, alias).toBe(
+        201,
+      );
+    }
+
+    const fourth = await invite('oli', 'box+3@x.test', 'viewer');
+
+    expect(codeOf(fourth)).toBe('invitation_address_limit');
+    // Each alias is still an invitation of its own.
+    expect((await listed('ada')).items).toHaveLength(3);
   });
 
   it('holds no lock or transaction while the email is on its way', async () => {
@@ -518,6 +553,21 @@ describe('invitations', () => {
       ]) {
         await expect(asRuntime(inside, statement), statement).rejects.toThrow(
           /permission denied/,
+        );
+      }
+
+      // An end, once set, stays: a used or withdrawn link cannot be revived.
+      await world.database.owner.pool.query(
+        'update invitations set withdrawn_at = now()',
+      );
+
+      for (const statement of [
+        'update invitations set withdrawn_at = null',
+        "update invitations set withdrawn_at = now() + interval '1 day'",
+        'update invitations set withdrawn_at = null, accepted_at = now()',
+      ]) {
+        await expect(asRuntime(inside, statement), statement).rejects.toThrow(
+          /an ended invitation cannot change/,
         );
       }
 

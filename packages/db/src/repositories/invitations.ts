@@ -80,7 +80,8 @@ export interface InvitationRepository {
   /**
    * Invites an address, replacing the invitation that waits for it. `send`
    * mails the token, outside any transaction, and the invitation is saved
-   * once it has gone: if it fails, nothing changes and no email is counted.
+   * once it has gone: if it throws, nothing changes. The email still counts
+   * toward the limits unless the error has `nothingSent: true`.
    */
   invite(
     context: EventContext,
@@ -109,6 +110,12 @@ export interface InvitationRepository {
     | { readonly ok: false; readonly reason: InvitationRefusal }
   >;
 }
+
+/** Aliases such as `name+tag@` reach one mailbox, so they share its limit. */
+const mailboxHash = (email: string) =>
+  createHash('sha256')
+    .update(email.replace(/\+[^@]*(?=@)/, ''))
+    .digest('hex');
 
 /** Accepted and withdrawn invitations are over; expired ones can be replaced. */
 const open = and(
@@ -294,7 +301,7 @@ export function createInvitationRepository(
     async invite(context, input, send) {
       const { organizationId } = context;
       const email = input.email.toLowerCase();
-      const addressHash = createHash('sha256').update(email).digest('hex');
+      const addressHash = mailboxHash(email);
 
       // May it be sent? If so, this takes one of the day's emails.
       const refused = await withContext(db, context, async (tx) => {
@@ -318,9 +325,12 @@ export function createInvitationRepository(
         // No transaction is open: a slow mail server holds nothing up.
         await send();
       } catch (error) {
-        await withContext(db, context, (tx) =>
-          tx.execute(sql`select release_invitation_email(${addressHash})`),
-        );
+        // A timeout may come after the email has gone, so it stays counted.
+        if ((error as { nothingSent?: unknown }).nothingSent === true) {
+          await withContext(db, context, (tx) =>
+            tx.execute(sql`select release_invitation_email(${addressHash})`),
+          );
+        }
 
         throw error;
       }

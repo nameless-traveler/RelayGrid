@@ -20,13 +20,19 @@ export const reservedSlugs = ['admin', 'api', 'new', 'settings'] as const;
 // Same shape as the database check on organizations.slug.
 export const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** One line: the name goes into emails, so no control characters. */
+/**
+ * What a name may not hold: control characters, line and paragraph separators,
+ * marks that reverse the direction of text, and half a character.
+ */
+const unprintable = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}\p{Cs}]/u;
+
+/** One line: the name goes into emails. */
 export const organizationNameSchema = z
   .string()
   .trim()
   .min(1)
   .max(100)
-  .refine((name) => !/\p{Cc}/u.test(name), {
+  .refine((name) => !unprintable.test(name), {
     message: 'A name is one line without control characters.',
   });
 

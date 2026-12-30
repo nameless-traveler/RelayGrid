@@ -53,7 +53,7 @@ Logs:
 - When the web app cannot reach the API, Next.js's "Failed to proxy" line names the path, without the query.
 - The log cleaner (`packages/observability`) takes query strings out of top-level text fields only: a nested object or array is written as it is.
 - Logging an error whose `message` is not text (a symbol, or an object with no prototype) makes the log call throw.
-- Errors other than database, mail, and syntax errors are logged with their own message, and `next dev` prints page addresses as they are.
+- Errors other than database, mail, and syntax errors are logged with their own message, and `next dev` prints page addresses as they are, except those with a token, which only its `.next/dev/trace` file keeps.
 
 Security and data:
 
@@ -65,7 +65,7 @@ Security and data:
 Behavior:
 
 - No page or route changes a role or removes a member yet, and the web app cannot switch between organizations ([`NEXT_TASK.md`](NEXT_TASK.md), steps 1 and 2).
-- If saving an invitation fails after its email has gone, the link in it says the invitation is no longer valid.
+- If saving an invitation fails after its email has gone, the link in it says the invitation is no longer valid. Several sent at once at the 50 limit can do this.
 - Completing a checkpoint is not refused while one it depends on is unfinished; the summary only warns.
 - Initiatives, workstreams, and checkpoints cannot be deleted. A delete of an initiative must lock it before removing its workstreams, or a workstream created at the same moment fails on the foreign key (`500`).
 - Deleting a check removes its review history page; the entries stay in the activity log.

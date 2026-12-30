@@ -241,7 +241,7 @@ const errorResponses = {
     'You cannot send more invitation emails today.',
   ),
   EmailNotSent: errorResponse(
-    'The mail server did not take the email, so nothing was saved (`email_not_sent`).',
+    'The email could not be sent, or that could not be told, so nothing was saved (`email_not_sent`).',
     'email_not_sent',
     'The invitation email could not be sent.',
   ),
