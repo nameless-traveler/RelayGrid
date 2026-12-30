@@ -75,3 +75,10 @@ describe('next.config.ts wiring', () => {
     await expect(nextConfig.rewrites?.()).rejects.toThrow('API_INTERNAL_URL');
   });
 });
+
+describe('the image endpoint', () => {
+  it('takes no address at all, as the app has no images to resize', () => {
+    // Next.js would log what a caller put in `url`, newlines and all.
+    expect(nextConfig.images).toEqual({ localPatterns: [] });
+  });
+});

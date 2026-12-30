@@ -19,7 +19,7 @@ describe('register', () => {
     expect(checkStartupEnvironment).toHaveBeenCalledOnce();
   });
 
-  it('keeps query strings out of the server\u2019s error output', async () => {
+  it('keeps query strings out of the server\u2019s output', async () => {
     vi.stubEnv('NEXT_RUNTIME', 'nodejs');
     const before = console.error;
     const write = vi.fn();

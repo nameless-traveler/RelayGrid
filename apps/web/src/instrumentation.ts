@@ -10,9 +10,9 @@ import type { Instrumentation } from 'next';
  */
 export async function register(): Promise<void> {
   if (process.env['NEXT_RUNTIME'] === 'nodejs') {
-    const { redactConsoleErrors } = await import('./log-redaction');
+    const { redactConsole } = await import('./log-redaction');
 
-    redactConsoleErrors();
+    redactConsole();
 
     const { checkStartupEnvironment } = await import('./startup');
 

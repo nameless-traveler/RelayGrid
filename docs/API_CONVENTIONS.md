@@ -13,7 +13,7 @@ How to write a route so it behaves like the others. The decisions behind these r
 
 Logs hold internal ids, never tokens, email addresses, or text a caller wrote.
 
-- Make loggers with `createLogger`. It leaves out query strings, the `Host` header, and the values of database statements.
+- Make loggers with `createLogger`. It leaves out query strings and the `Host` header, and describes an error from a list of safe fields, so that database values and whatever a library attaches stay out.
 - A library whose errors carry personal data is caught where it is called, and something safe is thrown in its place, as `MailError` does for mail.
 - Do not log a value a caller sent, a rejected one included.
 

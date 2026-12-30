@@ -396,3 +396,105 @@ describe('a sign-in mail the server refuses', () => {
     expect(log).not.toContain('refused.person');
   });
 });
+
+describe('a sign-in failure inside the library', () => {
+  let database: TestDatabase;
+  let server: ReturnType<typeof createApiServer>;
+  let cookie: string;
+  let log = '';
+
+  beforeAll(async () => {
+    database = await createTestDatabase({ prefix: 'relaygrid_fail_it' });
+    const logger = createLogger({
+      service: 'api',
+      destination: { write: (line) => void (log += line) },
+    });
+    const links: string[] = [];
+    server = createApiServer({
+      logger,
+      auth: createBetterAuthPort({
+        logger,
+        baseURL: apiUrl,
+        database: database.runtime.db,
+        secret: 'integration-test-secret-with-at-least-32-chars',
+        webBaseURL: webUrl,
+        sendMagicLink: ({ url }) => (links.push(url), Promise.resolve()),
+      }),
+    });
+    await server.inject({
+      method: 'POST',
+      url: '/api/auth/sign-in/magic-link',
+      headers: { 'content-type': 'application/json', origin: webUrl },
+      payload: JSON.stringify({ email: 'fails@example.com' }),
+    });
+    const link = new URL(links[0]!);
+    const verified = await server.inject(link.pathname + link.search);
+    cookie = cookieHeader(verified.headers['set-cookie']);
+  });
+
+  afterAll(async () => {
+    await server?.close();
+    await database?.drop();
+  });
+
+  // Both only in this test's own database.
+  const sql = (text: string) => database.owner.pool.query(text);
+
+  it('logs no session token when the session cannot be read', async () => {
+    const token = decodeURIComponent(cookie.split('=')[1]!).split('.')[0]!;
+    log = '';
+    await sql('revoke select on sessions from relaygrid_app');
+
+    try {
+      const response = await server.inject({
+        url: '/v1/me',
+        headers: { cookie },
+      });
+
+      expect(response.statusCode).toBe(500);
+    } finally {
+      await sql('grant select on sessions to relaygrid_app');
+    }
+
+    expect(token.length).toBeGreaterThan(20);
+    // Why it failed is still there.
+    expect(log).toContain('42501');
+    expect(log).not.toContain(token);
+  });
+
+  it('logs a state it cannot read without repeating it', async () => {
+    log = '';
+
+    await server.inject(
+      `/api/auth/callback/x?state=${encodeURIComponent('typed by carol@example.test')}`,
+    );
+
+    expect(log).toContain('Better Auth:');
+    expect(log).not.toContain('carol');
+  });
+
+  it('still says why the list of sessions failed', async () => {
+    log = '';
+    // Fails the one query that lists a user's sessions, and no other.
+    await sql('alter table sessions enable row level security');
+    await sql(`create policy fails on sessions using (case
+      when current_query() like '%"sessions"."user_id" = $1%'
+      then 1 / (length(current_query()) * 0) = 1 else true end)`);
+
+    try {
+      const response = await server.inject({
+        url: '/api/auth/list-sessions',
+        headers: { cookie },
+      });
+
+      expect(response.statusCode).toBe(500);
+    } finally {
+      await sql('drop policy fails on sessions');
+      await sql('alter table sessions disable row level security');
+    }
+
+    // Division by zero.
+    expect(log).toContain('22012');
+    expect(log).not.toContain('replace is not a function');
+  });
+});

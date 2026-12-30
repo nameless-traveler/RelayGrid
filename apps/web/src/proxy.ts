@@ -12,6 +12,12 @@ import { contentSecurityPolicy, createNonce } from './csp';
  * anything the client sent.
  */
 export function proxy(request: NextRequest) {
+  // The app has no server actions. Next.js would answer one by logging the
+  // header that names it, which is whatever the caller wrote.
+  if (request.headers.has('next-action')) {
+    return new NextResponse(null, { status: 404 });
+  }
+
   const policy = contentSecurityPolicy({
     nonce: createNonce(),
     development: process.env.NODE_ENV === 'development',
@@ -29,13 +35,13 @@ export function proxy(request: NextRequest) {
 // Every request except the paths forwarded to the API (`/api/auth`, `/v1`; keep
 // in step with `apiPathPrefixes` in gateway.ts, a test checks it), the two
 // health routes, and static files. The exclusions are anchored so that nothing
-// that merely starts the same way (`/api/x`, `/health/x`, `/favicon.icons`)
-// slips past: such a path serves a page, and a page without the policy would
-// take any nonce the client sends. Prefetches are not skipped either: a
+// that merely starts the same way (`/api/x`, `/health/x`) slips past: such a
+// path serves a page, and a page without the policy would take any nonce the
+// client sends. Prefetches are not skipped either: a
 // `purpose` or `next-router-prefetch` header is client-controlled, and a
 // request that sets one can still be answered with a full HTML page.
 export const config = {
   matcher: [
-    '/((?!api/auth(?:/|$)|v1(?:/|$)|health/(?:live|ready)$|_next/static/|_next/image(?:/|$)|favicon\\.ico$).*)',
+    '/((?!api/auth(?:/|$)|v1(?:/|$)|health/(?:live|ready)$|_next/static/|_next/image(?:/|$)).*)',
   ],
 };

@@ -51,7 +51,22 @@ describe('auth routes', () => {
     expect(signIn.statusCode).toBe(404);
   });
 
-  it('does not build the address it forwards from the Host header', async () => {
+  it('forwards the address the request named, when its Host is one', async () => {
+    const auth = createFakeAuth();
+    const server = createServer(auth);
+
+    // Better Auth compares an `Origin: null` sign-in with this address.
+    await server.inject({
+      url: '/api/auth/x',
+      headers: { host: 'api.example.test:4000' },
+    });
+
+    expect(auth.handle.mock.calls[0]![0].url).toBe(
+      'http://api.example.test:4000/api/auth/x',
+    );
+  });
+
+  it('does not build the address it forwards from a Host that is none', async () => {
     const auth = createFakeAuth();
     const server = createServer(auth);
 

@@ -1,6 +1,6 @@
 import pino, { type Logger } from 'pino';
 
-import { withoutQueryStrings, withoutSecrets } from './redact.js';
+import { describeError, withoutQueryStrings } from './redact.js';
 import type { ReportContext, Telemetry } from './telemetry.js';
 
 export interface LoggerConfiguration {
@@ -25,10 +25,35 @@ function requestLine(request: {
 }) {
   return {
     method: request.method,
-    url: request.url?.split('?')[0],
+    // A request may name a whole address, with a user and a password.
+    url: request.url?.replace(/^[a-z][\w+.-]*:\/\/[^/?#]*/i, '').split('?')[0],
     remoteAddress: request.ip,
     remotePort: request.socket?.remotePort,
   };
+}
+
+/** An error by what may be said of it, and a text without query strings. */
+function safeValue(value: unknown): unknown {
+  if (value instanceof Error) return describeError(value);
+
+  return typeof value === 'string' ? withoutQueryStrings(value) : value;
+}
+
+/** The same for each field. `err` and `req` have serializers of their own. */
+function safeFields(value: unknown): unknown {
+  // An error here goes to pino, which puts it under `err`.
+  if (typeof value !== 'object' || value === null || value instanceof Error) {
+    return typeof value === 'string' ? withoutQueryStrings(value) : value;
+  }
+
+  if (Object.getPrototypeOf(value) !== Object.prototype) return value;
+
+  return Object.fromEntries(
+    Object.entries(value).map(([name, field]) => [
+      name,
+      name === 'err' || name === 'req' ? field : safeValue(field),
+    ]),
+  );
 }
 
 /**
@@ -36,18 +61,14 @@ function requestLine(request: {
  * use the error's own, so it gets the safe one here.
  */
 function safeArguments([first, ...rest]: unknown[]): unknown[] {
-  const others = rest.map((value) => withoutSecrets(value));
-
-  if (typeof first === 'string') {
-    return [withoutQueryStrings(first), ...others];
-  }
-
+  const others = rest.map(safeValue);
+  const fields = safeFields(first);
   const error =
     first instanceof Error ? first : (first as { err?: unknown } | null)?.err;
 
   return others.length === 0 && error instanceof Error
-    ? [first, (withoutSecrets(error) as Error).message]
-    : [first, ...others];
+    ? [fields, describeError(error).message]
+    : [fields, ...others];
 }
 
 export function createLogger({
@@ -76,8 +97,7 @@ export function createLogger({
     // Fastify keeps these over its own.
     serializers: {
       req: requestLine,
-      err: (error: unknown) =>
-        pino.stdSerializers.err(withoutSecrets(error) as Error),
+      err: (error: unknown) => describeError(error),
     },
     hooks: {
       logMethod(
@@ -141,7 +161,7 @@ export {
 export type { Logger } from 'pino';
 export { SpanKind } from '@opentelemetry/api';
 export { MailError } from './mail-error.js';
-export { withoutQueryStrings, withoutSecrets } from './redact.js';
+export { errorText, withoutQueryStrings } from './redact.js';
 export {
   reportCrashes,
   startTelemetry,

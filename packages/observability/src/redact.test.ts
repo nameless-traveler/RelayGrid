@@ -3,7 +3,7 @@ import { inspect } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
 import { createLogger } from './index.js';
-import { withoutQueryStrings, withoutSecrets } from './redact.js';
+import { describeError, errorText, withoutQueryStrings } from './redact.js';
 
 /** As drizzle throws it: the values are in the message and on the error. */
 class QueryError extends Error {
@@ -57,14 +57,14 @@ describe('withoutQueryStrings', () => {
   });
 });
 
-describe('withoutSecrets', () => {
+describe('describeError', () => {
   it('drops the values of a failed statement and of its cause', () => {
     const cause = fromPostgres('23505', 'duplicate key value violates it');
-    const safe = withoutSecrets(new QueryError(cause)) as QueryError;
+    const safe = describeError(new QueryError(cause));
 
     expect(everything(safe)).not.toContain('ada@example.com');
-    expect(safe).toBeInstanceOf(QueryError);
     expect(safe).toMatchObject({
+      type: 'QueryError',
       message: 'Database query failed',
       query: 'select * from users where email = $1',
       cause: {
@@ -78,7 +78,7 @@ describe('withoutSecrets', () => {
   });
 
   it('does not repeat a value that PostgreSQL quotes in its message', () => {
-    const safe = withoutSecrets(
+    const safe = describeError(
       fromPostgres('22P02', 'invalid input syntax for type uuid: "secret"'),
     );
 
@@ -91,26 +91,34 @@ describe('withoutSecrets', () => {
     const outer = new AggregateError([inner], 'all failed');
     const wrapped = new Error('request failed', { cause: outer });
 
-    expect(everything(withoutSecrets(wrapped))).not.toContain(
-      'ada@example.com',
-    );
+    expect(describeError(wrapped)).toMatchObject({
+      cause: { aggregateErrors: [{ message: 'Database query failed' }] },
+    });
+    expect(errorText(wrapped)).toContain('Database query failed');
+    expect(errorText(wrapped)).not.toContain('ada@example.com');
   });
 
-  it('takes query strings from every text an error carries', () => {
+  it('takes query strings from every text it keeps', () => {
     const error = Object.assign(new TypeError('Invalid URL /v?token=abc'), {
+      code: '/v?token=abc',
       input: '/v?token=abc',
     });
 
-    expect(everything(withoutSecrets(error))).not.toContain('token');
+    expect(everything(describeError(error))).not.toContain('token');
   });
 
-  it('copes with an error that is its own cause, and leaves others be', () => {
+  it('copes with an error that is its own cause, and with what is no error', () => {
     const circle: Error = new Error('round');
     circle.cause = circle;
 
-    expect(() => withoutSecrets(circle)).not.toThrow();
-    expect(withoutSecrets({ a: 1 })).toEqual({ a: 1 });
-    expect(withoutSecrets(undefined)).toBeUndefined();
+    expect(describeError(circle).cause).toBeUndefined();
+    expect(describeError('GET /x?token=abc')).toMatchObject({
+      message: 'GET /x',
+    });
+    expect(describeError({ params: ['ada@example.com'] })).not.toHaveProperty(
+      'params',
+    );
+    expect(describeError(undefined)).toMatchObject({ type: 'undefined' });
   });
 });
 
@@ -146,6 +154,78 @@ describe('the logger', () => {
     );
 
     expect(lines).toContain('AggregateError [ECONNREFUSED]');
+  });
+
+  it('writes nothing a library hangs on an error, but what caused it', () => {
+    // As Better Auth and its router report failures.
+    const error = Object.assign(new Error('Failed'), {
+      body: { cause: new QueryError(new Error('down')) },
+      details: { state: 'typed by carol@example.com' },
+      rawPacket: Buffer.from('GET /?token=abc'),
+    });
+
+    const lines = logged((log) => log.error({ err: error }, 'Failed'));
+
+    expect(lines).toContain('Database query failed');
+    expect(lines).not.toMatch(/ada@|carol|rawPacket|token/);
+  });
+
+  it('logs a timeout, whose class guards its own fields', () => {
+    const lines = logged((log) =>
+      log.error({
+        err: new DOMException('The operation timed out.', 'TimeoutError'),
+      }),
+    );
+
+    expect(lines).toContain('"type":"DOMException"');
+    expect(lines).toContain('TimeoutError');
+    expect(lines).toContain('The operation timed out.');
+  });
+
+  it('keeps a cause that was set after the error was made', () => {
+    const error = new Error('outer');
+    error.cause = new Error('the real reason');
+
+    expect(logged((log) => log.error({ err: error }, 'Failed'))).toContain(
+      'the real reason',
+    );
+  });
+
+  it('does not repeat what a syntax error quotes', () => {
+    let error: unknown;
+    try {
+      JSON.parse('carol@example.com');
+    } catch (caught) {
+      error = caught;
+    }
+
+    const lines = logged((log) => log.error({ err: error }, 'Failed'));
+
+    expect(lines).toContain('SyntaxError');
+    expect(lines).not.toContain('carol');
+  });
+
+  it('takes the same care with an error under another key', () => {
+    const lines = logged((log) =>
+      log.error(
+        { error: new QueryError(new Error('down')), at: '/x?token=abc' },
+        'Failed',
+      ),
+    );
+
+    expect(lines).toContain('Database query failed');
+    expect(lines).not.toMatch(/ada@|token/);
+  });
+
+  it('drops the user and password of an address in a request line', () => {
+    const lines = logged((log) =>
+      log.info({
+        req: { method: 'GET', url: 'http://carol:secret@host.test/x?a=b' },
+      }),
+    );
+
+    expect(lines).toContain('"url":"/x"');
+    expect(lines).not.toMatch(/carol|secret/);
   });
 
   it('writes a request as its path, without the query or the Host', () => {

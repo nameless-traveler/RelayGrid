@@ -8,6 +8,9 @@ const nextConfig: NextConfig = {
   // visitors nothing they need.
   poweredByHeader: false,
   reactStrictMode: true,
+  // The app has no images to resize. With no pattern, `/_next/image` refuses
+  // every address at once; Next.js would log what a caller put there.
+  images: { localPatterns: [] },
 
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders() }];

@@ -51,12 +51,17 @@ export function createBetterAuthPort({
       logger: {
         // Below this it quotes addresses and URLs in its advice.
         level: 'warn' as const,
-        log(level, message, ...details: unknown[]) {
-          const error = details.find((detail) => detail instanceof Error);
+        log(level, message: unknown, ...details: unknown[]) {
+          // Some of its calls pass the error itself as the message.
+          const error = [message, ...details].find(
+            (detail) => detail instanceof Error,
+          );
 
           logger[level](
             { route: '/api/auth/*', ...(error && { err: error }) },
-            `Better Auth: ${withoutRejectedValue(message)}`,
+            typeof message === 'string'
+              ? `Better Auth: ${withoutRejectedValue(message)}`
+              : 'Better Auth: failed',
           );
         },
       },
