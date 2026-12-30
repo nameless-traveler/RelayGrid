@@ -32,7 +32,7 @@ API and data:
 - A change locks its row, writes nothing when nothing changes, and writes its activity event in the same transaction as its outbox event. Payloads hold no personal data.
 - A new kind of event notifies nobody until a rule in `packages/domain/src/notifications.ts` names it.
 - Invitations ([ADR 0012](../adr/0012-invitations-by-email.md)): store only a token's hash. The email log is reached only through its two database functions.
-- Take `lockMembership` first in a transaction (`packages/db/src/repositories/active-membership.ts`): exclusive to change who is a member or their role, shared to name a member as owner or assignee or to open finished work again. A new kind of record that names a member also goes into `unfinished-work.ts`.
+- Take `lockMembership` first in a transaction (`packages/db/src/repositories/active-membership.ts`): exclusive to change who is a member or their role, shared to name a member as owner or assignee or to open finished work again. A new kind of record that names a member also goes into `unfinished-work.ts`, and into `stillNamed` in `members.ts`, or a former member’s name is missing from it.
 - Never sign a `PUT` for a confirmed file, and list and serve only files with `uploaded_at` set.
 - The delivery map is one read, not pages. At 500 checkpoints, 950 dependencies, and 1,000 checks its API answered in about 80 ms (measured 2026-12-25). Measure again before adding to it.
 
@@ -68,7 +68,6 @@ Behavior:
 - The web app cannot switch between organizations ([`NEXT_TASK.md`](NEXT_TASK.md), step 1).
 - A removed member's open page clears within seconds; a download address they already hold works up to 5 minutes.
 - A write already on its way when its author's role changes still finishes, because the role is checked when the request arrives. A removed author's write that names a member or reopens work is refused.
-- Finished work stays linked to someone who was removed, but screens say "Former member" (review history still names them). The API gives no former member's name ([`NEXT_TASK.md`](NEXT_TASK.md), "Waiting for the owner").
 - While someone is removed, writes in that organization wait, each holding one of the 10 database connections, so a very large removal delays other organizations too (about 1 s for 8,000 unfinished checkpoints).
 - If saving an invitation fails after its email has gone, the link in it says the invitation is no longer valid. Several sent at once at the 50 limit can do this.
 - Completing a checkpoint is not refused while one it depends on is unfinished; the summary only warns.

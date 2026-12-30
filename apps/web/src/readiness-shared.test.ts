@@ -74,6 +74,17 @@ describe('counts, commands, and addresses', () => {
     expect(reviewerText({ name: 'Asha' }, true)).toBe('Reviewed by Asha');
     expect(reviewerText({ name: 'Asha' }, false)).toBe('Reviewed by you');
     expect(reviewerText(null, false)).toBe('Reviewed by another member');
+
+    // A reviewer who has left is marked, for those who see names.
+    const former = { u1: 'Asha (former member)' };
+    const reviewer = { userId: 'u1', name: 'Asha' };
+    expect(reviewerText(reviewer, true, former)).toBe(
+      'Reviewed by Asha (former member)',
+    );
+    expect(reviewerText(reviewer, false, former)).toBe('Reviewed by you');
+    expect(reviewerText({ userId: 'u2', name: 'Bo' }, true, former)).toBe(
+      'Reviewed by Bo',
+    );
     expect(reviewTimeText('2026-01-02T23:05:59Z')).toBe(
       '2 January 2026, 23:05 UTC',
     );

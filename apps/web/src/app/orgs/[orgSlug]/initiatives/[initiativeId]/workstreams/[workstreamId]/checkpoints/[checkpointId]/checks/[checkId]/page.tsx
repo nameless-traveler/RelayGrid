@@ -7,8 +7,9 @@ import { fetchCheckpoint } from '../../../../../../../../../../../checkpoints';
 import { canManageInitiatives } from '../../../../../../../../../../../initiative-shared';
 import { cursorFromSearch } from '../../../../../../../../../../../initiatives';
 import {
+  fetchFormerNames,
   fetchMembers,
-  memberName,
+  memberChoices,
   ownerNamesOf,
 } from '../../../../../../../../../../../members';
 import { fetchOrganization } from '../../../../../../../../../../../organizations';
@@ -73,6 +74,7 @@ export default async function CheckPage({ params, searchParams }: Props) {
   // Only owners and operators may read the members (and change the check).
   const manages = canManageInitiatives(organization.role);
   const members = manages ? await fetchMembers(orgSlug) : undefined;
+  const formerNames = manages ? await fetchFormerNames(orgSlug) : {};
   // A contributor records the result of a check they own, which is the only
   // owner the API shows them.
   const tests =
@@ -96,7 +98,7 @@ export default async function CheckPage({ params, searchParams }: Props) {
   const owner = ownerText(
     check.ownerUserId,
     user.id,
-    members === undefined ? undefined : ownerNamesOf(members),
+    members === undefined ? undefined : ownerNamesOf(members, formerNames),
   );
 
   return (
@@ -146,10 +148,7 @@ export default async function CheckPage({ params, searchParams }: Props) {
             ownerUserId: check.ownerUserId ?? '',
             dueDate: '',
           }}
-          members={members.map((member) => ({
-            userId: member.userId,
-            label: `${memberName(member)} (${member.email})`,
-          }))}
+          members={memberChoices(members, formerNames, [check.ownerUserId])}
         />
       )}
       <h2 id="reviews">Review history</h2>
@@ -169,7 +168,7 @@ export default async function CheckPage({ params, searchParams }: Props) {
               )}
               {review.testedNote === null ? null : <p>{review.testedNote}</p>}
               <p>
-                {reviewerText(review.reviewer, manages)},{' '}
+                {reviewerText(review.reviewer, manages, formerNames)},{' '}
                 <time dateTime={review.createdAt}>
                   {reviewTimeText(review.createdAt)}
                 </time>

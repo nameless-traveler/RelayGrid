@@ -53,8 +53,13 @@ const details: MemberDetails = {
 const codeOf = (response: { json(): unknown }) =>
   (response.json() as { error: { code: string } }).error.code;
 
+const former = [{ userId, name: 'Con' }];
+
 function fakeMembers(overrides: Partial<MemberService> = {}) {
   return {
+    listFormer: vi.fn<MemberService['listFormer']>(() =>
+      Promise.resolve(former),
+    ),
     find: vi.fn<MemberService['find']>(() =>
       Promise.resolve({ ok: true, details }),
     ),
@@ -105,6 +110,47 @@ describe('member routes', () => {
     expect(response.statusCode).toBe(200);
     expect(memberDetailsResponseSchema.parse(response.json())).toEqual(details);
     expect(members.find).toHaveBeenCalledWith(context, userId);
+  });
+
+  it.each(['owner', 'operator'] as const)(
+    'names former members to an %s',
+    async (role) => {
+      const members = fakeMembers();
+      const response = await createServer(members, role).inject({
+        url: '/v1/orgs/acme/former-members?limit=5',
+      });
+
+      expect(response.json()).toEqual({ items: former, nextCursor: null });
+      expect(members.listFormer).toHaveBeenCalledWith(context, {
+        limit: 6,
+        after: null,
+      });
+    },
+  );
+
+  it.each(['contributor', 'viewer'] as const)(
+    'names none to a %s',
+    async (role) => {
+      const members = fakeMembers();
+      const response = await createServer(members, role).inject({
+        url: '/v1/orgs/acme/former-members',
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(members.listFormer).not.toHaveBeenCalled();
+    },
+  );
+
+  it('refuses a cursor made up by hand', async () => {
+    const members = fakeMembers();
+    const server = createServer(members);
+    const cursor = Buffer.from(JSON.stringify(['nope'])).toString('base64url');
+    const response = await server.inject({
+      url: `/v1/orgs/acme/former-members?cursor=${cursor}`,
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(members.listFormer).not.toHaveBeenCalled();
   });
 
   it('changes a role', async () => {

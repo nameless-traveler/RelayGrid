@@ -6,14 +6,16 @@ const organizations = vi.hoisted(() => ({ fetchOrganization: vi.fn() }));
 const initiatives = vi.hoisted(() => ({ fetchInitiative: vi.fn() }));
 const members = vi.hoisted(() => ({
   fetchMembers: vi.fn(),
-  memberName: (member: { name: string; email: string }) =>
-    member.name === '' ? member.email : member.name,
+  fetchFormerNames: vi.fn(),
 }));
 
 vi.mock('../../../../../../../session', () => session);
 vi.mock('../../../../../../../organizations', () => organizations);
 vi.mock('../../../../../../../initiatives', () => initiatives);
-vi.mock('../../../../../../../members', () => members);
+vi.mock('../../../../../../../members', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...members,
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
   notFound: () => {
@@ -31,6 +33,7 @@ afterEach(() => {
   organizations.fetchOrganization.mockReset();
   initiatives.fetchInitiative.mockReset();
   members.fetchMembers.mockReset();
+  members.fetchFormerNames.mockReset();
 });
 
 function arrange(role: string) {
@@ -40,6 +43,7 @@ function arrange(role: string) {
     id: 'i1',
     name: 'Dock upgrade',
   });
+  members.fetchFormerNames.mockResolvedValue({});
   members.fetchMembers.mockResolvedValue([
     { userId: 'u2', name: 'Eve', email: 'eve@example.com', role: 'viewer' },
   ]);

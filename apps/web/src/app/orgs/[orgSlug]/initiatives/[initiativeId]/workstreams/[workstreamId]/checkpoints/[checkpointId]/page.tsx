@@ -24,8 +24,9 @@ import {
   fetchInitiative,
 } from '../../../../../../../../../initiatives';
 import {
+  fetchFormerNames,
   fetchMembers,
-  memberName,
+  memberChoices,
   ownerNamesOf,
 } from '../../../../../../../../../members';
 import { fetchOrganization } from '../../../../../../../../../organizations';
@@ -113,7 +114,9 @@ export default async function CheckpointPage({ params, searchParams }: Props) {
     ? await fetchMembers(orgSlug)
     : undefined;
 
-  const ownerNames = members === undefined ? undefined : ownerNamesOf(members);
+  const formerNames = members ? await fetchFormerNames(orgSlug) : {};
+  const ownerNames =
+    members === undefined ? undefined : ownerNamesOf(members, formerNames);
   const place = [
     organization.slug,
     initiative.id,
@@ -193,10 +196,11 @@ export default async function CheckpointPage({ params, searchParams }: Props) {
               id: checkpoint.id,
               initial: checkpointValuesOf(checkpoint),
             }}
-            members={members.map((member) => ({
-              userId: member.userId,
-              label: `${memberName(member)} (${member.email})`,
-            }))}
+            members={memberChoices(
+              members,
+              formerNames,
+              checkpoint.assigneeUserIds,
+            )}
           />
         </>
       )}

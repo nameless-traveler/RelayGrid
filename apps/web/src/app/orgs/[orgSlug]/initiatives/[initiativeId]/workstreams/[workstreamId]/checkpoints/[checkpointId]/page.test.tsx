@@ -16,9 +16,7 @@ const readiness = vi.hoisted(() => ({
 const attachments = vi.hoisted(() => ({ fetchAttachments: vi.fn() }));
 const members = vi.hoisted(() => ({
   fetchMembers: vi.fn(),
-  ownerNamesOf: (list: Array<{ userId: string; name: string }>) =>
-    Object.fromEntries(list.map((member) => [member.userId, member.name])),
-  memberName: (member: { name: string }) => member.name,
+  fetchFormerNames: vi.fn(),
 }));
 
 vi.mock('../../../../../../../../../session', () => session);
@@ -30,7 +28,10 @@ vi.mock('../../../../../../../../../initiatives', () => ({
 vi.mock('../../../../../../../../../workstreams', () => workstreams);
 vi.mock('../../../../../../../../../attachments', () => attachments);
 vi.mock('../../../../../../../../../checkpoints', () => checkpoints);
-vi.mock('../../../../../../../../../members', () => members);
+vi.mock('../../../../../../../../../members', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...members,
+}));
 vi.mock('../../../../../../../../../readiness', () => readiness);
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
@@ -58,6 +59,7 @@ const open = async () =>
 
 afterEach(() => {
   members.fetchMembers.mockReset();
+  members.fetchFormerNames.mockReset();
 });
 
 function arrange(role: string, workstreamId = 'w1', assignees = [me]) {
@@ -98,6 +100,7 @@ function arrange(role: string, workstreamId = 'w1', assignees = [me]) {
     ],
     nextCursor: null,
   });
+  members.fetchFormerNames.mockResolvedValue({});
   members.fetchMembers.mockResolvedValue([
     { userId: me, name: 'Ada', email: 'ada@example.com' },
   ]);
@@ -207,6 +210,24 @@ describe('CheckpointPage', () => {
       expect(html.includes('checked for viruses')).toBe(deletes);
     },
   );
+
+  it('names to an owner those who left: an assignee and who added a file', async () => {
+    arrange('owner', 'w1', ['u2']);
+    members.fetchFormerNames.mockResolvedValue({
+      u2: 'Cleo (former member)',
+    });
+    attachments.fetchAttachments.mockResolvedValue({
+      items: [storedFile('u2')],
+      virusScanning: true,
+    });
+
+    const html = await open();
+
+    expect(html).toContain('added by Cleo (former member)');
+    // Among the assignees the form offers, still ticked.
+    expect(html).toMatch(/checked=""[^>]*\/>Cleo \(former member\)/);
+    expect(html).not.toContain('Former member (not active)');
+  });
 
   it('asks for the page of checks the address names', async () => {
     arrange('owner');

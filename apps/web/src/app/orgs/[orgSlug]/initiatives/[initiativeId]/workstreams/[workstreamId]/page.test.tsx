@@ -7,8 +7,7 @@ const initiatives = vi.hoisted(() => ({ fetchInitiative: vi.fn() }));
 const workstreams = vi.hoisted(() => ({ fetchWorkstream: vi.fn() }));
 const members = vi.hoisted(() => ({
   fetchMembers: vi.fn(),
-  memberName: (member: { name: string; email: string }) =>
-    member.name === '' ? member.email : member.name,
+  fetchFormerNames: vi.fn(),
 }));
 
 const checkpoints = vi.hoisted(() => ({ fetchCheckpointPage: vi.fn() }));
@@ -21,7 +20,10 @@ vi.mock('../../../../../../../initiatives', () => ({
   cursorFromSearch: (value: string | undefined) => value,
 }));
 vi.mock('../../../../../../../workstreams', () => workstreams);
-vi.mock('../../../../../../../members', () => members);
+vi.mock('../../../../../../../members', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...members,
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
 }));
@@ -43,6 +45,7 @@ afterEach(() => {
   initiatives.fetchInitiative.mockReset();
   workstreams.fetchWorkstream.mockReset();
   members.fetchMembers.mockReset();
+  members.fetchFormerNames.mockReset();
 });
 
 function arrange(role: string, owner: string | null = eve) {
@@ -67,6 +70,7 @@ function arrange(role: string, owner: string | null = eve) {
     items: [],
     nextCursor: null,
   });
+  members.fetchFormerNames.mockResolvedValue({});
   members.fetchMembers.mockResolvedValue([
     { userId: eve, name: 'Eve', email: 'eve@example.com', role: 'viewer' },
   ]);

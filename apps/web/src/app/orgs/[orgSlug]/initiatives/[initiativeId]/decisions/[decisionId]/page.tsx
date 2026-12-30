@@ -8,8 +8,9 @@ import {
 } from '../../../../../../../initiative-shared';
 import { fetchInitiative } from '../../../../../../../initiatives';
 import {
+  fetchFormerNames,
   fetchMembers,
-  memberName,
+  memberChoices,
   ownerNamesOf,
 } from '../../../../../../../members';
 import { fetchOrganization } from '../../../../../../../organizations';
@@ -60,12 +61,13 @@ export default async function DecisionPage({ params }: Props) {
   const members = canManageInitiatives(organization.role)
     ? await fetchMembers(orgSlug)
     : undefined;
+  const formerNames = members ? await fetchFormerNames(orgSlug) : {};
   const back = detailHref(organization.slug, initiative.id);
   const url = `/v1/orgs/${encodeURIComponent(organization.slug)}/decisions/${encodeURIComponent(decision.id)}`;
   const owner = ownerText(
     decision.ownerUserId,
     user.id,
-    members === undefined ? undefined : ownerNamesOf(members),
+    members === undefined ? undefined : ownerNamesOf(members, formerNames),
   );
 
   return (
@@ -107,10 +109,9 @@ export default async function DecisionPage({ params }: Props) {
               ownerUserId: decision.ownerUserId ?? '',
               dueDate: decision.dueDate ?? '',
             }}
-            members={members.map((member) => ({
-              userId: member.userId,
-              label: `${memberName(member)} (${member.email})`,
-            }))}
+            members={memberChoices(members, formerNames, [
+              decision.ownerUserId,
+            ])}
           />
         </>
       )}

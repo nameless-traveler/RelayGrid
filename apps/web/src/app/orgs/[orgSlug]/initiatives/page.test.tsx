@@ -8,14 +8,17 @@ const initiatives = vi.hoisted(() => ({
   cursorFromSearch: vi.fn(),
 }));
 
-const members = vi.hoisted(() => ({ fetchMembers: vi.fn() }));
+const members = vi.hoisted(() => ({
+  fetchMembers: vi.fn(),
+  fetchFormerNames: vi.fn(),
+}));
 
 vi.mock('../../../../session', () => session);
 vi.mock('../../../../organizations', () => organizations);
 vi.mock('../../../../initiatives', () => initiatives);
 vi.mock('../../../../members', async () => ({
   ...(await vi.importActual<object>('../../../../members')),
-  fetchMembers: members.fetchMembers,
+  ...members,
 }));
 
 import InitiativesPage, { generateMetadata } from './page';
@@ -56,6 +59,7 @@ afterEach(() => {
   initiatives.fetchInitiativePage.mockReset();
   initiatives.cursorFromSearch.mockReset();
   members.fetchMembers.mockReset();
+  members.fetchFormerNames.mockReset();
 });
 
 describe('InitiativesPage', () => {
@@ -102,6 +106,7 @@ describe('InitiativesPage', () => {
     initiatives.cursorFromSearch.mockReturnValue(undefined);
     initiatives.fetchInitiativePage.mockResolvedValue(page);
     members.fetchMembers.mockResolvedValue([]);
+    members.fetchFormerNames.mockResolvedValue({});
 
     const html = renderToStaticMarkup(
       await InitiativesPage({ params, searchParams: Promise.resolve({}) }),
@@ -126,6 +131,7 @@ describe('InitiativesPage', () => {
       members.fetchMembers.mockResolvedValue([
         { userId: eve, name: 'Eve', email: 'eve@example.com', role: 'viewer' },
       ]);
+      members.fetchFormerNames.mockResolvedValue({});
 
       const html = renderToStaticMarkup(
         await InitiativesPage({ params, searchParams: Promise.resolve({}) }),
@@ -136,6 +142,27 @@ describe('InitiativesPage', () => {
       expect(html).toContain('Owned by you');
     },
   );
+
+  it.each([
+    ['owner', 1],
+    ['viewer', 0],
+  ])('names an owner who left to a %s, asking %s time', async (role, asked) => {
+    session.requireUser.mockResolvedValue(user);
+    organizations.fetchOrganization.mockResolvedValue({ ...acme, role });
+    initiatives.cursorFromSearch.mockReturnValue(undefined);
+    initiatives.fetchInitiativePage.mockResolvedValue(page);
+    members.fetchMembers.mockResolvedValue([]);
+    members.fetchFormerNames.mockResolvedValue({
+      [eve]: 'Eve (former member)',
+    });
+
+    const html = renderToStaticMarkup(
+      await InitiativesPage({ params, searchParams: Promise.resolve({}) }),
+    );
+
+    expect(html.includes('Owner: Eve (former member)')).toBe(asked === 1);
+    expect(members.fetchFormerNames).toHaveBeenCalledTimes(asked);
+  });
 
   it('puts the organization’s name in the page title', async () => {
     organizations.fetchOrganization.mockResolvedValue(acme);

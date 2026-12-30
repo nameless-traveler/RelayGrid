@@ -465,30 +465,6 @@ test('a team: a contributor and a viewer see and do only what their role allows,
     }
   });
 
-  await test.step('a viewer leaves, with the keyboard, and has no access after', async () => {
-    await viewer.goto(`/orgs/${slug}`);
-    await reach(viewer, 'link', 'Your membership');
-    await expect(viewer.getByRole('heading', { level: 1 })).toHaveText(
-      'Your membership',
-    );
-    await expect(
-      viewer.getByText('You have no unfinished work.', { exact: false }),
-    ).toBeVisible();
-    await expectAccessible(viewer);
-    await expectReflows(viewer);
-
-    await reach(viewer, 'button', 'Leave organization');
-    await expect(
-      viewer.getByRole('button', { name: 'Confirm leaving' }),
-    ).toBeFocused();
-    await viewer.keyboard.press('Enter');
-    await expect(viewer).toHaveURL('/orgs');
-    await expect(
-      viewer.getByRole('heading', { name: 'Create an organization' }),
-    ).toBeVisible();
-    expect((await viewer.goto(soundUrl))!.status()).toBe(404);
-  });
-
   await test.step('the only owner cannot leave', async () => {
     await owner.goto(`/orgs/${slug}/members/${ownerId}`);
     await reach(owner, 'button', 'Leave organization');
@@ -574,10 +550,58 @@ test('a team: a contributor and a viewer see and do only what their role allows,
       ).checkpoint.assigneeUserIds,
     ).toEqual([]);
 
+    const former = `${contributorEmail} (former member)`;
     await owner.goto(`${soundUrl}/checks/${microphones}`);
-    await expect(owner.getByText('Owner: Former member')).toBeVisible();
+    await expect(owner.getByText(`Owner: ${former}`)).toBeVisible();
     await expect(
       owner.getByRole('list', { name: 'Review history' }),
-    ).toContainText(`Reviewed by ${contributorEmail}`);
+    ).toContainText(`Reviewed by ${former}`);
+    await expect(
+      owner.getByLabel('Owner').locator('option:checked'),
+    ).toHaveText(former);
+    await expectAccessible(owner);
+    await expectReflows(owner);
+    await owner.goto(soundUrl);
+    await expect(owner.getByRole('region', { name: 'Files' })).toContainText(
+      `added by ${former}`,
+    );
+  });
+
+  await test.step('a viewer sees no name of theirs, before or after they left', async () => {
+    await viewer.goto(`${soundUrl}/checks/${microphones}`);
+    await expect(
+      viewer.getByRole('list', { name: 'Review history' }),
+    ).toContainText('Reviewed by another member');
+    await expect(viewer.getByText('former member')).toHaveCount(0);
+    await expectNotSent(viewer, [contributorEmail, 'former member']);
+    await viewer.goto(soundUrl);
+    await expectNotSent(viewer, [contributorEmail, 'former member']);
+    expect((await viewer.request.get(`${api}/former-members`)).status()).toBe(
+      403,
+    );
+  });
+
+  await test.step('a viewer leaves, with the keyboard, and has no access after', async () => {
+    await viewer.goto(`/orgs/${slug}`);
+    await reach(viewer, 'link', 'Your membership');
+    await expect(viewer.getByRole('heading', { level: 1 })).toHaveText(
+      'Your membership',
+    );
+    await expect(
+      viewer.getByText('You have no unfinished work.', { exact: false }),
+    ).toBeVisible();
+    await expectAccessible(viewer);
+    await expectReflows(viewer);
+
+    await reach(viewer, 'button', 'Leave organization');
+    await expect(
+      viewer.getByRole('button', { name: 'Confirm leaving' }),
+    ).toBeFocused();
+    await viewer.keyboard.press('Enter');
+    await expect(viewer).toHaveURL('/orgs');
+    await expect(
+      viewer.getByRole('heading', { name: 'Create an organization' }),
+    ).toBeVisible();
+    expect((await viewer.goto(soundUrl))!.status()).toBe(404);
   });
 });

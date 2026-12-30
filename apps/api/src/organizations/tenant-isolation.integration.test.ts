@@ -27,6 +27,11 @@ interface TenantRouteSpec {
 
 const tenantRouteSpecs: readonly TenantRouteSpec[] = [
   { method: 'GET', url: '/v1/orgs/:orgSlug', allowedRoles: membershipRoles },
+  {
+    method: 'GET',
+    url: '/v1/orgs/:orgSlug/former-members',
+    allowedRoles: ['owner', 'operator'],
+  },
   // Of someone else: what a member may do about themselves is tested apart.
   {
     method: 'GET',
