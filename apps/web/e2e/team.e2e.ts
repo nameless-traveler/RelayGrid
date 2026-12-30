@@ -4,6 +4,7 @@ import { mailTo } from './mailpit';
 import {
   createOrganization,
   expectAccessible,
+  expectNoSidewaysScroll,
   openSignInLink,
   requestSignInLink,
   tabTo,
@@ -32,6 +33,17 @@ async function follow(page: Page, name: string) {
   await page.keyboard.press('Enter');
 }
 
+/** The link of an invitation email. */
+const acceptLinkIn = (mail: string) =>
+  /https?:\/\/\S+\/invitations\/accept\?token=[\w-]+/.exec(mail)![0];
+
+/** The page at 320 pixels wide, the narrowest it must work at. */
+async function expectReflows(page: Page) {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expectNoSidewaysScroll(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+}
+
 /** Nothing the server sends for this page names any of `others`. */
 async function expectNotSent(page: Page, others: readonly string[]) {
   const sent = await (await page.reload())!.text();
@@ -57,27 +69,67 @@ test('a team: a contributor and a viewer see and do only what their role allows,
   const viewer = await (await browser.newContext()).newPage();
   let contributorLink = '';
 
-  await test.step('the owner invites a contributor and a viewer', async () => {
+  // One long word, to see that the page wraps it.
+  const withdrawnEmail = `team-withdrawn-${'x'.repeat(36)}-${run}@example.com`;
+
+  await test.step('the owner invites a contributor and a viewer, and withdraws a third invitation, with the keyboard', async () => {
     await follow(owner, 'Members');
     await expect(owner.getByRole('heading', { level: 1 })).toHaveText(
       'Members',
     );
     const waiting = owner.getByRole('list', { name: 'Waiting invitations' });
+    const email = owner.getByLabel('Email');
+    const role = owner.getByLabel('Role');
+    const said = owner.getByRole('status').first();
+    await tabTo(owner, email);
 
-    for (const [email, role] of [
+    for (const [address, name] of [
       [contributorEmail, 'contributor'],
       [viewerEmail, 'viewer'],
+      [withdrawnEmail, 'viewer'],
     ] as const) {
-      await owner.getByLabel('Email').fill(email);
-      await owner.getByLabel('Role').selectOption(role);
-      await press(owner, 'Send invitation');
-      await expect(owner.getByRole('status').first()).toHaveText(
-        `Invitation sent to ${email}.`,
-      );
-      await expect(waiting).toContainText(email);
+      await owner.keyboard.type(address);
+      await owner.keyboard.press('Tab');
+      await expect(role).toBeFocused();
+      await owner.keyboard.type(name);
+      await expect(role).toHaveValue(name);
+      await owner.keyboard.press('Tab');
+      await owner.keyboard.press('Enter');
+      await expect(said).toHaveText(`Invitation sent to ${address}.`);
+      await expect(said).toBeFocused();
+      await expect(waiting).toContainText(address);
+
+      // Back past the button and the role to the empty field.
+      for (let presses = 0; presses < 3; presses++) {
+        await owner.keyboard.press('Shift+Tab');
+      }
+
+      await expect(email).toBeFocused();
     }
 
     await expectAccessible(owner);
+    await expectReflows(owner);
+
+    const mail = await mailTo(withdrawnEmail, 'Your Relaygrid invitation');
+    await tabTo(
+      owner,
+      owner.getByRole('button', {
+        name: `Withdraw the invitation to ${withdrawnEmail}`,
+      }),
+    );
+    await owner.keyboard.press('Enter');
+    const withdrawn = owner.getByText(
+      `The invitation to ${withdrawnEmail} no longer works.`,
+    );
+    await expect(withdrawn).toBeFocused();
+    await expect(waiting).not.toContainText(withdrawnEmail);
+
+    await owner.goto(acceptLinkIn(mail));
+    await expect(owner.getByRole('heading', { level: 1 })).toHaveText(
+      'This invitation is no longer valid',
+    );
+    await expectAccessible(owner);
+    await owner.goto(`/orgs/${slug}`);
   });
 
   await test.step('each opens the email, signs in with that address, and accepts', async () => {
@@ -90,9 +142,7 @@ test('a team: a contributor and a viewer see and do only what their role allows,
         `"Team ${run}" on Relaygrid with the role ${role}`,
       );
       expect(mail).not.toContain(ownerEmail);
-      const link = /https?:\/\/\S+\/invitations\/accept\?token=[\w-]+/.exec(
-        mail,
-      )![0];
+      const link = acceptLinkIn(mail);
 
       await page.goto(link);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(
@@ -123,6 +173,7 @@ test('a team: a contributor and a viewer see and do only what their role allows,
       }
 
       await expectAccessible(page);
+      await expectReflows(page);
       await press(page, 'Accept invitation');
       await expect(page).toHaveURL(`/orgs/${slug}`);
     }
