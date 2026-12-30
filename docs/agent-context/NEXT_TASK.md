@@ -6,12 +6,11 @@ Keep the web app free of business logic: pages call the API and render what it r
 
 ## Steps
 
-One branch and one pull request each, in this order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md). Invitations ([RG-011](../IMPLEMENTATION_BACKLOG.md#rg-011-invite-and-manage-members), step 1) are done.
+One branch and one pull request each, in this order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md). Invitations and member management ([RG-011](../IMPLEMENTATION_BACKLOG.md#rg-011-invite-and-manage-members), steps 1 and 2) are done.
 
-1. `rg-011/members` (**next**): change roles, remove members, and leave. The rules are in [`DECISIONS.md`](../DECISIONS.md), "RG-011": unassign unfinished work, keep a viewer's work, withdraw the invitations the person could no longer send, and clear a removed member's open page. Test that two owners leaving at the same moment still leaves one owner. Every change to who may invite takes `lockMembership` first.
-2. `rg-011/organization-list`: the web app lists a person's organizations.
-3. `rg-010/release-review-security`: a security review, invitations included. Start from [`README.md`](README.md) ("Open follow-ups" and "Never verified") and [`OPERATIONS.md`](../OPERATIONS.md) ("Before the first deployment").
-4. `rg-010/release-review-accessibility`: an accessibility pass, with the keyboard, a screen reader, and 200% zoom.
+1. `rg-011/organization-list` (**next**): the web app lists a person's organizations. It opens only the first one today (`landingPath` in `apps/web/src/organizations.ts`).
+2. `rg-010/release-review-security`: a security review, invitations and members included. Start from [`README.md`](README.md) ("Open follow-ups" and "Never verified") and [`OPERATIONS.md`](../OPERATIONS.md) ("Before the first deployment").
+3. `rg-010/release-review-accessibility`: an accessibility pass, with the keyboard, a screen reader, and 200% zoom.
 
 The first part of the release review, the critical journeys in CI, is done.
 

@@ -160,6 +160,7 @@ A reminder email that keeps failing is dropped after a day, and only the worker'
 
 ### Something may be exposed
 
+- **Someone should no longer be in an organization:** an owner removes them on its Members page. They lose access at once.
 - **One member's session:** `delete from sessions where user_id = (select id from users where email = '<address>');` as the owner. Their next request answers `401`.
 - **Everyone:** set a new `AUTH_SECRET` and restart the API. All sessions stop working.
 - **A database role password:** set the new value, run deploy step 3, and restart the API and worker.

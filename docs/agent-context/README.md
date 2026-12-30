@@ -31,7 +31,8 @@ API and data:
 - The server makes every id. Tenant request bodies are zod strict objects, so a client-sent id is a `400`. Validate every value before it reaches SQL: a bad id or cursor, or a NUL in text, is a `400` or `404`, never a `500`.
 - A change locks its row, writes nothing when nothing changes, and writes its activity event in the same transaction as its outbox event. Payloads hold no personal data.
 - A new kind of event notifies nobody until a rule in `packages/domain/src/notifications.ts` names it.
-- Invitations ([ADR 0012](../adr/0012-invitations-by-email.md)): store only a token's hash. Whatever changes who may invite takes `lockMembership` (`packages/db/src/repositories/invitations.ts`) first. The email log is reached only through its two database functions.
+- Invitations ([ADR 0012](../adr/0012-invitations-by-email.md)): store only a token's hash. The email log is reached only through its two database functions.
+- Take `lockMembership` first in a transaction (`packages/db/src/repositories/active-membership.ts`): exclusive to change who is a member or their role, shared to name a member as owner or assignee or to open finished work again. A new kind of record that names a member also goes into `unfinished-work.ts`.
 - Never sign a `PUT` for a confirmed file, and list and serve only files with `uploaded_at` set.
 - The delivery map is one read, not pages. At 500 checkpoints, 950 dependencies, and 1,000 checks its API answered in about 80 ms (measured 2026-12-25). Measure again before adding to it.
 
@@ -64,7 +65,9 @@ Security and data:
 
 Behavior:
 
-- No page or route changes a role or removes a member yet, and the web app cannot switch between organizations ([`NEXT_TASK.md`](NEXT_TASK.md), steps 1 and 2).
+- The web app cannot switch between organizations ([`NEXT_TASK.md`](NEXT_TASK.md), step 1).
+- A removed member's open page clears within seconds; a download address they already hold works up to 5 minutes.
+- A request a member started just before being removed or demoted still finishes, unless it names a member or reopens work.
 - If saving an invitation fails after its email has gone, the link in it says the invitation is no longer valid. Several sent at once at the 50 limit can do this.
 - Completing a checkpoint is not refused while one it depends on is unfinished; the summary only warns.
 - Initiatives, workstreams, and checkpoints cannot be deleted. A delete of an initiative must lock it before removing its workstreams, or a workstream created at the same moment fails on the foreign key (`500`).
