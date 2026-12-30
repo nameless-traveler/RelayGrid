@@ -34,9 +34,58 @@ describe('API health routes', () => {
     expect(kept.headers['x-request-id'] ?? uuid).toBe(uuid);
     expect(replaced.statusCode).toBe(404);
     expect(log).toContain('"url":"/health/live"');
-    expect(log).toContain('"url":"/nothing-here"');
+    expect(log).toContain('"url":"unmatched"');
     expect(log).toContain(`"correlationId":"${uuid}"`);
-    expect(log).not.toMatch(/SECRET|carol|198\.51|from-the-caller/);
+    expect(log).not.toMatch(
+      /SECRET|nothing-here|carol|198\.51|from-the-caller/,
+    );
+  });
+
+  it('logs the route of each request, and of its path only the UUIDs', async () => {
+    let log = '';
+    const server = createApiServer({
+      logger: createLogger({
+        service: 'api',
+        destination: { write: (line) => void (log += line) },
+      }),
+    });
+    servers.add(server);
+    server.get('/v1/orgs/:orgSlug/things/:thingId', () => ({}));
+    server.route({
+      method: ['GET', 'POST'],
+      url: '/api/auth/*',
+      handler: () => ({}),
+    });
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+    for (const url of [
+      `/v1/orgs/typed-slug/things/${id}`,
+      '/v1/orgs/typed-slug/things/typed-id',
+      `/v1/orgs/typed-slug/things/typed-${id}`,
+      `/v1/orgs/typed-slug/things/${id}-typed`,
+      '/api/auth/typed/token',
+      `/typed/${id}`,
+      `/v1/orgs/${'typed'.repeat(40)}/things/${id}`,
+      '/typed%/address',
+    ]) {
+      await server.inject({ url });
+    }
+
+    const written = log
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as { req?: { url: string } })
+      .flatMap((line) => (line.req ? [line.req.url] : []));
+
+    expect(written).toEqual([
+      `/v1/orgs/:orgSlug/things/${id}`,
+      '/v1/orgs/:orgSlug/things/:thingId',
+      '/v1/orgs/:orgSlug/things/:thingId',
+      '/v1/orgs/:orgSlug/things/:thingId',
+      '/api/auth/*',
+      'unmatched',
+    ]);
+    expect(log).not.toContain('typed');
   });
 
   it('returns live and ready states without disclosing configuration', async () => {

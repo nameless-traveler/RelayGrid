@@ -24,6 +24,13 @@ function getCorrelationId(header: string | string[] | undefined): string {
   return randomUUID();
 }
 
+/** Fastify's "Route ... not found" line names the path; ours is enough. */
+class RequestLines extends LogController {
+  override routeNotFound(): void {
+    // The "incoming request" line already says that no route matched.
+  }
+}
+
 export function createWorkerHealthServer({
   logger,
   readinessChecks = [],
@@ -31,7 +38,7 @@ export function createWorkerHealthServer({
   const server = Fastify({
     genReqId: (request) => getCorrelationId(request.headers['x-request-id']),
     loggerInstance: logger,
-    logController: new LogController({ requestIdLogLabel: 'correlationId' }),
+    logController: new RequestLines({ requestIdLogLabel: 'correlationId' }),
   });
 
   server.get('/health/live', () => ({ service: 'worker', status: 'ok' }));
