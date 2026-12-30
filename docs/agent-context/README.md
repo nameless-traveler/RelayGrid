@@ -67,7 +67,9 @@ Behavior:
 
 - The web app cannot switch between organizations ([`NEXT_TASK.md`](NEXT_TASK.md), step 1).
 - A removed member's open page clears within seconds; a download address they already hold works up to 5 minutes.
-- A request a member started just before being removed or demoted still finishes, unless it names a member or reopens work.
+- A write already on its way when its author's role changes still finishes, because the role is checked when the request arrives. A removed author's write that names a member or reopens work is refused.
+- Finished work stays linked to someone who was removed, but screens say "Former member" (review history still names them). The API gives no former member's name ([`NEXT_TASK.md`](NEXT_TASK.md), "Waiting for the owner").
+- While someone is removed, writes in that organization wait, each holding one of the 10 database connections, so a very large removal delays other organizations too (about 1 s for 8,000 unfinished checkpoints).
 - If saving an invitation fails after its email has gone, the link in it says the invitation is no longer valid. Several sent at once at the 50 limit can do this.
 - Completing a checkpoint is not refused while one it depends on is unfinished; the summary only warns.
 - Initiatives, workstreams, and checkpoints cannot be deleted. A delete of an initiative must lock it before removing its workstreams, or a workstream created at the same moment fails on the foreign key (`500`).

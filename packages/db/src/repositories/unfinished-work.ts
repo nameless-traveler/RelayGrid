@@ -49,6 +49,19 @@ export interface UnfinishedWork {
 
 const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id);
 
+/**
+ * A statement takes 65,535 parameters at most, and a member can have any
+ * number of records, so they are written this many at a time.
+ */
+const batchSize = 1000;
+
+function batches<Item>(items: readonly Item[]): Item[][] {
+  return Array.from(
+    { length: Math.ceil(items.length / batchSize) },
+    (_, index) => items.slice(index * batchSize, (index + 1) * batchSize),
+  );
+}
+
 /** The ids of what a member owns or is assigned to that is not finished. */
 export async function unfinishedWorkOf(
   tx: Transaction,
@@ -150,27 +163,27 @@ async function history(
     readonly to: unknown;
   }[],
 ): Promise<void> {
-  if (entries.length === 0) return;
-
-  await tx.insert(activityEvents).values(
-    entries.map(({ id, field, from, to }) => ({
-      organizationId,
-      actorMembershipId,
-      subjectType,
-      subjectId: id,
-      type: `${subjectType}.updated`,
-      payload: { changes: { [field]: { from, to } } },
-    })),
-  );
+  for (const batch of batches(entries)) {
+    await tx.insert(activityEvents).values(
+      batch.map(({ id, field, from, to }) => ({
+        organizationId,
+        actorMembershipId,
+        subjectType,
+        subjectId: id,
+        type: `${subjectType}.updated`,
+        payload: { changes: { [field]: { from, to } } },
+      })),
+    );
+  }
 }
 
-/** The user ids assigned to each checkpoint, and which of them have left. */
+/** The assignees of each checkpoint, by user id, and which of them have left. */
 async function assigneesOf(
   tx: Transaction,
   organizationId: string,
   checkpointIds: readonly string[],
 ) {
-  return tx
+  const rows = await tx
     .select({
       checkpointId: checkpointAssignees.checkpointId,
       membershipId: checkpointAssignees.membershipId,
@@ -192,6 +205,16 @@ async function assigneesOf(
       ),
     )
     .orderBy(asc(memberships.userId));
+  const byCheckpoint = new Map<string, typeof rows>();
+
+  for (const row of rows) {
+    const found = byCheckpoint.get(row.checkpointId);
+
+    if (found) found.push(row);
+    else byCheckpoint.set(row.checkpointId, [row]);
+  }
+
+  return byCheckpoint;
 }
 
 /** Takes assignees off checkpoints, with a history row for each checkpoint. */
@@ -205,45 +228,49 @@ async function unassignCheckpoints(
     removedAt: Date | null;
   }) => boolean,
 ): Promise<void> {
-  if (checkpointIds.length === 0) return;
+  for (const batch of batches(checkpointIds)) {
+    const assignees = await assigneesOf(tx, organizationId, batch);
+    const leaving = new Set<string>();
+    const entries = [];
 
-  const assignees = await assigneesOf(tx, organizationId, checkpointIds);
-  const entries = [];
+    for (const [checkpointId, all] of assignees) {
+      const gone = all.filter(leaves);
 
-  for (const checkpointId of checkpointIds) {
-    const all = assignees.filter((one) => one.checkpointId === checkpointId);
-    const gone = all.filter(leaves);
+      if (gone.length === 0) continue;
 
-    if (gone.length === 0) continue;
+      for (const one of gone) leaving.add(one.membershipId);
 
-    await tx.delete(checkpointAssignees).where(
-      and(
-        eq(checkpointAssignees.organizationId, organizationId),
-        eq(checkpointAssignees.checkpointId, checkpointId),
-        inArray(
-          checkpointAssignees.membershipId,
-          gone.map((one) => one.membershipId),
+      entries.push({
+        id: checkpointId,
+        field: 'assigneeUserIds' as const,
+        from: all.map((one) => one.userId),
+        to: all.filter((one) => !leaves(one)).map((one) => one.userId),
+      });
+    }
+
+    if (entries.length === 0) continue;
+
+    const changed = entries.map((entry) => entry.id);
+    await tx
+      .delete(checkpointAssignees)
+      .where(
+        and(
+          eq(checkpointAssignees.organizationId, organizationId),
+          inArray(checkpointAssignees.checkpointId, changed),
+          inArray(checkpointAssignees.membershipId, [...leaving]),
         ),
-      ),
-    );
+      );
     await tx
       .update(checkpoints)
       .set({ updatedAt: sql`now()` })
       .where(
         and(
           eq(checkpoints.organizationId, organizationId),
-          eq(checkpoints.id, checkpointId),
+          inArray(checkpoints.id, changed),
         ),
       );
-    entries.push({
-      id: checkpointId,
-      field: 'assigneeUserIds' as const,
-      from: all.map((one) => one.userId),
-      to: all.filter((one) => !leaves(one)).map((one) => one.userId),
-    });
+    await history(tx, organizationId, actorMembershipId, 'checkpoint', entries);
   }
-
-  await history(tx, organizationId, actorMembershipId, 'checkpoint', entries);
 }
 
 /**
@@ -276,17 +303,18 @@ export async function unassignUnfinishedWork(
   ] as const;
 
   for (const { subject, table, records } of ownerless) {
-    if (records.length === 0) continue;
+    for (const batch of batches(records)) {
+      await tx
+        .update(table)
+        .set({ ownerMembershipId: null, updatedAt: sql`now()` })
+        .where(
+          and(
+            eq(table.organizationId, organizationId),
+            inArray(table.id, batch),
+          ),
+        );
+    }
 
-    await tx
-      .update(table)
-      .set({ ownerMembershipId: null, updatedAt: sql`now()` })
-      .where(
-        and(
-          eq(table.organizationId, organizationId),
-          inArray(table.id, [...records]),
-        ),
-      );
     await history(
       tx,
       organizationId,
@@ -349,19 +377,21 @@ export async function releaseFormerWorkstreamOwners(
         eq(workstreams.initiativeId, initiativeId),
         isNotNull(memberships.removedAt),
       ),
-    );
+    )
+    // Waits for an edit in progress, which may be naming another owner.
+    .for('update', { of: workstreams });
 
-  if (owned.length === 0) return;
-
-  await tx
-    .update(workstreams)
-    .set({ ownerMembershipId: null, updatedAt: sql`now()` })
-    .where(
-      and(
-        eq(workstreams.organizationId, organizationId),
-        inArray(workstreams.id, ids(owned)),
-      ),
-    );
+  for (const batch of batches(ids(owned))) {
+    await tx
+      .update(workstreams)
+      .set({ ownerMembershipId: null, updatedAt: sql`now()` })
+      .where(
+        and(
+          eq(workstreams.organizationId, organizationId),
+          inArray(workstreams.id, batch),
+        ),
+      );
+  }
   await history(
     tx,
     organizationId,

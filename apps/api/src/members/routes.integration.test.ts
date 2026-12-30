@@ -579,6 +579,89 @@ describe('members', () => {
     });
   });
 
+  // One statement takes 65,535 parameters at most: a history row binds six.
+  it('removes a member with more unfinished records than one statement can take', async () => {
+    const work = await workOf('con');
+    const values = [world.acme.id, id('con')];
+    const membership = `(select id from memberships
+      where organization_id = $1 and user_id = $2)`;
+
+    await query(
+      `insert into decision_records
+         (organization_id, initiative_id, title, owner_membership_id)
+       select $1, $3, 'Bulk ' || n, ${membership}
+       from generate_series(1, 11000) n`,
+      [...values, work.initiative],
+    );
+    await query(
+      `with made as (
+         insert into checkpoints (organization_id, workstream_id, title)
+         select $1, $3, 'Bulk ' || n from generate_series(1, 2500) n
+         returning id
+       )
+       insert into checkpoint_assignees
+         (organization_id, checkpoint_id, membership_id)
+       select $1, id, ${membership} from made`,
+      [...values, work.stream],
+    );
+
+    const removed = await remove('ada', 'con');
+
+    expect(removed.statusCode, removed.body).toBe(204);
+    expect(
+      await query(
+        `select subject_type, count(*)::int as count from activity_events
+         where type in ('decision.updated', 'checkpoint.updated')
+         group by subject_type order by subject_type`,
+      ),
+    ).toEqual([
+      { subject_type: 'checkpoint', count: 2501 },
+      { subject_type: 'decision', count: 11001 },
+    ]);
+  }, 60_000);
+
+  // The reopen must not overwrite an owner named while it runs.
+  it('keeps an owner named for a workstream while its initiative is reopened', async () => {
+    const work = await workOf('con');
+    await remove('ada', 'con');
+    const before = await now();
+    const client = await world.database.owner.pool.connect();
+
+    try {
+      // Holding the row puts both requests in line for it, the naming first.
+      await client.query('begin');
+      await client.query('select 1 from workstreams where id = $1 for update', [
+        work.doneStream,
+      ]);
+      const naming = patch(
+        'oli',
+        `/initiatives/${work.done}/workstreams/${work.doneStream}`,
+        { ownerUserId: id('vic') },
+      ).then((response) => response);
+      await delay(300);
+      const reopened = patch('ada', `/initiatives/${work.done}`, {
+        status: 'active',
+      }).then((response) => response);
+      await delay(300);
+      await client.query('commit');
+
+      expect((await naming).statusCode).toBe(200);
+      expect((await reopened).statusCode).toBe(200);
+    } finally {
+      client.release();
+    }
+
+    expect((await named(work)).doneStream).toBe(id('vic'));
+    const history = await historySince(before);
+    expect(
+      history
+        .filter((row) => row.subject_id === work.doneStream)
+        .map((row) => row.payload),
+    ).toEqual([
+      { changes: { ownerUserId: { from: id('con'), to: id('vic') } } },
+    ]);
+  });
+
   describe('while a membership is changing', () => {
     /** Whether some request waits for the membership lock. */
     const someoneWaits = async () =>
