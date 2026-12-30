@@ -93,9 +93,12 @@ export function withoutSecrets(value: unknown, seen = new Set()): unknown {
     });
   set('name', error.name);
   set('message', message);
+  // Node puts the code in the first line, and a cause is logged as its stack
+  // only: without it "connection refused" would be lost.
+  const code = typeof error['code'] === 'string' ? ` [${error['code']}]` : '';
   set(
     'stack',
-    [`${error.name}: ${message}`, ...framesOf(error)]
+    [`${error.name}${code}: ${message}`, ...framesOf(error)]
       .map(withoutQueryStrings)
       .join('\n'),
   );

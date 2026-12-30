@@ -135,6 +135,19 @@ describe('the logger', () => {
     },
   );
 
+  it('still says why a statement failed', () => {
+    // As `pg` reports a server that is not there: a code and no message.
+    const refused = Object.assign(new AggregateError([], ''), {
+      code: 'ECONNREFUSED',
+    });
+
+    const lines = logged((log) =>
+      log.error({ err: new QueryError(refused) }, 'Failed'),
+    );
+
+    expect(lines).toContain('AggregateError [ECONNREFUSED]');
+  });
+
   it('writes a request as its path, without the query or the Host', () => {
     const lines = logged((log) =>
       log.info(
