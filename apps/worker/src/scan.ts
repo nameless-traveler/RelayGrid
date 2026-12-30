@@ -88,8 +88,9 @@ export async function scanUpload(
   if (verdict === 'clean') {
     await uploads.publish(...target);
   } else if (await uploads.refuse(...target)) {
+    const { uploaderMembershipId } = file;
     logger.warn(
-      { attachmentId, organizationId },
+      { attachmentId, organizationId, uploaderMembershipId },
       'The virus scan refused an upload',
     );
     await removeBytes();

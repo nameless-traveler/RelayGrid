@@ -301,4 +301,22 @@ describe('the sign-in limit', () => {
       times(7, () => ({ 'x-real-ip': '203.0.113.2' })),
     ).resolves.toEqual(fiveThenRefused);
   });
+
+  // Each connection comes from another port, and some proxies write it.
+  it.each([
+    ['IPv4', '198.51.100.1', '198.51.100.2'],
+    // Two networks: an IPv6 client is counted by its /64.
+    ['IPv6', '[2001:db8:1::1]', '[2001:db8:2::1]'],
+  ])(
+    'keeps a count for each %s client whose proxy adds a port',
+    async (_, one, two) => {
+      const fiveThenRefused = [200, 200, 200, 200, 200, 429, 429];
+
+      for (const client of [one, two]) {
+        await expect(
+          times(7, (i) => ({ 'x-real-ip': `${client}:${5001 + i}` })),
+        ).resolves.toEqual(fiveThenRefused);
+      }
+    },
+  );
 });

@@ -50,7 +50,9 @@ The sign-in limit (5 requests a minute for each client; an IPv6 client is its /6
 - `x-forwarded-for` when the proxy appends the address it saw, as most do;
 - or a header the proxy always overwrites, such as `x-real-ip` or your host's own.
 
-With a second proxy or a CDN in front of the first, use the header that holds the visitor's address; the last `x-forwarded-for` value would be the CDN's, shared by many. If the proxy passes a client's header through, or the web app can be reached around it, a client can pick its own address and is not limited. Check this after every change to what is in front (deploy step 6).
+A port after the address (`198.51.100.1:5001`, `[2001:db8::1]:5001`) is dropped.
+
+With a second proxy or a CDN in front of the first, use the header that holds the visitor's address; the last `x-forwarded-for` value would be the CDN's, shared by many. If the proxy passes a client's header through, or the web app can be reached around it, a client can pick its own address and is not limited. Check this after every change to what is in front (deploy step 6). Step 6 cannot show a CDN that sends its visitors from a few addresses of its own.
 
 ## Database owner
 
@@ -70,11 +72,29 @@ From a commit on `main` with green CI:
 3. Migrate, from one place only: `DATABASE_URL=<owner> RUNTIME_ROLE_PASSWORD=<...> RELAY_ROLE_PASSWORD=<...> pnpm db:migrate`.
 4. First time, and when `WEB_BASE_URL` or the bucket changes: `node apps/api/dist/attachments/setup-storage.js` with the API's settings. It **replaces** the bucket's CORS and lifecycle rules.
 5. Restart the worker, then the API, then the web app: the worker reads what the API writes, so it goes first (an older worker would drop a newer kind of event). On `SIGTERM` the API takes no new connections, answers the requests in hand, and exits; after 25 seconds it exits anyway with code 1. The worker finishes the file it is scanning. Give the host's kill timeout at least 30 seconds. With one API process, requests fail until the new one is ready.
-6. Check: `/health/ready` on all three; `GET <web address>/v1/me` without a cookie answers `401` (the web app's own health check does not test the API); sign in and receive the email. Then, from outside, ask for a sign-in link seven times with a different made-up `X-Forwarded-For` and `CLIENT_IP_HEADER` each time: the last two must answer `429`.
+6. Check: `/health/ready` on all three; `GET <web address>/v1/me` without a cookie answers `401` (the web app's own health check does not test the API); sign in and receive the email. Then check the sign-in limit from outside the deployment, the first three commands within a minute of each other.
+
+   Ask for a link seven times, with a made-up address, new each time, in every header that might carry one. The last two answers must be `429`; a `200` there means that a client can choose its address. If something in front answers `403` because of one of these headers, leave that one out.
 
    ```bash
-   for i in 1 2 3 4 5 6 7; do curl -s -o /dev/null -w '%{http_code}\n' -H 'content-type: application/json' -H 'origin: <web address>' -H "x-forwarded-for: 198.51.100.$i" -H "<CLIENT_IP_HEADER>: 198.51.100.$i" -d '{"email":"<yours>"}' <web address>/api/auth/sign-in/magic-link; done
+   for i in 1 2 3 4 5 6 7; do
+     a=198.51.100.$i
+     curl -s -o /dev/null -w '%{http_code}\n' -H 'content-type: application/json' -H 'origin: <web address>' \
+       -H "<CLIENT_IP_HEADER>: $a" -H "x-forwarded-for: $a" -H "forwarded: for=$a" -H "x-real-ip: $a" \
+       -H "x-client-ip: $a" -H "true-client-ip: $a" -H "cf-connecting-ip: $a" -H "fly-client-ip: $a" \
+       -d '{"email":"<yours>"}' <web address>/api/auth/sign-in/magic-link
+   done
    ```
+
+   Then ask once from a second network (a phone on mobile data, for example). It must answer `200`; a `429` means that visitors are being counted as one.
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' -H 'content-type: application/json' -H 'origin: <web address>' -d '{"email":"<yours>"}' <web address>/api/auth/sign-in/magic-link
+   ```
+
+   Run that command once more, straight away, on the first network. It must answer `429`. A `200` means that the minute had run out, so the second network's answer proved nothing: start again.
+
+   Last, from outside, the web app's and the API's own ports must not answer, or the proxy can be walked around: `curl -m 5 http://<server>:<port>/health/live` must fail to connect for each.
 
 ## Migrations
 

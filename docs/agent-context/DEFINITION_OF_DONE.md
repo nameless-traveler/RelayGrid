@@ -52,4 +52,13 @@ The target is WCAG 2.2 AA ([`PROJECT_PLAN.md`](../PROJECT_PLAN.md)). The automat
 
 ### 8. Risky changes
 
-A step is risky when it changes authentication, sessions, row-level security, migrations, security headers, or anything hard to undo. Say "Risky: yes" and why under "How it was verified". The outside review ([`REVIEW.md`](REVIEW.md)) is the independent check, so do not start a reviewer of your own.
+A step is risky when it touches authentication, sessions, row-level security, migrations, security headers, file uploads, member privacy, or anything hard to undo. Say "Risky: yes" and why under "How it was verified".
+
+For a risky change, use one sub-agent to look for vulnerabilities ([steps](../../.agents/skills/verification/independent-review/SKILL.md)). Do not use one for docs, tests, dependency bumps or small refactors.
+
+- Commit first. Give the sub-agent the commit and the rules it must hold, not your reasoning. Ask it to try to break the change, and not to edit files.
+- It must not open `.env` files or touch the owner's development database.
+- Reproduce each finding before fixing it. Add a test that fails without the fix.
+- One sub-agent, one pass. If it could not run or was cut off, say so.
+- In the pull request, list what it found, what you fixed, and what you did not and why.
+- The outside review ([`REVIEW.md`](REVIEW.md)) still happens.

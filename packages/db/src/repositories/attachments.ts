@@ -46,7 +46,9 @@ export type OwnUpload = Omit<Attachment, 'status'> & {
 export interface PendingScan {
   /** The copy to scan. */
   readonly objectKey: string;
-  /** False once whoever uploaded it has left the organization. */
+  /** Whoever uploaded it, for the log: an id, never a name or an address. */
+  readonly uploaderMembershipId: string;
+  /** False once they have left the organization. */
   readonly uploaderActive: boolean;
 }
 
@@ -671,6 +673,7 @@ export function createUploadScanRepository(db: Database): UploadScanRepository {
       return found?.objectKey
         ? {
             objectKey: found.objectKey,
+            uploaderMembershipId: found.membershipId,
             uploaderActive: found.removedAt === null,
           }
         : null;

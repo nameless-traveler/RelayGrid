@@ -13,7 +13,7 @@ Never run `services.sh` here, and never empty the development database.
 
 1. Start the services and migrate as in [`WORKFLOW.md`](../../../../docs/agent-context/WORKFLOW.md), "Running it on the owner's machine". If migrations are pending, back the database up first, outside the repository: `docker compose --file infra/docker-compose.yml exec -T postgres pg_dump -U relaygrid -d relaygrid > <file>`.
 2. `pnpm build`, then start the API and the web app, and the worker when the change touches notifications or email (root `README.md`, "Process configuration and health checks"). The apps read their own `.env` files; do not open them. The upload step of `pnpm test:e2e` also needs `pnpm storage:setup` and `STORAGE_ORIGIN` on the web app: if the page's `connect-src` does not name the storage, start it with `STORAGE_ORIGIN=http://localhost:9000`.
-3. When done, stop what you started (the containers: `docker compose --file infra/docker-compose.yml stop`). The accounts and records your checks made stay in the database.
+3. When done, stop what you started and check that it has stopped ([`AGENTS.md`](../../../../AGENTS.md), rule 9). For containers, name the services you started, so that those already running stay up: `docker compose --file infra/docker-compose.yml --profile scanning stop <service>...` (`stop` keeps their data; `down --volumes` deletes it). The accounts and records your checks made stay in the database.
 
 ## In a sandbox without Docker
 

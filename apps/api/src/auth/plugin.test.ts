@@ -80,6 +80,20 @@ describe('auth routes', () => {
     });
 
     it.each([
+      ['198.51.100.1:5001', '198.51.100.1'],
+      ['[2001:db8::1]:5001', '2001:db8::1'],
+      ['[2001:db8::1]', '2001:db8::1'],
+      // Without brackets the last group is part of the address, not a port.
+      ['2001:db8::1', '2001:db8::1'],
+      ['2001:db8::5001', '2001:db8::5001'],
+      ['1.1.1.1, 198.51.100.1:5001', '198.51.100.1'],
+    ])('drops a port from %s', async (written, address) => {
+      await expect(
+        seen('x-forwarded-for', { 'x-forwarded-for': written }),
+      ).resolves.toBe(address);
+    });
+
+    it.each([
       ['no header is configured', undefined],
       ['the configured header is absent', 'fly-client-ip'],
     ])('is never the caller\u2019s own claim when %s', async (_, header) => {
