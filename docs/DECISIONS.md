@@ -101,7 +101,17 @@ Step 1 built the API, step 2 the screens.
 | 2026-12-30 | A request line in the log shows the route pattern, keeping record ids that are UUIDs.                                                                                                               | A path holds whatever a caller typed into it                                                                 | [`NEXT_TASK.md`](agent-context/NEXT_TASK.md)       | ✓        |
 | 2026-12-30 | A request that matched no route is logged as `unmatched`, without its path.                                                                                                                         | A made-up address is the caller’s text too                                                                   | `packages/observability`                           | ✓        |
 | 2026-12-30 | Every sign-in request is logged as `/api/auth/*`; the endpoint is not named.                                                                                                                        | The rest of that path is not a route of ours, and may hold a token                                           | `packages/observability`                           | ✓        |
-| 2026-12-30 | CI’s critical journeys are: sign-up, delivery records, readiness, the map and next actions, notifications and email, files, and a team of each kind of role.                                        | What the release must not break                                                                              | `apps/web/e2e`                                     |          |
+| 2026-12-30 | CI’s critical journeys are: sign-up, delivery records, readiness, the map and next actions, notifications and email, files, and a team of each kind of role.                                        | What the release must not break                                                                              | `apps/web/e2e`                                     | ✓        |
+
+## RG-011: members and invitations
+
+| Date       | Decision                                                                                                    | Why              | Where                                        | Verified |
+| ---------- | ----------------------------------------------------------------------------------------------------------- | ---------------- | -------------------------------------------- | -------- |
+| 2026-12-30 | Owners invite with any role, change roles, and remove members.                                              | The owner’s rule | [`NEXT_TASK.md`](agent-context/NEXT_TASK.md) | ✓        |
+| 2026-12-30 | Operators invite and remove only contributors and viewers, and switch them between those two roles.         | The owner’s rule | [`NEXT_TASK.md`](agent-context/NEXT_TASK.md) | ✓        |
+| 2026-12-30 | An organization always keeps at least one owner.                                                            | The owner’s rule | [`NEXT_TASK.md`](agent-context/NEXT_TASK.md) | ✓        |
+| 2026-12-30 | An invitation goes by email, works once, only for that address, expires after 7 days, and can be withdrawn. | The owner’s rule | [`NEXT_TASK.md`](agent-context/NEXT_TASK.md) | ✓        |
+| 2026-12-30 | A removed member loses access at once. History still shows who did what.                                    | The owner’s rule | [`NEXT_TASK.md`](agent-context/NEXT_TASK.md) | ✓        |
 
 ## How agents deliver
 

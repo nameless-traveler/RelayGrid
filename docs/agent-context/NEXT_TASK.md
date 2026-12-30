@@ -8,14 +8,15 @@ Keep the web app free of business logic: pages call the API and render what it r
 
 One branch and one pull request each, in this order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md).
 
-The release review has three parts, each its own pull request. The first, the critical journeys in CI, is done.
+1. `rg-011/invitations` (**next**): invite and manage members, as [RG-011](../IMPLEMENTATION_BACKLOG.md#rg-011-invite-and-manage-members) says. The owner's rules are in [`DECISIONS.md`](../DECISIONS.md). Before any code: the owner answers the open rules below.
+2. `rg-010/release-review-security`: a security review, invitations included. Start from [`README.md`](README.md) ("Open follow-ups" and "Never verified") and [`OPERATIONS.md`](../OPERATIONS.md) ("Before the first deployment").
+3. `rg-010/release-review-accessibility`: an accessibility pass, with the keyboard, a screen reader, and 200% zoom.
 
-1. `rg-010/release-review-security` (**next**): a security review. Start from [`README.md`](README.md) ("Open follow-ups" and "Never verified") and [`OPERATIONS.md`](../OPERATIONS.md) ("Before the first deployment").
-2. `rg-010/release-review-accessibility`: an accessibility pass, with the keyboard, a screen reader, and 200% zoom.
+The first part of the release review, the critical journeys in CI, is done.
 
 ## Waiting for the owner
 
-1. **Nobody can join an organization.** No page or route invites a member, changes a role, or removes one, so an organization has only the person who created it. [`PROJECT_PLAN.md`](../PROJECT_PLAN.md) lists invitations in the MVP, but no backlog step builds them. Recommended: build invitations as a step of its own before the security review, so that the review covers them.
+1. **The open rules of RG-011,** asked on 2026-12-30: what happens to a removed member's work, and the rules the agent proposed with it.
 2. **Hosting, SMTP provider, and brand identity:** ask once when a deployment or a brand is planned. Keep Mailpit and the neutral tokens until then. For hosting, Fly.io or Railway with Neon for PostgreSQL was suggested; neither the price nor the rights of Neon's owner role ([`OPERATIONS.md`](../OPERATIONS.md), "Database owner") has been checked.
 3. **Losing work:** someone taken off a checkpoint, or whose check or decision is handed to another member, is not told, and neither is anyone when a blocker is cancelled rather than finished. Asked twice, not answered; ask before changing it.
 4. **A record of emails that could not be sent:** after a day of failures an email is dropped, and only the worker's log says so. The owner wants to decide later whether to keep a record in the database; a permanent one seemed too harsh.
