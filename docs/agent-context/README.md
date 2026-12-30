@@ -49,6 +49,7 @@ Known limits. Fix one when a step touches it, or when the owner asks.
 Logs:
 
 - Fastify's two "Reply was already sent" warnings, which only a bug produces, still name the path.
+- When the web app cannot reach the API, Next.js's "Failed to proxy" line names the path, without the query.
 - The log cleaner (`packages/observability`) takes query strings out of top-level text fields only: a nested object or array is written as it is.
 - Logging an error whose `message` is not text (a symbol, or an object with no prototype) makes the log call throw.
 - Errors other than database, mail, and syntax errors are logged with their own message, and `next dev` prints page addresses as they are.
