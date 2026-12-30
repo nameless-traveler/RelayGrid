@@ -2,7 +2,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const session = vi.hoisted(() => ({ requireUser: vi.fn() }));
-const organizations = vi.hoisted(() => ({ fetchOrganization: vi.fn() }));
+const organizations = vi.hoisted(() => ({
+  fetchOrganization: vi.fn(),
+  fetchOrganizations: vi.fn(),
+}));
 const notifications = vi.hoisted(() => ({
   fetchInbox: vi.fn(() => Promise.resolve({ unread: 2 })),
 }));
@@ -19,6 +22,7 @@ const params = Promise.resolve({ orgSlug: 'acme' });
 afterEach(() => {
   session.requireUser.mockReset();
   organizations.fetchOrganization.mockReset();
+  organizations.fetchOrganizations.mockReset();
 });
 
 describe('OrganizationPage', () => {
@@ -34,6 +38,7 @@ describe('OrganizationPage', () => {
   it('shows the organization named in the address, with the visitor’s role', async () => {
     session.requireUser.mockResolvedValue({ email: 'ada@example.com' });
     organizations.fetchOrganization.mockResolvedValue(acme);
+    organizations.fetchOrganizations.mockResolvedValue([acme]);
 
     const html = renderToStaticMarkup(await OrganizationPage({ params }));
 
@@ -44,6 +49,21 @@ describe('OrganizationPage', () => {
     expect(html).toContain('href="/orgs/acme/next-actions"');
     expect(html).toContain('href="/orgs/acme/notifications"');
     expect(html).toContain('Notifications (2 unread)');
+    expect(html).not.toContain('Your organizations');
+  });
+
+  it('links to the list of organizations only for a visitor who has several', async () => {
+    session.requireUser.mockResolvedValue({ email: 'ada@example.com' });
+    organizations.fetchOrganization.mockResolvedValue(acme);
+    organizations.fetchOrganizations.mockResolvedValue([
+      acme,
+      { ...acme, slug: 'beta' },
+    ]);
+
+    const html = renderToStaticMarkup(await OrganizationPage({ params }));
+
+    expect(html).toContain('href="/orgs"');
+    expect(html).toContain('Your organizations');
   });
 
   it('puts the organization’s name in the page title', async () => {

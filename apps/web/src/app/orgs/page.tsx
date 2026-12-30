@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import NextLink from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { fetchOrganizations, landingPath } from '../../organizations';
@@ -12,10 +13,34 @@ export default async function OrganizationsPage() {
   // between pages under it.
   await requireUser();
 
-  const landing = landingPath(await fetchOrganizations());
+  const organizations = await fetchOrganizations();
+  const landing = landingPath(organizations);
 
   if (landing !== null) {
     redirect(landing);
+  }
+
+  if (organizations.length > 0) {
+    return (
+      <main>
+        <h1>Organizations</h1>
+        <ul aria-label="Your organizations">
+          {organizations.map((organization) => (
+            <li key={organization.id}>
+              <NextLink
+                className="rg-link"
+                href={`/orgs/${encodeURIComponent(organization.slug)}`}
+              >
+                {organization.name}
+              </NextLink>{' '}
+              (your role: {organization.role})
+            </li>
+          ))}
+        </ul>
+        <h2>Create an organization</h2>
+        <CreateOrganizationForm />
+      </main>
+    );
   }
 
   return (

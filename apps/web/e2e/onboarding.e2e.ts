@@ -62,6 +62,27 @@ test('a new visitor signs in, creates an organization, and signs out with the ke
     await expectAccessible(page);
   });
 
+  await test.step('with a second organization, /orgs lists both and the first has a way back', async () => {
+    // The page offers no form once a visitor has one organization, so the
+    // second comes through the API, as an invitation would give it.
+    const second = await page.request.post('/v1/orgs', {
+      data: { name: `${name} two`, slug: `flow-${run}-2` },
+    });
+    expect(second.status()).toBe(201);
+
+    await page.goto('/orgs');
+    await expect(page).toHaveURL('/orgs');
+    await expect(
+      page.getByRole('list', { name: 'Your organizations' }).getByRole('link'),
+    ).toHaveText([name, `${name} two`]);
+    await expectAccessible(page);
+
+    await page.getByRole('link', { name: `${name} two` }).click();
+    await expect(page).toHaveURL(`/orgs/flow-${run}-2`);
+    await page.getByRole('link', { name: 'Your organizations' }).click();
+    await expect(page).toHaveURL('/orgs');
+  });
+
   await test.step('sign out', async () => {
     await signOut(page);
     await expectAccessible(page);

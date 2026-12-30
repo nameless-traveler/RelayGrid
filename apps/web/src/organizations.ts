@@ -9,15 +9,18 @@ import { cache } from 'react';
 import { getFromApi } from './api-server';
 
 /**
- * Where a signed-in visitor lands: their first organization, which the API
- * lists by name, or nowhere yet when they have none.
+ * Where a signed-in visitor lands without choosing: their organization when
+ * they have exactly one. With none they create one, and with several they
+ * pick from the list, so there is no single place to go.
  */
 export function landingPath(
   organizations: readonly OrganizationSummary[],
 ): string | null {
-  const [first] = organizations;
+  const [only, second] = organizations;
 
-  return first === undefined ? null : `/orgs/${first.slug}`;
+  return only === undefined || second !== undefined
+    ? null
+    : `/orgs/${only.slug}`;
 }
 
 /**

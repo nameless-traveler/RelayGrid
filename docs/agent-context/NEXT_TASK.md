@@ -19,7 +19,7 @@ Asked by the owner on 2026-12-30: the review of #111 (commit `d4fb725`, former m
 
 One branch and one pull request each, in this order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md).
 
-1. `rg-011/organization-list` (**next**): the web app lists a person's organizations. It opens only the first one today (`landingPath` in `apps/web/src/organizations.ts`). Acceptance: [RG-011](../IMPLEMENTATION_BACKLOG.md#rg-011-invite-and-manage-members).
+1. `rg-011/organization-list` (**next**, in review once its pull request is open): the web app lists a person's organizations. It opened only the first one (`landingPath` in `apps/web/src/organizations.ts`); now one organization opens at once, several are listed on `/orgs`. Acceptance: [RG-011](../IMPLEMENTATION_BACKLOG.md#rg-011-invite-and-manage-members).
 2. `rg-011/former-names-review-fixes`: the fixes from the review above.
 3. `rg-010/release-review-security`: a security review, invitations and members included. Start from [`README.md`](README.md) ("Open follow-ups" and "Never verified") and [`OPERATIONS.md`](../OPERATIONS.md) ("Before the first deployment").
 4. `rg-010/release-review-accessibility`: an accessibility pass, with the keyboard, a screen reader, and 200% zoom.
