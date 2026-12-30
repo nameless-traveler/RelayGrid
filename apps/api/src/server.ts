@@ -151,6 +151,13 @@ export function createApiServer({
 
   registerErrorHandling(server);
 
+  // Set on the response itself, so streams and answers written directly get
+  // it too. The API answers data, never a page a browser should interpret.
+  server.addHook('onRequest', (_request, reply, done) => {
+    reply.raw.setHeader('X-Content-Type-Options', 'nosniff');
+    done();
+  });
+
   if (telemetry?.enabled) traceRequests(server, telemetry);
 
   server.get('/health/live', () => ({ service: 'api', status: 'ok' }));

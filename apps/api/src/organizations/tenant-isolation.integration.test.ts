@@ -836,6 +836,15 @@ describe('tenant isolation (real database, real routes)', () => {
       );
     });
 
+    it('answers 404, not an error, for a slug with a NUL byte', async () => {
+      const response = await world.request('ada', {
+        url: '/v1/orgs/ac%00me/members',
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(response.headers['x-content-type-options']).toBe('nosniff');
+    });
+
     it.each([...membershipRoles])('applies the %s role', async (role) => {
       const response = await call(world.roleUsers[role], spec, 'acme');
 

@@ -74,6 +74,37 @@ describe('organization routes', () => {
     expect(response.statusCode).toBe(404);
   });
 
+  it('answers 404, without asking the service, for a slug that cannot exist', async () => {
+    const organizations = createFakeOrganizations();
+    const server = createServer(organizations);
+
+    for (const slug of ['%00abc', 'a%00b', 'Acme', 'a_b', 'x'.repeat(64)]) {
+      const response = await server.inject({
+        method: 'GET',
+        url: `/v1/orgs/${slug}/members`,
+      });
+
+      expect(response.statusCode, slug).toBe(404);
+    }
+
+    expect(organizations.findForMember).not.toHaveBeenCalled();
+  });
+
+  it('sends X-Content-Type-Options: nosniff on every kind of answer', async () => {
+    const server = createServer(createFakeOrganizations());
+
+    for (const url of [
+      '/health/live',
+      '/v1/orgs',
+      '/v1/orgs/nope/members',
+      '/nowhere',
+    ]) {
+      const response = await server.inject({ method: 'GET', url });
+
+      expect(response.headers['x-content-type-options'], url).toBe('nosniff');
+    }
+  });
+
   describe('GET /v1/orgs', () => {
     it('requires a session and does not touch the service without one', async () => {
       const organizations = createFakeOrganizations();

@@ -1,3 +1,4 @@
+import { organizationSlugSchema } from '@relaygrid/contracts';
 import type { FastifyRequest } from 'fastify';
 
 import { getAuthSession } from '../auth/plugin.js';
@@ -61,9 +62,12 @@ export function createMemberGuard(organizations: OrganizationService) {
   return async function requireMember(request: FastifyRequest): Promise<void> {
     const { user } = getAuthSession(request);
     const slug = readSlug(request);
-    const organization = slug
-      ? await organizations.findForMember(user.id, slug)
-      : null;
+    // A slug the API could never have issued is unknown, and is not sent to
+    // the database: PostgreSQL refuses a text with a NUL byte.
+    const organization =
+      slug && organizationSlugSchema.safeParse(slug).success
+        ? await organizations.findForMember(user.id, slug)
+        : null;
 
     if (!organization) {
       throw notFound('Organization not found.');

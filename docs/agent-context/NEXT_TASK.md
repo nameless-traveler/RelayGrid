@@ -2,17 +2,18 @@
 
 Keep the web app free of business logic: pages call the API and render what it returns. Tenant isolation is enforced by the API and the database, never by the browser. Every chosen rule is in [`DECISIONS.md`](../DECISIONS.md); read "Across the product" and "RG-011" there before adding a route or a screen.
 
-## The review of #111 is done
+## The reviews so far
 
 Its report is `~/relaygrid-review-111.md` (outside the repository). One finding, judged not a defect in `rg-011/former-names-review-fixes`: the former-members list names someone whom only a reset check's review history names, and that history page names them too. A test now pins it.
+
+Security review of 2026-12-30 (invitations, members, organization list; one sub-agent, commit `6197f40`): report in `~/relaygrid-review-security.md`. Fixed in `rg-010/release-review-security`: a NUL byte in an organization slug answered `500`, and the API sent no `nosniff`. The other findings are in the README "Open follow-ups".
 
 ## Steps
 
 One branch and one pull request each, in this order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md).
 
-1. `rg-011/former-names-review-fixes` (**in review**): the fixes from the review above.
-2. `rg-010/release-review-security` (**next** once the one above is merged): a security review, invitations and members included. Start from [`README.md`](README.md) ("Open follow-ups" and "Never verified") and [`OPERATIONS.md`](../OPERATIONS.md) ("Before the first deployment").
-3. `rg-010/release-review-accessibility`: an accessibility pass, with the keyboard, a screen reader, and 200% zoom.
+1. `rg-010/release-review-security` (**in review**): a security review, invitations and members included. Start from [`README.md`](README.md) ("Open follow-ups" and "Never verified") and [`OPERATIONS.md`](../OPERATIONS.md) ("Before the first deployment").
+2. `rg-010/release-review-accessibility` (**next**): an accessibility pass, with the keyboard, a screen reader, and 200% zoom.
 
 ## Waiting for the owner
 
