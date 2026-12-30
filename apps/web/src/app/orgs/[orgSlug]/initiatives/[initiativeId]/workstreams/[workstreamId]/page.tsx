@@ -11,7 +11,11 @@ import {
   cursorFromSearch,
   fetchInitiative,
 } from '../../../../../../../initiatives';
-import { fetchMembers, memberName } from '../../../../../../../members';
+import {
+  fetchFormerNames,
+  fetchMembers,
+  memberChoices,
+} from '../../../../../../../members';
 import { fetchOrganization } from '../../../../../../../organizations';
 import { requireUser } from '../../../../../../../session';
 import { valuesOf } from '../../../../../../../workstream-form';
@@ -58,6 +62,7 @@ export default async function WorkstreamPage({ params, searchParams }: Props) {
   const members = canManageInitiatives(organization.role)
     ? await fetchMembers(orgSlug)
     : undefined;
+  const formerNames = members ? await fetchFormerNames(orgSlug) : {};
 
   return (
     <main>
@@ -80,10 +85,9 @@ export default async function WorkstreamPage({ params, searchParams }: Props) {
           slug={organization.slug}
           initiativeId={initiative.id}
           workstream={{ id: workstream.id, initial: valuesOf(workstream) }}
-          members={members.map((member) => ({
-            userId: member.userId,
-            label: `${memberName(member)} (${member.email})`,
-          }))}
+          members={memberChoices(members, formerNames, [
+            workstream.ownerUserId,
+          ])}
         />
       )}
       <CheckpointList

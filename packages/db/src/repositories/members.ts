@@ -1,13 +1,31 @@
-import { and, count, eq, isNull, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import type { Database } from '../client.js';
 import { withContext, type Transaction } from '../context.js';
 import { withOutbox, type EventContext } from '../outbox.js';
 import {
   activityEvents,
+  attachments,
+  checkpointAssignees,
+  decisionRecords,
+  initiatives,
   invitations,
   memberships,
+  readinessChecks,
   users,
+  workstreams,
   type MembershipRole,
 } from '../schema.js';
 
@@ -36,6 +54,13 @@ export interface MemberDetails {
   readonly unfinishedWork: UnfinishedWork & { readonly invitations: number };
 }
 
+/** Someone who is no longer a member, as records still name them. */
+export interface FormerMember {
+  readonly userId: string;
+  /** Their name, or their email address when they have none. */
+  readonly name: string;
+}
+
 /**
  * `not_found`: no active member has that id here. `last_owner`: the
  * organization would be left without an owner.
@@ -44,6 +69,15 @@ export type MemberRefusal =
   'not_a_member' | 'not_found' | 'role_not_allowed' | 'last_owner';
 
 export interface MemberRepository {
+  /**
+   * The former members still named on a record: as owner or assignee, or as
+   * who added a file or recorded a result. Ordered by user id, after `after`.
+   * The caller decides who may ask.
+   */
+  listFormer(
+    context: EventContext,
+    page: { readonly limit: number; readonly after: string | null },
+  ): Promise<readonly FormerMember[]>;
   /** Owners and operators may ask about anyone, others only about themselves. */
   find(
     context: EventContext,
@@ -151,6 +185,75 @@ async function isLastOwner(
   return owners!.count <= 1;
 }
 
+/** Whether any record of the organization names the membership in the row. */
+function stillNamed(tx: Transaction) {
+  const one = { one: sql`1` };
+  const owns = (
+    table:
+      | typeof initiatives
+      | typeof workstreams
+      | typeof readinessChecks
+      | typeof decisionRecords,
+  ) =>
+    exists(
+      tx
+        .select(one)
+        .from(table)
+        .where(
+          and(
+            eq(table.organizationId, memberships.organizationId),
+            eq(table.ownerMembershipId, memberships.id),
+          ),
+        ),
+    );
+
+  return or(
+    owns(initiatives),
+    owns(workstreams),
+    owns(readinessChecks),
+    owns(decisionRecords),
+    exists(
+      tx
+        .select(one)
+        .from(checkpointAssignees)
+        .where(
+          and(
+            eq(checkpointAssignees.organizationId, memberships.organizationId),
+            eq(checkpointAssignees.membershipId, memberships.id),
+          ),
+        ),
+    ),
+    exists(
+      tx
+        .select(one)
+        .from(attachments)
+        .where(
+          and(
+            eq(attachments.organizationId, memberships.organizationId),
+            eq(attachments.uploadedByMembershipId, memberships.id),
+            isNotNull(attachments.uploadedAt),
+          ),
+        ),
+    ),
+    exists(
+      tx
+        .select(one)
+        .from(activityEvents)
+        .where(
+          and(
+            eq(activityEvents.organizationId, memberships.organizationId),
+            eq(activityEvents.actorMembershipId, memberships.id),
+            inArray(activityEvents.type, [
+              'readiness_check.passed',
+              'readiness_check.failed',
+              'readiness_check.reset',
+            ]),
+          ),
+        ),
+    ),
+  );
+}
+
 const publicMember = ({
   userId,
   name,
@@ -160,6 +263,34 @@ const publicMember = ({
 
 export function createMemberRepository(db: Database): MemberRepository {
   return {
+    listFormer(context, { limit, after }) {
+      return withContext(db, context, async (tx) => {
+        const rows = await tx
+          .select({
+            userId: users.id,
+            name: users.name,
+            email: users.email,
+          })
+          .from(memberships)
+          .innerJoin(users, eq(users.id, memberships.userId))
+          .where(
+            and(
+              eq(memberships.organizationId, context.organizationId),
+              isNotNull(memberships.removedAt),
+              after ? gt(users.id, after) : undefined,
+              stillNamed(tx),
+            ),
+          )
+          .orderBy(asc(users.id))
+          .limit(limit);
+
+        return rows.map(({ userId, name, email }) => ({
+          userId,
+          name: name.trim() === '' ? email : name,
+        }));
+      });
+    },
+
     find(context, userId) {
       const { organizationId } = context;
 

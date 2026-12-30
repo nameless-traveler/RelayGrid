@@ -176,6 +176,7 @@ export {
 } from './repositories/membership-rules.js';
 export {
   createMemberRepository,
+  type FormerMember,
   type MemberDetails,
   type MemberRefusal,
   type MemberRepository,

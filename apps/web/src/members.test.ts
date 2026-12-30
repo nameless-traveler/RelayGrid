@@ -14,7 +14,13 @@ vi.mock('next/navigation', () => ({
   },
 }));
 
-import { fetchMembers, memberName, ownerNamesOf } from './members';
+import {
+  fetchFormerNames,
+  fetchMembers,
+  memberChoices,
+  memberName,
+  ownerNamesOf,
+} from './members';
 
 const ada = {
   userId: '3f6b2c1e-8f5a-4d52-9a0e-5d3f0b7c9a11',
@@ -130,5 +136,59 @@ describe('fetchMembers', () => {
 
     pages({ body: { items: 'no' } });
     await expect(fetchMembers('acme')).rejects.toThrow();
+  });
+});
+
+const gone = '7c1e9a52-4d10-4a55-bf0e-2a6f6b1f9d33';
+
+describe('former members', () => {
+  it('are named by the API, and marked', async () => {
+    const fetchMock = pages(
+      {
+        body: {
+          items: [{ userId: gone, name: 'Cleo' }],
+          nextCursor: 'next',
+        },
+      },
+      { body: { items: [], nextCursor: null } },
+    );
+
+    expect(await fetchFormerNames('a b')).toEqual({
+      [gone]: 'Cleo (former member)',
+    });
+    expect(calledUrls(fetchMock)).toEqual([
+      'http://127.0.0.1:4000/v1/orgs/a%20b/former-members?limit=100',
+      'http://127.0.0.1:4000/v1/orgs/a%20b/former-members?limit=100&cursor=next',
+    ]);
+  });
+
+  it('are not asked for by anyone the API refuses', async () => {
+    pages({ status: 403, body: {} });
+
+    await expect(fetchFormerNames('acme')).rejects.toThrow(
+      'The API answered 403 to GET /v1/orgs/:slug/former-members',
+    );
+  });
+
+  const former = { [gone]: 'Cleo (former member)' };
+  const listed = [ada] as Parameters<typeof ownerNamesOf>[0];
+
+  it('are among the names that show owners', () => {
+    expect(ownerNamesOf(listed, former)).toEqual({
+      [ada.userId]: 'Ada',
+      [gone]: 'Cleo (former member)',
+    });
+  });
+
+  it('are offered by a form only where the record still names them', () => {
+    const current = { userId: ada.userId, label: 'Ada (ada@example.com)' };
+
+    expect(memberChoices(listed, former, [null, ada.userId])).toEqual([
+      current,
+    ]);
+    expect(memberChoices(listed, former, [gone, 'unknown'])).toEqual([
+      current,
+      { userId: gone, label: 'Cleo (former member)' },
+    ]);
   });
 });

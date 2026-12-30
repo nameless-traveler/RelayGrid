@@ -118,14 +118,15 @@ export function reviewText(
  * else only to themselves, so a name shown to them is their own.
  */
 export function reviewerText(
-  reviewer: { name: string } | null,
+  reviewer: { userId?: string; name: string } | null,
   seesAll: boolean,
+  formerNames: Record<string, string> = {},
 ): string {
   if (reviewer === null) {
     return 'Reviewed by another member';
   }
 
-  return `Reviewed by ${seesAll ? reviewer.name : 'you'}`;
+  return `Reviewed by ${seesAll ? (formerNames[reviewer.userId ?? ''] ?? reviewer.name) : 'you'}`;
 }
 
 /** When, in UTC, as `24 December 2026, 09:32 UTC`. */

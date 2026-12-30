@@ -40,6 +40,7 @@ import {
   invitationTokenBodySchema,
 } from './invitations.js';
 import {
+  formerMemberPageSchema,
   memberDetailsResponseSchema,
   memberResponseSchema,
   updateMemberBodySchema,
@@ -558,6 +559,23 @@ const operations: readonly OperationSpec[] = [
       status: '200',
       description: 'One page of members.',
       schema: organizationMemberPageSchema,
+    },
+    errors: ['ValidationFailed', 'Unauthenticated', 'Forbidden', 'NotFound'],
+  },
+  {
+    method: 'get',
+    path: '/v1/orgs/{orgSlug}/former-members',
+    operationId: 'listFormerMembers',
+    summary: 'Name the former members who are still on record',
+    description:
+      'Those removed, or who left, and are still named: an owner or assignee of something, or who added a file or recorded a result. Ordered by user id. Owners and operators only.',
+    tag: 'Organizations',
+    pathParameters: ['orgSlug'],
+    paginated: true,
+    success: {
+      status: '200',
+      description: 'One page of former members.',
+      schema: formerMemberPageSchema,
     },
     errors: ['ValidationFailed', 'Unauthenticated', 'Forbidden', 'NotFound'],
   },

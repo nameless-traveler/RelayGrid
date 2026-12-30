@@ -2,7 +2,11 @@ import type { Metadata } from 'next';
 import NextLink from 'next/link';
 
 import { cursorFromSearch, fetchInitiativePage } from '../../../../initiatives';
-import { fetchMembers, ownerNamesOf } from '../../../../members';
+import {
+  fetchFormerNames,
+  fetchMembers,
+  ownerNamesOf,
+} from '../../../../members';
 import { canManageInitiatives, newHref } from '../../../../initiative-shared';
 import { fetchOrganization } from '../../../../organizations';
 import { requireUser } from '../../../../session';
@@ -32,7 +36,7 @@ export default async function InitiativesPage({ params, searchParams }: Props) {
   const page = await fetchInitiativePage(orgSlug, cursor);
   // Only owners and operators may read the members, so only they see names.
   const ownerNames = canManageInitiatives(organization.role)
-    ? ownerNamesOf(await fetchMembers(orgSlug))
+    ? ownerNamesOf(await fetchMembers(orgSlug), await fetchFormerNames(orgSlug))
     : undefined;
 
   return (

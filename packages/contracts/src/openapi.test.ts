@@ -104,6 +104,7 @@ describe('the OpenAPI document', () => {
       'GET /v1/orgs/:orgSlug/checkpoints/:checkpointId/readiness',
       'GET /v1/orgs/:orgSlug/checkpoints/:checkpointId/readiness-checks',
       'GET /v1/orgs/:orgSlug/decisions/:decisionId',
+      'GET /v1/orgs/:orgSlug/former-members',
       'GET /v1/orgs/:orgSlug/initiatives',
       'GET /v1/orgs/:orgSlug/initiatives/:initiativeId',
       'GET /v1/orgs/:orgSlug/initiatives/:initiativeId/decisions',

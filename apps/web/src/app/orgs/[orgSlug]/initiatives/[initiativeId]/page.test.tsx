@@ -10,10 +10,7 @@ const initiatives = vi.hoisted(() => ({
 const workstreams = vi.hoisted(() => ({ fetchWorkstreamPage: vi.fn() }));
 const members = vi.hoisted(() => ({
   fetchMembers: vi.fn(),
-  ownerNamesOf: (list: Array<{ userId: string; name: string }>) =>
-    Object.fromEntries(list.map((member) => [member.userId, member.name])),
-  memberName: (member: { name: string; email: string }) =>
-    member.name === '' ? member.email : member.name,
+  fetchFormerNames: vi.fn(),
 }));
 const readiness = vi.hoisted(() => ({
   fetchInitiativeReadiness: vi.fn(),
@@ -24,7 +21,10 @@ const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 vi.mock('../../../../../session', () => session);
 vi.mock('../../../../../organizations', () => organizations);
 vi.mock('../../../../../initiatives', () => initiatives);
-vi.mock('../../../../../members', () => members);
+vi.mock('../../../../../members', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...members,
+}));
 vi.mock('../../../../../workstreams', () => workstreams);
 vi.mock('../../../../../readiness', () => readiness);
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
@@ -61,6 +61,7 @@ afterEach(() => {
   organizations.fetchOrganization.mockReset();
   initiatives.fetchInitiative.mockReset();
   members.fetchMembers.mockReset();
+  members.fetchFormerNames.mockReset();
   initiatives.cursorFromSearch.mockReset();
   workstreams.fetchWorkstreamPage.mockReset();
 });
@@ -94,6 +95,7 @@ function arrange(role: string, owner: string | null = elsewhere) {
     ...initiative,
     ownerUserId: owner,
   });
+  members.fetchFormerNames.mockResolvedValue({});
   members.fetchMembers.mockResolvedValue([
     {
       userId: elsewhere,

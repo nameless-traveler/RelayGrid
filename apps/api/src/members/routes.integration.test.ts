@@ -662,6 +662,110 @@ describe('members', () => {
     ]);
   });
 
+  describe('former members', () => {
+    const listed = async (as: string, query = '') =>
+      (await get(as, `/former-members${query}`)).json() as {
+        items: { userId: string; name: string }[];
+        nextCursor: string | null;
+      };
+    const names = async () =>
+      (await listed('ada')).items.map((item) => item.name).sort();
+    const tables = [
+      'initiatives',
+      'workstreams',
+      'readiness_checks',
+      'decision_records',
+    ];
+
+    it('are named to owners and operators only while something still names them', async () => {
+      await workOf('con');
+      expect(await names()).toEqual([]);
+
+      // One left with finished work, and one who never had any.
+      await remove('ada', 'con');
+      await remove('ada', 'vic');
+      expect(await listed('ada')).toEqual({
+        items: [{ userId: id('con'), name: 'con' }],
+        nextCursor: null,
+      });
+      expect((await get('dual', '/former-members')).statusCode).toBe(200);
+      expect((await get('con', '/former-members')).statusCode).toBe(404);
+
+      // Back again, they are a member, not a former one.
+      await post('ada', '/invitations', {
+        email: 'con@example.com',
+        role: 'viewer',
+      });
+      await world.request('con', {
+        method: 'POST',
+        url: '/v1/invitations/accept',
+        payload: { token: world.invitationEmails.at(-1)!.token },
+      });
+      expect(await names()).toEqual([]);
+      expect((await get('con', '/former-members')).statusCode).toBe(403);
+    });
+
+    it.each([...tables, 'checkpoint_assignees'])(
+      'include one whom only %s still names',
+      async (kept) => {
+        await workOf('con');
+        await remove('ada', 'con');
+        const forget = (table: string) =>
+          query(
+            table === 'checkpoint_assignees'
+              ? 'delete from checkpoint_assignees'
+              : `update ${table} set owner_membership_id = null`,
+          );
+
+        for (const table of [...tables, 'checkpoint_assignees']) {
+          if (table !== kept) await forget(table);
+        }
+
+        expect(await names()).toEqual(['con']);
+        await forget(kept);
+        expect(await names()).toEqual([]);
+      },
+    );
+
+    it('include who added a file or recorded a result, and owned nothing', async () => {
+      const work = await workOf('vic');
+
+      await post('oli', `/readiness-checks/${work.check}/fail`, {
+        testedVersion: 'build-2',
+      });
+      const added = await query(
+        `insert into attachments (organization_id, checkpoint_id, file_name,
+           content_type, size_bytes, uploaded_by_membership_id, uploaded_at,
+           object_key)
+         select organization_id, $2, 'a.txt', 'text/plain', 1, id, now(), 'k'
+         from memberships where organization_id = $1 and user_id = $3
+         returning id`,
+        [world.acme.id, work.doneCheckpoint, id('con')],
+      );
+      expect(added).toHaveLength(1);
+      await remove('ada', 'oli');
+      await remove('ada', 'con');
+
+      expect(await names()).toEqual(['con', 'oli']);
+    });
+
+    it('are read a page at a time, by their name or else their address', async () => {
+      await workOf('con');
+      await workOf('vic');
+      await query("update users set name = ' ' where id = $1", [id('con')]);
+      await remove('ada', 'con');
+      await remove('ada', 'vic');
+
+      const first = await listed('ada', '?limit=1');
+      const second = await listed('ada', `?limit=1&cursor=${first.nextCursor}`);
+
+      expect(second.nextCursor).toBeNull();
+      expect(
+        [...first.items, ...second.items].map((item) => item.name).sort(),
+      ).toEqual(['con@example.com', 'vic']);
+    });
+  });
+
   describe('while a membership is changing', () => {
     /** Whether some request waits for the membership lock. */
     const someoneWaits = async () =>

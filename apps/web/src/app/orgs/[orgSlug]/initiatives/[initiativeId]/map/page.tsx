@@ -14,6 +14,7 @@ import {
 } from '../../../../../../map-filters';
 import { MapView } from '../../../../../../map-view';
 import {
+  fetchFormerNames,
   fetchMembers,
   memberName,
   ownerNamesOf,
@@ -74,7 +75,11 @@ export default async function MapPage({ params, searchParams }: Props) {
         slug={organization.slug}
         map={map}
         userId={user.id}
-        names={members === undefined ? undefined : ownerNamesOf(members)}
+        names={
+          members === undefined
+            ? undefined
+            : ownerNamesOf(members, await fetchFormerNames(orgSlug))
+        }
         choices={choices}
         filters={filtersFromSearch(search, choices)}
         view={view}

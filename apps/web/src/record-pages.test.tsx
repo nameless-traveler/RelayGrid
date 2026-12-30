@@ -15,9 +15,7 @@ const readiness = vi.hoisted(() => ({
 }));
 const members = vi.hoisted(() => ({
   fetchMembers: vi.fn(),
-  memberName: (member: { name: string }) => member.name,
-  ownerNamesOf: (list: Array<{ userId: string; name: string }>) =>
-    Object.fromEntries(list.map((member) => [member.userId, member.name])),
+  fetchFormerNames: vi.fn(),
 }));
 const navigation = vi.hoisted(() => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
@@ -34,7 +32,10 @@ vi.mock('./organizations', () => organizations);
 vi.mock('./initiatives', () => initiatives);
 vi.mock('./checkpoints', () => checkpoints);
 vi.mock('./readiness', () => readiness);
-vi.mock('./members', () => members);
+vi.mock('./members', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...members,
+}));
 vi.mock('next/navigation', () => navigation);
 
 import CheckpointById from './app/orgs/[orgSlug]/checkpoints/[checkpointId]/page';
@@ -96,6 +97,7 @@ function arrange(role: string) {
     dueDate: null,
     ownerUserId: eve,
   });
+  members.fetchFormerNames.mockResolvedValue({});
   members.fetchMembers.mockResolvedValue([
     { userId: eve, name: 'Eve', email: 'eve@example.com' },
   ]);
@@ -103,6 +105,7 @@ function arrange(role: string) {
 
 afterEach(() => {
   members.fetchMembers.mockReset();
+  members.fetchFormerNames.mockReset();
 });
 
 describe('the pages of one check and one decision', () => {
@@ -193,6 +196,40 @@ describe('the pages of one check and one decision', () => {
       'acme',
       'k1',
       undefined,
+    );
+  });
+
+  it('name to an owner a former member who owns and reviewed', async () => {
+    arrange('owner');
+    members.fetchMembers.mockResolvedValue([]);
+    members.fetchFormerNames.mockResolvedValue({
+      [eve]: 'Asha (former member)',
+    });
+    readiness.fetchCheckReviews.mockResolvedValue({
+      items: [
+        {
+          id: 'r1',
+          action: 'passed',
+          title: null,
+          testedVersion: 'build-12',
+          testedNote: null,
+          reviewer: { userId: eve, name: 'Asha' },
+          createdAt: '2026-12-24T09:32:11.000Z',
+        },
+      ],
+      nextCursor: null,
+    });
+
+    for (const Page of [CheckPage, DecisionPage]) {
+      const html = renderToStaticMarkup(await Page(props()));
+
+      expect(html).toContain('Owner: Asha (former member)');
+      // The form keeps them as the owner, by name.
+      expect(html).toMatch(/selected="">Asha \(former member\)</);
+    }
+
+    expect(renderToStaticMarkup(await CheckPage(props()))).toContain(
+      'Reviewed by Asha (former member)',
     );
   });
 

@@ -4,6 +4,7 @@ import {
   membershipRoleSchema,
   organizationMemberSchema,
 } from './organizations.js';
+import { pageSchema } from './pagination.js';
 
 /** `PATCH /v1/orgs/{orgSlug}/members/{userId}`. */
 export const updateMemberBodySchema = z
@@ -41,5 +42,20 @@ export const memberDetailsResponseSchema = z
   })
   .meta({ id: 'MemberDetailsResponse' });
 
+export const formerMemberSchema = z
+  .object({
+    userId: z.uuid(),
+    name: z
+      .string()
+      .describe('Their name, or their email address when they have none.'),
+  })
+  .meta({ id: 'FormerMember' });
+
+/** `GET /v1/orgs/{orgSlug}/former-members`. */
+export const formerMemberPageSchema = pageSchema(formerMemberSchema).meta({
+  id: 'FormerMemberPage',
+});
+
+export type FormerMember = z.infer<typeof formerMemberSchema>;
 export type UpdateMemberBody = z.infer<typeof updateMemberBodySchema>;
 export type MemberDetailsResponse = z.infer<typeof memberDetailsResponseSchema>;

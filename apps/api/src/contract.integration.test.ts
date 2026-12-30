@@ -26,6 +26,7 @@ import {
   decisionPageSchema,
   checkpointReadinessResponseSchema,
   errorBodySchema,
+  formerMemberPageSchema,
   initiativePageSchema,
   initiativeResponseSchema,
   initiativeStatuses as contractStatuses,
@@ -371,6 +372,14 @@ describe('API responses match @relaygrid/contracts', () => {
       'update memberships set removed_at = now() where user_id = $1',
       [world.user('loner').id],
     );
+  });
+
+  it('describes a page of former members', async () => {
+    const response = await world.request('ada', {
+      url: `/v1/orgs/${world.acme.slug}/former-members`,
+    });
+
+    expectContract(formerMemberPageSchema, response, 200);
   });
 
   it('describes the routes of one member', async () => {
