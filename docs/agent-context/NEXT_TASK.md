@@ -41,8 +41,8 @@ Proposed; the owner may change them. One branch and one pull request each, in or
 4. `rg-010/operations`: done ([`OPERATIONS.md`](../OPERATIONS.md), which lists what is missing for a first deployment).
 5. `rg-010/upload-scanning`: done ([ADR 0010](../adr/0010-scan-uploads-with-clamav.md)).
 6. `rg-010/production-gaps`: done.
-7. `rg-010/scan-in-worker` (**next**, asked for by the owner): the worker scans uploads instead of the API, so file bytes no longer pass through the API. It needs a migration for the scan status, narrow access to attachments for the worker (a row-level-security change), and a "being checked" state on the checkpoint page. It replaces the decision in [ADR 0010](../adr/0010-scan-uploads-with-clamav.md) with a new ADR.
-8. `rg-010/release-review`: critical journeys in CI, a security review, and an accessibility pass.
+7. `rg-010/scan-in-worker`: done ([ADR 0011](../adr/0011-scan-uploads-in-the-worker.md)).
+8. `rg-010/release-review` (**next**): critical journeys in CI, a security review, and an accessibility pass.
 
 ## Asked for later
 

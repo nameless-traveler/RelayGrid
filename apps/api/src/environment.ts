@@ -1,6 +1,8 @@
 import {
   checkSmtpLogin,
+  clamavAddressSchema,
   parseEnvironment,
+  s3Settings,
   smtpSettings,
   type EnvironmentValues,
 } from '@relaygrid/config';
@@ -15,33 +17,6 @@ const logLevelSchema = z.enum([
   'trace',
 ]);
 
-/** `host:port`, or empty. */
-const clamavAddressSchema = z
-  .union([
-    z.literal(''),
-    z
-      .string()
-      .regex(
-        /^(\[[\da-f:]+\]|[^\s:/[\]]+):\d{1,5}$/i,
-        'Use host:port, for example localhost:3310',
-      ),
-  ])
-  .transform((value) => {
-    if (value === '') return undefined;
-
-    const colon = value.lastIndexOf(':');
-
-    return {
-      host: value.slice(0, colon).replace(/^\[|\]$/g, ''),
-      port: Number(value.slice(colon + 1)),
-    };
-  })
-  .pipe(
-    z
-      .object({ host: z.string(), port: z.number().int().min(1).max(65_535) })
-      .optional(),
-  );
-
 /** A header's name, or empty. */
 const headerNameSchema = z
   .string()
@@ -53,7 +28,7 @@ const apiConfigurationSchema = z.object({
   AUTH_SECRET: z.string().min(32),
   // Where the front proxy puts the client's address, for the sign-in limit.
   CLIENT_IP_HEADER: headerNameSchema.optional(),
-  // The virus scanner. Unset, uploads are not scanned.
+  // The virus scanner the worker uses. Set, uploads wait there for its verdict.
   CLAMAV_ADDRESS: clamavAddressSchema.optional(),
   DATABASE_URL: z.string().url(),
   HOST: z.string().min(1).default('0.0.0.0'),
@@ -64,11 +39,7 @@ const apiConfigurationSchema = z.object({
     .default('development'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
   REDIS_URL: z.string().url(),
-  S3_ACCESS_KEY_ID: z.string().min(1),
-  S3_BUCKET: z.string().min(1),
-  S3_ENDPOINT: z.string().url(),
-  S3_REGION: z.string().min(1),
-  S3_SECRET_ACCESS_KEY: z.string().min(1),
+  ...s3Settings,
   ...smtpSettings,
   WEB_BASE_URL: z.string().url(),
 });

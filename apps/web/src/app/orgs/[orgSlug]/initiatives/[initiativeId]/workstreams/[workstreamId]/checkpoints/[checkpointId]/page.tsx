@@ -207,6 +207,7 @@ export default async function CheckpointPage({ params, searchParams }: Props) {
         files={files.map((file) => ({
           id: file.id,
           name: file.fileName,
+          status: file.status,
           facts: `${fileSizeText(file.sizeBytes)} · ${reviewTimeText(file.createdAt)}${addedBy(file.uploadedByUserId)}`,
         }))}
         // A contributor adds only where assigned; the API refuses otherwise.

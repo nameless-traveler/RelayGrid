@@ -1,5 +1,3 @@
-import { Readable } from 'node:stream';
-
 import type { ObjectStorage, StoredObject } from '../attachments/storage.js';
 
 /**
@@ -21,9 +19,6 @@ export function createFakeStorage(): ObjectStorage {
     },
     keep(from) {
       return Promise.resolve(signed.get(from) ?? null);
-    },
-    read() {
-      return Promise.resolve(Readable.from([Buffer.from('fake')]));
     },
     downloadUrl(key) {
       return Promise.resolve(address(key));

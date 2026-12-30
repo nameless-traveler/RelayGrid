@@ -1,5 +1,6 @@
 import {
   emailRequested,
+  scanRequested,
   type NotificationRepository,
   type OutboxRelay,
   type PendingEvent,
@@ -11,6 +12,8 @@ import {
   SpanKind,
   type Telemetry,
 } from '@relaygrid/observability';
+
+import { startLoop } from './loop.js';
 
 const batchSize = 50;
 const pollMilliseconds = 2000;
@@ -123,9 +126,11 @@ export async function drainOutbox(
         throw error;
       }
     };
+    // Scans have a loop of their own (`scan.ts`): one takes seconds.
     const batch = await relay.deliverBatch(deliver, {
       after,
       limit: batchSize,
+      except: scanRequested,
     });
 
     // Left pending for the next pass; the ones behind it are not held up.
@@ -156,16 +161,13 @@ export async function drainOutbox(
  * until stopped. A failure is logged and tried again.
  */
 export function startRelay(options: RelayOptions): { stop(): Promise<void> } {
-  let stopped = false;
-  let timer: NodeJS.Timeout | undefined;
   let prunedAt = 0;
-  let running = Promise.resolve();
   const logged = new Map<number, number>();
   const retryAt = new Map<number, number>();
 
-  const pass = async () => {
+  return startLoop(async (stopped) => {
     try {
-      await drainOutbox({ ...options, logged, retryAt }, () => stopped);
+      await drainOutbox({ ...options, logged, retryAt }, stopped);
 
       if (Date.now() - prunedAt >= pruneEveryMilliseconds) {
         const deleted = await options.relay.prune();
@@ -178,22 +180,5 @@ export function startRelay(options: RelayOptions): { stop(): Promise<void> } {
     } catch (error) {
       options.logger.error({ err: error }, 'Outbox relay pass failed');
     }
-
-    // Only after a pass ends, so passes never overlap.
-    if (!stopped) {
-      timer = setTimeout(() => {
-        running = pass();
-      }, pollMilliseconds);
-    }
-  };
-
-  running = pass();
-
-  return {
-    async stop() {
-      stopped = true;
-      clearTimeout(timer);
-      await running;
-    },
-  };
+  }, pollMilliseconds);
 }

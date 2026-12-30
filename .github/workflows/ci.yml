@@ -95,7 +95,7 @@ jobs:
           cp apps/worker/.env.example apps/worker/.env
           cp apps/web/.env.example apps/web/.env
           pnpm --filter @relaygrid/api storage:setup
-          node apps/api/dist/testing/fake-clamd.js 3310 > "$RUNNER_TEMP/relaygrid-scanner.log" 2>&1 &
+          node apps/worker/dist/testing/fake-clamd.js 3310 > "$RUNNER_TEMP/relaygrid-scanner.log" 2>&1 &
           pnpm --filter @relaygrid/api start > "$RUNNER_TEMP/relaygrid-api.log" 2>&1 &
           pnpm --filter @relaygrid/worker start > "$RUNNER_TEMP/relaygrid-worker.log" 2>&1 &
           pnpm --filter @relaygrid/web start > "$RUNNER_TEMP/relaygrid-web.log" 2>&1 &

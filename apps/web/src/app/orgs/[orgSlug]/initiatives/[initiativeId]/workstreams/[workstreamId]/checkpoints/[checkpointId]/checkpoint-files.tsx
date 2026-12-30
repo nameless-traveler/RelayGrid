@@ -2,9 +2,10 @@
 
 import {
   attachmentDownloadResponseSchema,
+  attachmentResponseSchema,
   attachmentUploadResponseSchema,
-  errorBodySchema,
   maxAttachmentsPerCheckpoint,
+  type Attachment,
 } from '@relaygrid/contracts';
 import { Button, FormError } from '@relaygrid/design-system';
 import { useRouter } from 'next/navigation';
@@ -19,6 +20,8 @@ import {
 export interface FileItem {
   id: string;
   name: string;
+  /** Only the uploader is given one that is not `ready`. */
+  status: Attachment['status'];
   /** Size, date and, when the visitor may know, who added it. */
   facts: string;
 }
@@ -30,10 +33,6 @@ const problems = {
   unsure:
     'We could not confirm the upload. Check the list before adding the file again.',
   tooMany: 'Too many attempts. Wait a minute, then try again.',
-  infected:
-    'The virus scan found a threat in that file, so it was not added. Do not open your copy.',
-  unscanned:
-    'We could not check the file for viruses, so it was not added. Try again later.',
   gone: 'That file is no longer there.',
   download: 'We could not download the file. Try again.',
   remove: 'We could not delete the file. Try again.',
@@ -41,35 +40,12 @@ const problems = {
 
 /** A refusal or failure, with the sentence to show for it. */
 class Problem extends Error {}
-/** The API said the file was not added, so there is nothing to be unsure of. */
-class Refusal extends Problem {}
-
-/** The refusals of a virus scan, by the error code. */
-async function scanRefusal(response: Response): Promise<string | undefined> {
-  if (response.ok) {
-    return undefined;
-  }
-
-  const body = errorBodySchema.safeParse(
-    await response
-      .clone()
-      .json()
-      .catch(() => undefined),
-  );
-  const code = body.data?.error.code;
-
-  return code === 'file_infected'
-    ? problems.infected
-    : code === 'scan_unavailable'
-      ? problems.unscanned
-      : undefined;
-}
-
 /**
  * The files on a checkpoint. An upload is three steps: ask the API for an
  * address, send the file straight to storage, then confirm. After a step that
  * fails, or on leaving the page while the file is sending, the page tries to
- * give the reserved place back.
+ * give the reserved place back. With a virus scanner the file then waits for
+ * its verdict; the page reads the list again by itself (`LiveUpdates`).
  */
 export function CheckpointFiles({
   slug,
@@ -91,6 +67,10 @@ export function CheckpointFiles({
   const [failure, setFailure] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<string | undefined>();
+  /** A scan that finished while the page was open. */
+  const [news, setNews] = useState<string | undefined>();
+  /** Files seen, or just sent, waiting for their scan. */
+  const checking = useRef(new Set<string>());
   /** The file whose Delete button takes focus back after "Keep the file". */
   const kept = useRef<string | undefined>(undefined);
   /** The reservation of an upload that is still sending, to give up on leaving. */
@@ -108,6 +88,31 @@ export function CheckpointFiles({
       message.current?.focus();
     }
   }, [busy, failure, notice]);
+
+  // Said aloud without moving focus: it arrives while the visitor does
+  // something else.
+  useEffect(() => {
+    const settled = files.filter(
+      (file) => file.status !== 'checking' && checking.current.has(file.id),
+    );
+    for (const file of files) {
+      if (file.status === 'checking') checking.current.add(file.id);
+      else checking.current.delete(file.id);
+    }
+
+    if (settled.length === 0) return;
+
+    setNotice(undefined);
+    setNews(
+      settled
+        .map((file) =>
+          file.status === 'ready'
+            ? `${file.name} passed the virus check and is added.`
+            : `${file.name} was refused by the virus check.`,
+        )
+        .join(' '),
+    );
+  }, [files]);
 
   useEffect(() => {
     function release(event: PageTransitionEvent) {
@@ -139,6 +144,7 @@ export function CheckpointFiles({
 
     setBusy(true);
     setNotice(undefined);
+    setNews(undefined);
     setFailure(undefined);
 
     try {
@@ -216,6 +222,7 @@ export function CheckpointFiles({
       );
       const attachment = `${base}/attachments/${attachmentId}`;
       let confirming = false;
+      let status: Attachment['status'];
       sending.current = attachment;
 
       try {
@@ -237,15 +244,16 @@ export function CheckpointFiles({
           keepalive: true,
         });
 
-        const refused = await scanRefusal(completed);
-
-        if (refused !== undefined) {
-          throw new Refusal(refused);
-        }
-
         if (!answered(completed, 200, problems.upload)) {
           return;
         }
+
+        ({ status } = attachmentResponseSchema.parse(
+          await completed.json(),
+        ).attachment);
+
+        // Before the list is read again: the scan may be over by then.
+        if (status === 'checking') checking.current.add(attachmentId);
       } catch (error) {
         // Best effort: an unconfirmed upload is given up in 15 minutes anyway.
         const cancelled = await fetch(`${attachment}/cancel`, {
@@ -254,11 +262,7 @@ export function CheckpointFiles({
 
         // The reply to `complete` can be lost after the file was saved. Only
         // a successful cancel shows that it was not.
-        if (
-          confirming &&
-          cancelled?.status !== 204 &&
-          !(error instanceof Refusal)
-        ) {
+        if (confirming && cancelled?.status !== 204) {
           router.refresh();
           throw new Problem(problems.unsure);
         }
@@ -272,7 +276,11 @@ export function CheckpointFiles({
         input.current.value = '';
       }
 
-      setNotice(`${file.name} is added.`);
+      setNotice(
+        status === 'checking'
+          ? `${file.name} is being checked for viruses.`
+          : `${file.name} is added.`,
+      );
       router.refresh();
     });
   }
@@ -290,6 +298,28 @@ export function CheckpointFiles({
       );
       // The store sends it as an attachment, so the page stays where it is.
       window.location.assign(url);
+    });
+  }
+
+  /** Removes the visitor's own file that is being checked or was refused. */
+  function discard(file: FileItem) {
+    void act(problems.remove, async () => {
+      const response = await fetch(`${base}/attachments/${file.id}/cancel`, {
+        method: 'POST',
+      });
+
+      // Gone already, or it passed in the meantime: the list will say which.
+      if (response.status === 404) {
+        router.refresh();
+        return;
+      }
+
+      if (!answered(response, 204, problems.remove)) {
+        return;
+      }
+
+      setNotice(`${file.name} is removed.`);
+      router.refresh();
     });
   }
 
@@ -320,15 +350,39 @@ export function CheckpointFiles({
             <li key={file.id}>
               <p className="initiative-name">{file.name}</p>
               <p>{file.facts}</p>
+              {file.status === 'checking' ? (
+                <p>
+                  Being checked for viruses. It can be downloaded once it
+                  passes.
+                </p>
+              ) : null}
+              {file.status === 'refused' ? (
+                <p>
+                  Refused: the virus check found a threat. Do not open your
+                  copy.
+                </p>
+              ) : null}
               <div className="checkpoint-commands">
-                <Button
-                  type="button"
-                  aria-label={`Download ${file.name}`}
-                  onClick={() => download(file)}
-                >
-                  Download
-                </Button>
-                {!canDelete ? null : confirming === file.id ? (
+                {file.status !== 'ready' ? (
+                  <Button
+                    type="button"
+                    aria-label={`Remove ${file.name}`}
+                    onClick={() => discard(file)}
+                  >
+                    Remove
+                  </Button>
+                ) : null}
+                {file.status === 'ready' ? (
+                  <Button
+                    type="button"
+                    aria-label={`Download ${file.name}`}
+                    onClick={() => download(file)}
+                  >
+                    Download
+                  </Button>
+                ) : null}
+                {file.status !== 'ready' || !canDelete ? null : confirming ===
+                  file.id ? (
                   <>
                     <Button
                       ref={confirm}
@@ -399,6 +453,7 @@ export function CheckpointFiles({
       <p role="status" tabIndex={-1} ref={message}>
         {notice}
       </p>
+      <p aria-live="polite">{news}</p>
     </section>
   );
 }

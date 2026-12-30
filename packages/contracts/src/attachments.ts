@@ -64,6 +64,11 @@ export type CreateAttachmentBody = z.infer<typeof createAttachmentBodySchema>;
 export const attachmentSchema = z
   .object({
     id: z.uuid(),
+    status: z
+      .enum(['ready', 'checking', 'refused'])
+      .describe(
+        'Only a `ready` file can be downloaded. `checking` waits for the virus scan and `refused` did not pass it; only the uploader sees those.',
+      ),
     checkpointId: z.uuid(),
     fileName: z.string(),
     contentType: z.string(),

@@ -44,6 +44,9 @@ export default defineConfig({
         // against RustFS (pnpm test:integration, which CI runs).
         'apps/api/src/attachments/storage.ts',
         'apps/api/src/attachments/setup-storage.ts',
+        // The worker's reads from the same store, covered the same way by
+        // apps/worker/src/scan.integration.test.ts.
+        'apps/worker/src/storage.ts',
         // Next.js route wiring: a page reads its parameters and renders a
         // component that has its own tests. The guard calls in orgs/layout.tsx
         // and orgs/page.tsx have their own unit tests; the browser flow test
