@@ -13,6 +13,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -847,5 +848,78 @@ export const attachments = pgTable(
       'attachments_size_valid',
       sql`${table.sizeBytes} between 1 and 10485760`,
     ),
+  ],
+);
+
+/**
+ * An invitation to join an organization (RG-011). Only a hash of its token is
+ * stored; the token itself is in the email and nowhere else. It waits until it
+ * is accepted or withdrawn, and can be accepted only before `expiresAt`.
+ * Tenant-owned; rows are never deleted.
+ */
+export const invitations = pgTable(
+  'invitations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'restrict' }),
+    /** Lower case. */
+    email: text('email').notNull(),
+    role: text('role').$type<MembershipRole>().notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    invitedByMembershipId: uuid('invited_by_membership_id').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'invitations_inviter_membership_fk',
+      columns: [table.organizationId, table.invitedByMembershipId],
+      foreignColumns: [memberships.organizationId, memberships.id],
+    }).onDelete('restrict'),
+    // One waiting invitation for an address: a new one replaces it.
+    uniqueIndex('invitations_one_waiting')
+      .on(table.organizationId, table.email)
+      .where(sql`${table.acceptedAt} is null and ${table.withdrawnAt} is null`),
+    check(
+      'invitations_email_lower',
+      sql`${table.email} = lower(${table.email})`,
+    ),
+    check(
+      'invitations_role_valid',
+      sql`${table.role} in (${sql.raw(membershipRoles.map((role) => `'${role}'`).join(', '))})`,
+    ),
+    check(
+      'invitations_one_end',
+      sql`num_nonnulls(${table.acceptedAt}, ${table.withdrawnAt}) <= 1`,
+    ),
+  ],
+);
+
+/**
+ * One row for each invitation email of the last day, to limit them across
+ * organizations. Not tenant-owned, and the runtime role cannot read or write
+ * it: only `claim_invitation_email` does (see the migration).
+ */
+export const invitationEmails = pgTable(
+  'invitation_emails',
+  {
+    id: bigint('id', { mode: 'number' })
+      .primaryKey()
+      .generatedAlwaysAsIdentity(),
+    senderUserId: uuid('sender_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    addressHash: text('address_hash').notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('invitation_emails_sender_idx').on(table.senderUserId),
+    index('invitation_emails_address_idx').on(table.addressHash),
+    index('invitation_emails_sent_at_idx').on(table.sentAt),
   ],
 );

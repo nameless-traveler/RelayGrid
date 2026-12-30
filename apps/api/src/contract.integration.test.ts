@@ -29,6 +29,10 @@ import {
   initiativePageSchema,
   initiativeResponseSchema,
   initiativeStatuses as contractStatuses,
+  invitationAcceptedResponseSchema,
+  invitationOfferResponseSchema,
+  invitationPageSchema,
+  invitationResponseSchema,
   meResponseSchema,
   membershipRoles as contractRoles,
   organizationListResponseSchema,
@@ -315,6 +319,56 @@ describe('API responses match @relaygrid/contracts', () => {
     expect(
       organizationMemberPageSchema.parse(last.json()).nextCursor,
     ).toBeNull();
+  });
+
+  it('describes the invitation routes, from inviting to accepting', async () => {
+    const url = `/v1/orgs/${world.acme.slug}/invitations`;
+    const sent = await world.request('ada', {
+      method: 'POST',
+      url,
+      payload: { email: 'loner@example.com', role: 'viewer' },
+    });
+
+    expectContract(invitationResponseSchema, sent, 201);
+
+    const listed = await world.request('oli', { url });
+
+    expectContract(invitationPageSchema, listed, 200);
+
+    const { token } = world.invitationEmails.at(-1)!;
+    const to = (action: string, as: string) =>
+      world.request(as, {
+        method: 'POST',
+        url: `/v1/invitations/${action}`,
+        payload: { token },
+      });
+
+    expectContract(errorBodySchema, await to('lookup', 'bob'), 403);
+    expectContract(
+      invitationOfferResponseSchema,
+      await to('lookup', 'loner'),
+      200,
+    );
+
+    const [waiting] = invitationPageSchema.parse(listed.json()).items;
+    const accepted = await to('accept', 'loner');
+
+    expectContract(invitationAcceptedResponseSchema, accepted, 200);
+    expectContract(errorBodySchema, await to('accept', 'loner'), 404);
+    expectContract(
+      errorBodySchema,
+      await world.request('ada', {
+        method: 'DELETE',
+        url: `${url}/${waiting!.id}`,
+      }),
+      404,
+    );
+
+    // The later tests expect the loner to belong to no organization.
+    await world.database.owner.pool.query(
+      'update memberships set removed_at = now() where user_id = $1',
+      [world.user('loner').id],
+    );
   });
 
   it('describes the initiative routes and a page of initiatives', async () => {

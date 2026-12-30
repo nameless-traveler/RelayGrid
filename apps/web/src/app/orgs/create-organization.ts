@@ -16,6 +16,7 @@ const nameTexts: Record<string, string> = {
   too_small: 'Enter a name for your organization.',
   invalid_type: 'Enter a name for your organization.',
   too_big: 'Use 100 characters or fewer.',
+  invalid: 'Use one line of plain text.',
 };
 
 const slugTexts: Record<string, string> = {

@@ -122,6 +122,16 @@ describe('pageSchema', () => {
 });
 
 describe('createOrganizationBodySchema', () => {
+  // The name goes into emails.
+  it.each(['Acme\u0000', 'Acme\nBcc: x@example.com', 'Ac\tme', 'Acme\u007f'])(
+    'refuses the control character in %j',
+    (name) => {
+      expect(
+        createOrganizationBodySchema.safeParse({ name, slug: 'acme' }).success,
+      ).toBe(false);
+    },
+  );
+
   const valid = { name: 'Acme', slug: 'acme' };
 
   it('trims the name', () => {

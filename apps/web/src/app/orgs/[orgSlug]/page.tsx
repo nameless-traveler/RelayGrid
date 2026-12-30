@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import NextLink from 'next/link';
 
+import { canManageInitiatives } from '../../../initiative-shared';
 import { fetchInbox } from '../../../notifications';
 import { fetchOrganization } from '../../../organizations';
 import { requireUser } from '../../../session';
@@ -45,6 +46,15 @@ export default async function OrganizationPage({ params }: Props) {
         >
           Initiatives
         </NextLink>
+        {/* The members and invitations are for owners and operators. */}
+        {canManageInitiatives(organization.role) ? (
+          <NextLink
+            className="rg-link"
+            href={`/orgs/${organization.slug}/members`}
+          >
+            Members
+          </NextLink>
+        ) : null}
       </nav>
     </main>
   );

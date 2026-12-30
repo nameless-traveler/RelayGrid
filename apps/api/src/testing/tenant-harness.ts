@@ -2,6 +2,7 @@ import {
   createActivityRepository,
   createAttachmentRepository,
   createInboxRepository,
+  createInvitationRepository,
   createCheckpointRepository,
   createDecisionRepository,
   createDependencyRepository,
@@ -19,6 +20,7 @@ import { createTestDatabase, type TestDatabase } from '@relaygrid/db/testing';
 import { createLogger } from '@relaygrid/observability';
 
 import type { AuthenticatedSession, AuthPort } from '../auth/port.js';
+import type { InvitationMessage } from '../invitations/port.js';
 import type { ChangeStreamTiming } from '../notifications/stream.js';
 import { createApiServer } from '../server.js';
 import { pathsInRouteTable } from './route-table.js';
@@ -73,6 +75,8 @@ export interface TenantWorld {
   readonly tenantRoutes: readonly TenantRoute[];
   /** Every `:orgSlug` path in the server's route table, as a cross-check. */
   readonly tenantPathsInRouteTable: readonly string[];
+  /** The invitation emails sent, newest last. */
+  readonly invitationEmails: readonly InvitationMessage[];
   /** The id and email of a user, by name. */
   user(name: string): { readonly id: string; readonly email: string };
   /** Sends a request as the named user, or signed out when `as` is null. */
@@ -101,6 +105,7 @@ export async function createTenantWorld({
   const accounts = new Map<string, { id: string; email: string }>();
   const { db } = database.runtime;
   const organizations = createOrganizationRepository(db);
+  const invitationEmails: InvitationMessage[] = [];
 
   const auth: AuthPort = {
     handle: () => Promise.resolve(new Response('unused')),
@@ -111,6 +116,14 @@ export async function createTenantWorld({
     logger: createLogger({ level: 'silent', service: 'api' }),
     activity: createActivityRepository(db),
     inbox: createInboxRepository(db),
+    invitations: {
+      invitations: createInvitationRepository(db),
+      send: (message) => {
+        invitationEmails.push(message);
+
+        return Promise.resolve();
+      },
+    },
     changeStream,
     auth,
     checkpoints: createCheckpointRepository(db),
@@ -232,6 +245,7 @@ export async function createTenantWorld({
     return {
       database,
       server,
+      invitationEmails,
       acme,
       bolt,
       roleUsers: {

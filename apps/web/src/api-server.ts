@@ -25,3 +25,28 @@ export async function getFromApi(path: string): Promise<Response | null> {
     cache: 'no-store',
   });
 }
+
+/** As `getFromApi`, for a `POST` that only reads, with a JSON body. */
+export async function postToApi(
+  path: string,
+  body: object,
+): Promise<Response | null> {
+  const cookie = (await cookies()).toString();
+
+  if (cookie === '') {
+    return null;
+  }
+
+  const { API_INTERNAL_URL } = loadWebConfiguration(process.env);
+
+  return fetch(new URL(path, API_INTERNAL_URL), {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      'content-type': 'application/json',
+      cookie,
+    },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+  });
+}

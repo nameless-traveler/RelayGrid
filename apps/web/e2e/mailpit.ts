@@ -41,7 +41,10 @@ async function textOfMail(
 
 /** The sign-in link in the newest email Mailpit holds for `address`. */
 export async function signInLinkFor(address: string): Promise<string> {
-  const text = await textOfMail(address, () => true);
+  const text = await textOfMail(
+    address,
+    (m) => m.Subject === 'Your Relaygrid sign-in link',
+  );
   const link =
     /https?:\/\/[^\s"<>]+\/api\/auth\/magic-link\/verify\?[^\s"<>]+/.exec(
       text ?? '',

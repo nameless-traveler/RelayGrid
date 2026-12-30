@@ -29,6 +29,22 @@ const tenantRouteSpecs: readonly TenantRouteSpec[] = [
   { method: 'GET', url: '/v1/orgs/:orgSlug', allowedRoles: membershipRoles },
   {
     method: 'GET',
+    url: '/v1/orgs/:orgSlug/invitations',
+    allowedRoles: ['owner', 'operator'],
+  },
+  {
+    method: 'POST',
+    url: '/v1/orgs/:orgSlug/invitations',
+    allowedRoles: ['owner', 'operator'],
+    payload: { email: ':newAddress', role: 'viewer' },
+  },
+  {
+    method: 'DELETE',
+    url: '/v1/orgs/:orgSlug/invitations/:invitationId',
+    allowedRoles: ['owner', 'operator'],
+  },
+  {
+    method: 'GET',
     url: '/v1/orgs/:orgSlug/members',
     allowedRoles: ['owner', 'operator'],
   },
@@ -354,6 +370,32 @@ describe('tenant isolation (real database, real routes)', () => {
   }
 
   /** A file there, started by the caller if they may, confirmed if asked. */
+  let addresses = 0;
+
+  /** An address nobody has been invited to, with no email counted yet. */
+  async function newAddress(): Promise<string> {
+    // The matrix sends far more than the 20 a day one person may.
+    await world.database.owner.pool.query('delete from invitation_emails');
+    addresses += 1;
+
+    return `invitee-${addresses}@example.net`;
+  }
+
+  async function addInvitation(
+    slug: 'acme' | 'bolt',
+    email?: string,
+  ): Promise<string> {
+    const sent = await world.request(slug === 'acme' ? 'ada' : 'bob', {
+      method: 'POST',
+      url: `/v1/orgs/${slug}/invitations`,
+      payload: { email: email ?? (await newAddress()), role: 'viewer' },
+    });
+
+    expect(sent.statusCode).toBe(201);
+
+    return (sent.json() as { invitation: { id: string } }).invitation.id;
+  }
+
   async function addFile(
     slug: 'acme' | 'bolt',
     as: string | null,
@@ -458,6 +500,7 @@ describe('tenant isolation (real database, real routes)', () => {
 
       seededCheck[slug] = await addRecord(slug, 'readiness-checks');
       seededDecision[slug] = await addRecord(slug, 'decisions');
+      await addInvitation(slug, `${slug}-secret-invitee@example.net`);
     }
   });
 
@@ -567,6 +610,12 @@ describe('tenant isolation (real database, real routes)', () => {
       ? await addNotification(organization, as)
       : '';
 
+    const email = Object.values(spec.payload ?? {}).includes(':newAddress')
+      ? await newAddress()
+      : '';
+    const invitationId = spec.url.includes(':invitationId')
+      ? await addInvitation(organization)
+      : '';
     const payload = Object.fromEntries(
       Object.entries(extra.payload ?? spec.payload ?? {}).map(
         ([key, value]) => [
@@ -577,7 +626,9 @@ describe('tenant isolation (real database, real routes)', () => {
               ? checkpointId
               : value === ':notificationId'
                 ? notificationId
-                : value,
+                : value === ':newAddress'
+                  ? email
+                  : value,
         ],
       ),
     );
@@ -598,6 +649,7 @@ describe('tenant isolation (real database, real routes)', () => {
         .replace(':workstreamId', workstreamId)
         .replace(':checkpointId', targetCheckpoint)
         .replace(':attachmentId', attachmentId)
+        .replace(':invitationId', invitationId)
         .replace(':dependencyId', dependencyId)
         .replace(':checkId', checkId)
         .replace(':decisionId', decisionId)
@@ -641,6 +693,7 @@ describe('tenant isolation (real database, real routes)', () => {
           'Acme secret check',
           'Acme secret decision',
           'Acme secret file',
+          'acme-secret-invitee',
           // The assignee of the seeded checkpoint.
           world.user('oli').id,
         ]
@@ -655,6 +708,7 @@ describe('tenant isolation (real database, real routes)', () => {
           'Bolt secret check',
           'Bolt secret decision',
           'Bolt secret file',
+          'bolt-secret-invitee',
         ];
   }
 

@@ -31,6 +31,14 @@ import {
   organizationResponseSchema,
   organizationSlugSchema,
 } from './organizations.js';
+import {
+  createInvitationBodySchema,
+  invitationAcceptedResponseSchema,
+  invitationOfferResponseSchema,
+  invitationPageSchema,
+  invitationResponseSchema,
+  invitationTokenBodySchema,
+} from './invitations.js';
 import { pageQuerySchema } from './pagination.js';
 import {
   checkpointPageSchema,
@@ -221,6 +229,31 @@ const errorResponses = {
     'The checkpoint already holds as many files as it may (`attachment_limit_reached`).',
     'attachment_limit_reached',
     'A checkpoint holds at most 20 files.',
+  ),
+  AlreadyMemberOrWaiting: errorResponse(
+    'The address belongs to a member (`already_member`), has an invitation the caller may not replace (`invitation_waiting`), or the organization has as many waiting invitations as it may (`too_many_invitations`).',
+    'already_member',
+    'That address already belongs to a member.',
+  ),
+  InvitationLimitReached: errorResponse(
+    'No more invitation emails can be sent today, by the caller or to that address (`invitation_limit_reached`).',
+    'invitation_limit_reached',
+    'No more invitation emails can be sent today.',
+  ),
+  EmailNotSent: errorResponse(
+    'The mail server did not take the email, so nothing was saved (`email_not_sent`).',
+    'email_not_sent',
+    'The invitation email could not be sent.',
+  ),
+  InvitationInvalid: errorResponse(
+    'No waiting invitation has this token: it was used or withdrawn, has expired, or never existed (`invitation_invalid`).',
+    'invitation_invalid',
+    'This invitation is no longer valid.',
+  ),
+  InvitationForOtherAddress: errorResponse(
+    'The invitation is for another address than the one the caller signed in with (`invitation_for_other_address`).',
+    'invitation_for_other_address',
+    'This invitation was sent to another address.',
   ),
   PayloadTooLarge: errorResponse(
     'The request body is larger than the server accepts.',
@@ -517,6 +550,107 @@ const operations: readonly OperationSpec[] = [
       schema: organizationMemberPageSchema,
     },
     errors: ['ValidationFailed', 'Unauthenticated', 'Forbidden', 'NotFound'],
+  },
+  {
+    method: 'get',
+    path: '/v1/orgs/{orgSlug}/invitations',
+    operationId: 'listInvitations',
+    summary: 'List the invitations that wait',
+    description:
+      'Invitations not yet accepted, withdrawn, or expired, by address, with the roles the caller may invite. Owners and operators only.',
+    tag: 'Organizations',
+    pathParameters: ['orgSlug'],
+    paginated: true,
+    success: {
+      status: '200',
+      description: 'One page of invitations.',
+      schema: invitationPageSchema,
+    },
+    errors: ['ValidationFailed', 'Unauthenticated', 'Forbidden', 'NotFound'],
+  },
+  {
+    method: 'post',
+    path: '/v1/orgs/{orgSlug}/invitations',
+    operationId: 'createInvitation',
+    summary: 'Invite someone by email',
+    description:
+      'Emails a link that works once, only for this address, for 7 days. A new invitation replaces the one waiting for the address. Owners invite with any role; operators only contributors and viewers. Limited to 20 emails a day for each caller, 3 to each address, and 50 waiting invitations for the organization.',
+    tag: 'Organizations',
+    pathParameters: ['orgSlug'],
+    requestBody: createInvitationBodySchema,
+    success: {
+      status: '201',
+      description: 'The invitation that now waits.',
+      schema: invitationResponseSchema,
+    },
+    errors: [
+      'ValidationFailed',
+      'Unauthenticated',
+      'Forbidden',
+      'NotFound',
+      'AlreadyMemberOrWaiting',
+      'InvitationLimitReached',
+      'EmailNotSent',
+      'PayloadTooLarge',
+      'UnsupportedMediaType',
+    ],
+  },
+  {
+    method: 'delete',
+    path: '/v1/orgs/{orgSlug}/invitations/{invitationId}',
+    operationId: 'withdrawInvitation',
+    summary: 'Withdraw an invitation',
+    description:
+      'Its link stops working. Owners withdraw any; operators only invitations for contributors and viewers.',
+    tag: 'Organizations',
+    pathParameters: ['orgSlug', 'invitationId'],
+    success: { status: '204', description: 'Withdrawn.' },
+    errors: ['Unauthenticated', 'Forbidden', 'NotFound'],
+  },
+  {
+    method: 'post',
+    path: '/v1/invitations/lookup',
+    operationId: 'lookUpInvitation',
+    summary: 'See what an invitation offers',
+    description:
+      'For the signed-in person the invitation was sent to. The token goes in the body, never in a path.',
+    tag: 'Account',
+    requestBody: invitationTokenBodySchema,
+    success: {
+      status: '200',
+      description: 'The organization and the role.',
+      schema: invitationOfferResponseSchema,
+    },
+    errors: [
+      'ValidationFailed',
+      'Unauthenticated',
+      'InvitationForOtherAddress',
+      'InvitationInvalid',
+      'PayloadTooLarge',
+      'UnsupportedMediaType',
+    ],
+  },
+  {
+    method: 'post',
+    path: '/v1/invitations/accept',
+    operationId: 'acceptInvitation',
+    summary: 'Accept an invitation',
+    description: 'The signed-in person becomes a member, once.',
+    tag: 'Account',
+    requestBody: invitationTokenBodySchema,
+    success: {
+      status: '200',
+      description: 'The organization joined.',
+      schema: invitationAcceptedResponseSchema,
+    },
+    errors: [
+      'ValidationFailed',
+      'Unauthenticated',
+      'InvitationForOtherAddress',
+      'InvitationInvalid',
+      'PayloadTooLarge',
+      'UnsupportedMediaType',
+    ],
   },
   {
     method: 'get',
@@ -1271,6 +1405,14 @@ const pathParameters: Record<string, JsonObject> = {
       "The decision's id. One that does not exist in this organization, or is not an id at all, is a `404`.",
     schema: tidy(z.toJSONSchema(z.uuid(), jsonSchemaOptions)),
   },
+  invitationId: {
+    name: 'invitationId',
+    in: 'path',
+    required: true,
+    description:
+      "The invitation's id. One that does not wait in this organization, or is not an id at all, is a `404`.",
+    schema: tidy(z.toJSONSchema(z.uuid(), jsonSchemaOptions)),
+  },
   workstreamId: {
     name: 'workstreamId',
     in: 'path',
@@ -1328,6 +1470,11 @@ function buildOperation(spec: OperationSpec): JsonObject {
           SlugTaken: 409,
           InvalidStatusChange: 409,
           AttachmentLimitReached: 409,
+          AlreadyMemberOrWaiting: 409,
+          InvitationLimitReached: 429,
+          EmailNotSent: 503,
+          InvitationInvalid: 404,
+          InvitationForOtherAddress: 403,
           PayloadTooLarge: 413,
           UnsupportedMediaType: 415,
           InternalError: 500,

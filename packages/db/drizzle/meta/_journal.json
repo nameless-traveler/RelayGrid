@@ -162,6 +162,27 @@
       "when": 1798567388928,
       "tag": "0022_upload_scan_state",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798632016515,
+      "tag": "0023_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798632025462,
+      "tag": "0024_invitations_policies",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798634609537,
+      "tag": "0025_invitation_email_release",
+      "breakpoints": true
     }
   ]
 }

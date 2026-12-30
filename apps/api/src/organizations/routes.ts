@@ -6,6 +6,10 @@ import { buildPage, parsePage } from '../http/pagination.js';
 import { parseRequest } from '../http/validation.js';
 import type { ActivityService } from '../activity/port.js';
 import { registerActivityRoutes } from '../activity/routes.js';
+import {
+  registerInvitationRoutes,
+  type InvitationRoutesOptions,
+} from '../invitations/routes.js';
 import type { InboxService } from '../notifications/port.js';
 import { registerNotificationRoutes } from '../notifications/routes.js';
 import {
@@ -51,6 +55,7 @@ export interface OrganizationRoutesOptions {
   /** Enables the initiative routes under `/v1/orgs/:orgSlug`. */
   readonly activity?: ActivityService | undefined;
   readonly inbox?: InboxService | undefined;
+  readonly invitations?: InvitationRoutesOptions | undefined;
   readonly changeStream?: ChangeStreamTiming | undefined;
   readonly files?: AttachmentRoutesOptions | undefined;
   readonly checkpoints?: CheckpointService | undefined;
@@ -74,6 +79,7 @@ export function registerOrganizationRoutes(
   {
     activity,
     inbox,
+    invitations,
     changeStream,
     files,
     checkpoints,
@@ -147,6 +153,10 @@ export function registerOrganizationRoutes(
           return buildPage(rows, limit, (row) => [row.name, row.email]);
         },
       );
+
+      if (invitations) {
+        registerInvitationRoutes(scope, invitations);
+      }
 
       if (initiatives) {
         registerInitiativeRoutes(scope, { initiatives });
