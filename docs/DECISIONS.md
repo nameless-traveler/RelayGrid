@@ -89,6 +89,7 @@ Step 1 built the API, step 2 the screens.
 | 2026-12-30 | An infected file’s bytes are deleted. Its record stays, marked refused, until the uploader removes it or a day passes (cleared at the next upload there). | The uploader has to learn why it did not arrive                                              | [ADR 0011](adr/0011-scan-uploads-in-the-worker.md) | ✓        |
 | 2026-12-30 | While the scanner does not answer, an upload waits as being checked and is tried again every minute.                                                      | Never add what was not checked, and ask nobody to upload twice                               | [ADR 0011](adr/0011-scan-uploads-in-the-worker.md) | ✓        |
 | 2026-12-30 | A file still waiting when its uploader leaves the organization is not added.                                                                              | A removed member adds nothing                                                                | [ADR 0011](adr/0011-scan-uploads-in-the-worker.md) | ✓        |
+| 2026-12-30 | The log line of a refused upload names the uploader’s membership id, never a name or an address.                                                          | So whoever sent a harmful file can be found                                                  | `apps/worker/src/scan.ts`                          | ✓        |
 
 ## How agents deliver
 

@@ -235,7 +235,8 @@ describe('the worker, from a submitted upload to a verdict', () => {
   });
 
   it('refuses an infected file and deletes its bytes', async () => {
-    const { id, key } = await submit(eicar);
+    // Not the owner, so the membership named is the uploader's own.
+    const { id, key } = await submit(eicar, con);
     const log = logger();
 
     await drainScans(options({ logger: log }));
@@ -252,7 +253,14 @@ describe('the worker, from a submitted upload to a verdict', () => {
       'attachment.submitted',
       'attachment.refused',
     ]);
-    expect(log.warn).toHaveBeenCalledOnce();
+    const [member] = await rows<{ id: string }>(
+      'select id from memberships where user_id = $1',
+      [con],
+    );
+    expect(log.warn).toHaveBeenCalledExactlyOnceWith(
+      { attachmentId: id, organizationId, uploaderMembershipId: member!.id },
+      'The virus scan refused an upload',
+    );
   });
 
   it('keeps the file waiting while the scanner is down', async () => {

@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 
-import type { OutboxRelay, PendingEvent } from '@relaygrid/db';
+import type { OutboxRelay, PendingEvent, PendingScan } from '@relaygrid/db';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -53,8 +53,9 @@ function setup({
   const content = Readable.from(['x']);
   const uploads = {
     pending: vi.fn(() =>
-      Promise.resolve<{ objectKey: string; uploaderActive: boolean } | null>({
+      Promise.resolve<PendingScan | null>({
         objectKey: 'files/k',
+        uploaderMembershipId: 'm',
         uploaderActive,
       }),
     ),
@@ -103,7 +104,10 @@ describe('scanUpload', () => {
     expect(uploads.refuse).toHaveBeenCalledWith(...target);
     expect(uploads.publish).not.toHaveBeenCalled();
     expect(storage.remove).toHaveBeenCalledWith('files/k');
-    expect(logger.warn).toHaveBeenCalledOnce();
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      { attachmentId: 'a1', organizationId: 'o', uploaderMembershipId: 'm' },
+      'The virus scan refused an upload',
+    );
   });
 
   it('removes nothing when the record was taken meanwhile', async () => {
