@@ -34,9 +34,11 @@ describe('worker health routes', () => {
     expect(kept.headers['x-request-id'] ?? uuid).toBe(uuid);
     expect(replaced.statusCode).toBe(404);
     expect(log).toContain('"url":"/health/live"');
-    expect(log).toContain('"url":"/nothing-here"');
+    expect(log).toContain('"url":"unmatched"');
     expect(log).toContain(`"correlationId":"${uuid}"`);
-    expect(log).not.toMatch(/SECRET|carol|198\.51|from-the-caller/);
+    expect(log).not.toMatch(
+      /SECRET|nothing-here|carol|198\.51|from-the-caller/,
+    );
   });
 
   it('returns live and ready states without disclosing configuration', async () => {

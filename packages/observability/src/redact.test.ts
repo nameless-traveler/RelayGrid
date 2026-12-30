@@ -217,24 +217,18 @@ describe('the logger', () => {
     expect(lines).not.toMatch(/ada@|token/);
   });
 
-  it('drops the user and password of an address in a request line', () => {
-    const lines = logged((log) =>
-      log.info({
-        req: { method: 'GET', url: 'http://carol:secret@host.test/x?a=b' },
-      }),
-    );
-
-    expect(lines).toContain('"url":"/x"');
-    expect(lines).not.toMatch(/carol|secret/);
-  });
-
-  it('writes a request as its path, without the query or the Host', () => {
+  it('writes a request by its route, keeping the ids that are UUIDs', () => {
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
     const lines = logged((log) =>
       log.info(
         {
           req: {
             method: 'GET',
-            url: '/verify?token=abc',
+            url: `/v1/orgs/typed-slug/things/${id}/typed-id?token=abc`,
+            routeOptions: {
+              url: '/v1/orgs/:orgSlug/things/:thingId/:partId',
+            },
+            params: { orgSlug: 'typed-slug', thingId: id, partId: 'typed-id' },
             host: 'typed-by-the-caller',
             ip: '127.0.0.1',
           },
@@ -244,9 +238,24 @@ describe('the logger', () => {
     );
 
     expect(lines).toContain(
-      '"req":{"method":"GET","url":"/verify","remoteAddress":"127.0.0.1"}',
+      `"req":{"method":"GET","url":"/v1/orgs/:orgSlug/things/${id}/:partId","remoteAddress":"127.0.0.1"}`,
     );
-    expect(lines).not.toMatch(/token|typed-by-the-caller/);
+    expect(lines).not.toMatch(/typed|token/);
+  });
+
+  it('writes a request that matched no route as unmatched, never its path', () => {
+    const lines = logged((log) =>
+      log.info({
+        req: {
+          method: 'GET',
+          url: 'http://carol:secret@host.test/typed?a=b',
+          params: { '*': 'typed' },
+        },
+      }),
+    );
+
+    expect(lines).toContain('"url":"unmatched"');
+    expect(lines).not.toMatch(/carol|secret|typed|host\.test/);
   });
 
   it('takes query strings out of the message and what fills it in', () => {

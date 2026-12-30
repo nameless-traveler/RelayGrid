@@ -13,20 +13,34 @@ export interface LoggerConfiguration {
   destination?: { write(line: string): void };
 }
 
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
- * A request as it is logged: the path without its query string, and no `Host`,
- * which the caller writes.
+ * A request as it is logged: the route it matched, with only the UUIDs filled
+ * in, never the path or the `Host`, which the caller writes.
  */
 function requestLine(request: {
   method?: string;
-  url?: string;
   ip?: string;
   socket?: { remotePort?: number };
+  routeOptions?: { url?: string | undefined };
+  params?: unknown;
 }) {
+  const params = (request.params ?? {}) as Record<string, unknown>;
+  const url = request.routeOptions?.url?.replace(
+    /:(\w+)/g,
+    (placeholder, name: string) => {
+      const value = params[name];
+
+      return typeof value === 'string' && uuid.test(value)
+        ? value
+        : placeholder;
+    },
+  );
+
   return {
     method: request.method,
-    // A request may name a whole address, with a user and a password.
-    url: request.url?.replace(/^[a-z][\w+.-]*:\/\/[^/?#]*/i, '').split('?')[0],
+    url: url ?? 'unmatched',
     remoteAddress: request.ip,
     remotePort: request.socket?.remotePort,
   };
