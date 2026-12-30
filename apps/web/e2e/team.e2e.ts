@@ -1,0 +1,322 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+
+import { mailTo } from './mailpit';
+import { addMember } from './members';
+import {
+  createOrganization,
+  expectAccessible,
+  openSignInLink,
+  requestSignInLink,
+} from './steps';
+
+// Names nobody else uses, so the test needs no cleanup and can run again.
+const run = Date.now().toString(36);
+
+/** A person in a browser of their own, signed in through the emailed link. */
+async function signedIn(browser: Browser, email: string): Promise<Page> {
+  const page = await (await browser.newContext()).newPage();
+  await requestSignInLink(page, email);
+  await openSignInLink(page, email);
+
+  return page;
+}
+
+async function press(page: Page, name: string) {
+  await page.getByRole('button', { name, exact: true }).focus();
+  await page.keyboard.press('Enter');
+}
+
+async function follow(page: Page, name: string) {
+  // The queue links a checkpoint from its own entry and from a check's.
+  await page.getByRole('link', { name, exact: true }).first().focus();
+  await page.keyboard.press('Enter');
+}
+
+/** Nothing the server sends for this page names any of `others`. */
+async function expectNotSent(page: Page, others: readonly string[]) {
+  const sent = await (await page.reload())!.text();
+
+  for (const other of others) {
+    expect(sent).not.toContain(other);
+  }
+}
+
+test('a team: a contributor and a viewer see and do only what their role allows, and hear what concerns them', async ({
+  browser,
+}) => {
+  const slug = `team-${run}`;
+  const ownerEmail = `team-owner-${run}@example.com`;
+  const contributorEmail = `team-contributor-${run}@example.com`;
+  const viewerEmail = `team-viewer-${run}@example.com`;
+  const api = `/v1/orgs/${slug}`;
+
+  const owner = await signedIn(browser, ownerEmail);
+  await createOrganization(owner, `Team ${run}`, slug);
+  await expect(owner).toHaveURL(`/orgs/${slug}`);
+  const contributor = await signedIn(browser, contributorEmail);
+  const viewer = await signedIn(browser, viewerEmail);
+  await addMember(slug, contributorEmail, 'contributor');
+  await addMember(slug, viewerEmail, 'viewer');
+
+  const userId = async (page: Page) =>
+    (
+      (await (await page.request.get('/v1/me')).json()) as {
+        user: { id: string };
+      }
+    ).user.id;
+  const ownerId = await userId(owner);
+  const contributorId = await userId(contributor);
+
+  // The owner's work, made through the API: its screens have journeys of their own.
+  const made = async (path: string, key: string, data: object) => {
+    const response = await owner.request.post(`${api}/${path}`, { data });
+    expect(response.status(), await response.text()).toBe(201);
+
+    return ((await response.json()) as Record<string, { id: string }>)[key]!.id;
+  };
+  const initiative = await made('initiatives', 'initiative', {
+    name: 'Opening night',
+  });
+  const stream = await made(
+    `initiatives/${initiative}/workstreams`,
+    'workstream',
+    { name: 'Stage' },
+  );
+  const checkpoints = `initiatives/${initiative}/workstreams/${stream}/checkpoints`;
+  const rigging = await made(checkpoints, 'checkpoint', {
+    title: 'Rigging',
+    assigneeUserIds: [ownerId],
+  });
+  const sound = await made(checkpoints, 'checkpoint', {
+    title: 'Sound check',
+    assigneeUserIds: [contributorId],
+  });
+  await made('dependencies', 'dependency', {
+    fromCheckpointId: rigging,
+    toCheckpointId: sound,
+  });
+  const microphones = await made(
+    `checkpoints/${sound}/readiness-checks`,
+    'readinessCheck',
+    { title: 'Microphones work', ownerUserId: contributorId },
+  );
+  const licence = await made(
+    `checkpoints/${sound}/readiness-checks`,
+    'readinessCheck',
+    { title: 'Licence signed', ownerUserId: ownerId },
+  );
+
+  const base = `/orgs/${slug}/initiatives/${initiative}/workstreams/${stream}/checkpoints`;
+  const soundUrl = `${base}/${sound}`;
+  const riggingUrl = `${base}/${rigging}`;
+  const ownerDetails = [ownerEmail];
+
+  await test.step('a contributor lands in the organization and sees their own next actions, and nobody else’s', async () => {
+    await contributor.goto('/orgs');
+    await expect(contributor).toHaveURL(`/orgs/${slug}`);
+    await follow(contributor, 'Your next actions');
+
+    const waiting = contributor.getByRole('region', { name: 'Waiting' });
+    await expect(waiting).toContainText('Checkpoint · assigned to you');
+    await expect(waiting).toContainText(
+      'Waits for an unfinished checkpoint: Rigging',
+    );
+    await expect(
+      contributor.getByRole('link', { name: 'Microphones work' }),
+    ).toBeVisible();
+    await expect(
+      contributor.getByRole('link', { name: 'Licence signed' }),
+    ).toHaveCount(0);
+    await expectNotSent(contributor, ownerDetails);
+  });
+
+  await test.step('their checkpoint has no owner’s controls, and names no other member', async () => {
+    await follow(contributor, 'Sound check');
+    await expect(contributor.getByRole('heading', { level: 1 })).toHaveText(
+      'Sound check',
+    );
+    await expect(contributor.getByText('Owned by you')).toBeVisible();
+
+    for (const name of ['Start', 'Complete', 'Save changes']) {
+      await expect(
+        contributor.getByRole('button', { name, exact: true }),
+      ).toHaveCount(0);
+    }
+
+    await expect(
+      contributor.getByRole('link', { name: 'New readiness check' }),
+    ).toHaveCount(0);
+    await expectNotSent(contributor, ownerDetails);
+    await expectAccessible(contributor);
+
+    // Nor does the API tell them who else is on the work.
+    const blocker = await contributor.request.get(
+      `${api}/checkpoints/${rigging}`,
+    );
+    expect(blocker.status()).toBe(200);
+    expect(await blocker.text()).not.toContain(ownerId);
+    expect((await contributor.request.get(`${api}/members`)).status()).toBe(
+      403,
+    );
+  });
+
+  await test.step('they add a file where they are assigned, and nowhere else', async () => {
+    const files = contributor.getByRole('region', { name: 'Files' });
+    await files.getByLabel('Add a file').setInputFiles({
+      name: 'levels.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('all clear'),
+    });
+    await press(contributor, 'Upload');
+    await expect(
+      files.getByRole('button', { name: 'Download levels.txt' }),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(
+      files.getByRole('button', { name: 'Delete levels.txt' }),
+    ).toHaveCount(0);
+
+    await contributor.goto(riggingUrl);
+    await expect(contributor.getByRole('heading', { level: 1 })).toHaveText(
+      'Rigging',
+    );
+    await expect(contributor.getByLabel('Add a file')).toHaveCount(0);
+    const refused = await contributor.request.post(
+      `${api}/checkpoints/${rigging}/attachments`,
+      {
+        data: {
+          fileName: 'levels.txt',
+          contentType: 'text/plain',
+          sizeBytes: 9,
+        },
+      },
+    );
+    expect(refused.status()).toBe(403);
+  });
+
+  await test.step('they record a result on the check they own, and on no other', async () => {
+    await contributor.goto(`${soundUrl}/checks/${microphones}`);
+    await contributor.getByLabel('Tested version or commit').fill('build-7');
+    await press(contributor, 'Mark passed');
+    await expect(contributor.getByRole('status').first()).toHaveText(
+      'The check is marked passed.',
+    );
+    await expect(
+      contributor.getByRole('list', { name: 'Review history' }),
+    ).toContainText('Reviewed by you');
+    await expect(contributor.getByLabel('Title')).toHaveCount(0);
+
+    await contributor.goto(`${soundUrl}/checks/${licence}`);
+    await expect(contributor.getByRole('heading', { level: 1 })).toHaveText(
+      'Licence signed',
+    );
+    await expect(
+      contributor.getByRole('button', { name: 'Mark passed' }),
+    ).toHaveCount(0);
+    const refused = await contributor.request.post(
+      `${api}/readiness-checks/${licence}/pass`,
+      { data: { testedVersion: 'build-7' } },
+    );
+    expect(refused.status()).toBe(403);
+    // Nor may they delete the one they own.
+    const removed = await contributor.request.delete(
+      `${api}/readiness-checks/${microphones}`,
+    );
+    expect(removed.status()).toBe(403);
+  });
+
+  await test.step('they turn on email, and wait on the notifications page', async () => {
+    await contributor.goto(`/orgs/${slug}/notifications`);
+    const email = contributor.getByRole('checkbox', {
+      name: 'Also email me these',
+    });
+    await email.focus();
+    await contributor.keyboard.press('Space');
+    await press(contributor, 'Save choices');
+    await expect(contributor.getByRole('status').last()).toHaveText(
+      'Choices saved.',
+    );
+  });
+
+  await test.step('the owner sees who reviewed, and finishes what the contributor waits on', async () => {
+    await owner.goto(`${soundUrl}/checks/${microphones}`);
+    await expect(
+      owner.getByRole('list', { name: 'Review history' }),
+    ).toContainText(`Reviewed by ${contributorEmail}`);
+
+    await owner.goto(riggingUrl);
+    await press(owner, 'Complete');
+    await expect(owner.getByRole('status').first()).toHaveText(
+      'The checkpoint is completed.',
+    );
+  });
+
+  const headline = 'Something your checkpoint was waiting on is finished';
+
+  await test.step('the contributor is told, on the open page and by email', async () => {
+    // The page reads the list again by itself.
+    await expect(contributor.getByText(headline)).toBeVisible({
+      timeout: 20_000,
+    });
+    await expectAccessible(contributor);
+
+    const mail = await mailTo(contributorEmail, `Relaygrid: ${headline}`);
+    expect(mail).toContain(`/orgs/${slug}/notifications`);
+    expect(mail).not.toContain(ownerEmail);
+
+    await press(contributor, 'Mark all as read');
+    await expect(contributor.getByText('Nothing unread.')).toBeVisible();
+
+    await follow(contributor, 'Team ' + run);
+    await follow(contributor, 'Your next actions');
+    await expect(
+      contributor.getByRole('region', { name: 'Ready' }),
+    ).toContainText('Sound check');
+  });
+
+  await test.step('a viewer reads the same work and can change none of it', async () => {
+    await viewer.goto('/orgs');
+    await expect(viewer).toHaveURL(`/orgs/${slug}`);
+    await follow(viewer, 'Your next actions');
+    await expect(
+      viewer.getByText(
+        'Nothing is assigned to you or owned by you that is still open.',
+      ),
+    ).toBeVisible();
+
+    await viewer.goto(soundUrl);
+    await expect(viewer.getByRole('heading', { level: 1 })).toHaveText(
+      'Sound check',
+    );
+    await expect(
+      viewer.getByRole('button', { name: 'Download levels.txt' }),
+    ).toBeVisible();
+    await expect(viewer.getByLabel('Add a file')).toHaveCount(0);
+    await expect(
+      viewer.getByRole('button', { name: 'Complete', exact: true }),
+    ).toHaveCount(0);
+    await expect(viewer.getByText('Owned by you')).toHaveCount(0);
+    await expectNotSent(viewer, [ownerEmail, contributorEmail]);
+    await expectAccessible(viewer);
+
+    await viewer.goto(`${soundUrl}/checks/${microphones}`);
+    await expect(
+      viewer.getByRole('list', { name: 'Review history' }),
+    ).toContainText('Reviewed by another member');
+    await expect(
+      viewer.getByRole('button', { name: 'Passed again' }),
+    ).toHaveCount(0);
+    await expectNotSent(viewer, [ownerEmail, contributorEmail]);
+
+    const read = await viewer.request.get(`${api}/checkpoints/${sound}`);
+    expect(read.status()).toBe(200);
+    expect(await read.text()).not.toContain(contributorId);
+
+    for (const [path, data] of [
+      [`checkpoints/${sound}/start`, {}],
+      [`readiness-checks/${microphones}/fail`, { testedVersion: 'build-7' }],
+    ] as const) {
+      const refused = await viewer.request.post(`${api}/${path}`, { data });
+      expect(refused.status(), path).toBe(403);
+    }
+  });
+});
