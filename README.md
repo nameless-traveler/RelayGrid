@@ -34,7 +34,7 @@ The core delivery loop works: initiatives, checkpoints and dependencies, readine
 - A shared cross-tenant test harness: every `/v1/orgs/:orgSlug` route is checked against a real database for non-members, removed members, each role, and a client-sent organization id
 - Shared API contracts: `@relaygrid/contracts` holds the zod schemas for the error body, pagination, organizations, initiatives, and the signed-in user; the API uses them, an integration test checks real responses against them, and the OpenAPI 3.1 document for `/v1` is generated from them into [`packages/contracts/openapi/v1.json`](packages/contracts/openapi/v1.json) (`pnpm openapi:generate`; CI fails when it is stale)
 - A Next.js (App Router) shell in `apps/web`: a placeholder home page and `/health/live` and `/health/ready`. It forwards `/api/auth/*` and `/v1/*` to the API, so the browser uses one origin ([ADR 0009](docs/adr/0009-serve-web-and-api-from-one-origin.md)), and adds baseline security headers; it needs `API_INTERNAL_URL` to build and to start. `packages/design-system` has the neutral design tokens (light and dark) and a few keyboard-friendly primitives on Radix (`Button`, `Link`, `TextField`, `FormError`, `VisuallyHidden`); the sign-in page (`/sign-in`) uses them. It asks the API for an emailed link; a signed-in visitor lands in their first organization (`/orgs/{slug}`), with sign-out; a visitor with none can create one on `/orgs` (a name and a slug that follows it, with the API's field errors) and is taken to it
-- CI: format, lint, type check, unit tests, coverage thresholds, build, Compose startup, migrations, integration tests, process-health smoke checks for the API, worker, and web app, and a Playwright browser flow test (sign in through the Mailpit link, create an organization, sign out, by keyboard only, with an axe scan)
+- CI: format, lint, type check, unit tests, coverage thresholds, build, Compose startup, migrations, integration tests, process-health smoke checks for the API, worker, and web app, and Playwright browser journeys, by keyboard with axe scans: signing up and creating an organization; initiatives, workstreams, checkpoints, and dependencies; readiness checks, decisions, and risk; the map and next actions; notifications and email reminders; scanned file uploads; and a team with a contributor and a viewer
 
 ## Planned features
 
@@ -185,7 +185,7 @@ pnpm build
 pnpm openapi:check
 ```
 
-The browser flow test needs the running stack (`pnpm services:up`, migrations, then the API, worker, and web app started as CI does) and a Chromium: run `pnpm --filter @relaygrid/web exec playwright install chromium` once, then `pnpm test:e2e`. If the API has a scanner, give the test the same `CLAMAV_ADDRESS` in the environment; CI uses a stand-in (`node apps/worker/dist/testing/fake-clamd.js`).
+The browser flow test needs the running stack (`pnpm services:up`, migrations, then the API, worker, and web app started as CI does) and a Chromium: run `pnpm --filter @relaygrid/web exec playwright install chromium` once, then `pnpm test:e2e`. If the API has a scanner, give the test the same `CLAMAV_ADDRESS` in the environment; CI uses a stand-in (`node apps/worker/dist/testing/fake-clamd.js`). The team journey writes its memberships to the database at `DATABASE_URL`, the Compose one by default.
 
 Copy the relevant application `.env.example` file before adding configuration. The example values are local-development placeholders only; do not commit populated `.env` files.
 
