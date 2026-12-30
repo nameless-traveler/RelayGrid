@@ -40,7 +40,7 @@ Web:
 - The Content-Security-Policy refuses `style` attributes, so style by class. `VisuallyHidden` sets one; give it a class before its first use.
 - A signed-in page and the layout above it both call `requireUser()`, because a layout does not run again between its pages. A retry on an error page calls `router.refresh()` and `reset()`.
 - Keep logic out of `layout.tsx` and `page.tsx`: unit coverage skips them.
-- **Browser flow test:** `apps/web/e2e/*.e2e.ts` drive a stack that is already running, by keyboard only, with an axe scan in light and dark, in Chromium. A new page or flow adds its steps there.
+- **Browser flow test:** `apps/web/e2e/*.e2e.ts` drive a stack that is already running, by keyboard only, with an axe scan in light and dark, in Chromium. A new page or flow adds its steps there. Nothing in the app adds a member, so `members.ts` writes memberships to the database (`DATABASE_URL`, the Compose one by default).
 
 ### Open follow-ups
 
@@ -63,6 +63,7 @@ Security and data:
 
 Behavior:
 
+- No page or route invites a member, changes a role, or removes one: an organization has only its creator ([`NEXT_TASK.md`](NEXT_TASK.md), "Waiting for the owner").
 - Completing a checkpoint is not refused while one it depends on is unfinished; the summary only warns.
 - Initiatives, workstreams, and checkpoints cannot be deleted. A delete of an initiative must lock it before removing its workstreams, or a workstream created at the same moment fails on the foreign key (`500`).
 - Deleting a check removes its review history page; the entries stay in the activity log.
