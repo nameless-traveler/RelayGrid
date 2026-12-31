@@ -74,7 +74,23 @@
   cursor: not-allowed;
 }
 
+/* Read by a screen reader and not seen. A class, because the web app's
+   Content-Security-Policy refuses an inline style. */
+.rg-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .rg-link {
+  box-sizing: border-box;
+  /* A link on a line of its own is 24px to hit (WCAG 2.5.8). Padding on a line
+     of text moves nothing around it. */
+  padding-block: 0.1875rem;
   color: var(--rg-color-accent);
   text-decoration: underline;
   text-underline-offset: 0.2em;

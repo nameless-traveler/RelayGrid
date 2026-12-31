@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test';
 import {
   createOrganization,
   expectAccessible,
+  expectHeadingForScreenReaders,
   expectNoSidewaysScroll,
   openSignInLink,
   requestSignInLink,
@@ -89,12 +90,15 @@ test('a member reads the initiatives page by page, with the keyboard alone and o
     await expect(page.getByText('Initiative 26')).toBeVisible();
     await expect(page.getByText(longName)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Next page' })).toHaveCount(0);
+    // Only the query changed, and the link that was followed is gone.
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     await expectAccessible(page);
 
     await page.getByRole('link', { name: 'First page' }).focus();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`/orgs/${slug}/initiatives`);
     await expect(page.getByRole('listitem')).toHaveCount(25);
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   });
 
   await test.step('a screen 320 pixels wide needs no sideways scroll, even for one long word', async () => {
@@ -227,6 +231,7 @@ test('an owner creates an initiative, then opens and changes it, with the keyboa
       'Dock upgrade',
     );
     await expect(page).toHaveTitle(`Dock upgrade · New ${run} · Relaygrid`);
+    await expectHeadingForScreenReaders(page, 'Edit initiative');
     await expect(page.getByLabel('Status')).toHaveValue('active');
     await expect(page.getByLabel('Start date (optional)')).toHaveValue(
       '2026-02-01',
@@ -415,6 +420,7 @@ test('an owner adds a workstream to an initiative, opens it, and changes it, wit
     );
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Customs');
     await expect(page).toHaveTitle('Customs · Dock upgrade · Relaygrid');
+    await expectHeadingForScreenReaders(page, 'Edit workstream');
     await expect(page.getByLabel('Owner')).not.toHaveValue('');
     await expectAccessible(page);
 
@@ -563,6 +569,7 @@ test('an owner adds a checkpoint, changes it and its status with the keyboard al
     );
     checkpointUrl = new URL(page.url()).pathname;
     await expect(page).toHaveTitle('Scanner installed · Customs · Relaygrid');
+    await expectHeadingForScreenReaders(page, 'Edit checkpoint');
     await expect(page.getByText('There are no dependencies.')).toBeVisible();
     await expect(page.getByLabel(`${email} (${email})`)).toBeChecked();
     await expectAccessible(page);
@@ -760,6 +767,7 @@ test('an owner records readiness checks and a decision, and sees why the work is
     await page.getByRole('link', { name: 'Login works' }).focus();
     await page.keyboard.press('Enter');
     await expect(page).toHaveTitle('Login works · Testing · Relaygrid');
+    await expectHeadingForScreenReaders(page, 'Edit check');
     await page.getByLabel('Tested version or commit').fill('build-12');
     await page
       .getByLabel('What was tested, and the stage of development')
@@ -862,6 +870,7 @@ test('an owner records readiness checks and a decision, and sees why the work is
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       'Which payment provider',
     );
+    await expectHeadingForScreenReaders(page, 'Edit decision');
     await press('Mark decided');
     await expect(said).toHaveText('The decision is marked decided.');
     await expectAccessible(page);
@@ -881,6 +890,8 @@ test('an owner records readiness checks and a decision, and sees why the work is
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(mapUrl);
     await expect(page).toHaveTitle('Delivery map · Launch · Relaygrid');
+    // The link that was followed is gone; focus is on the new page's heading.
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     // Blocked first, with what it waits for.
     await expect(titles).toHaveText(['Testing', 'Development']);
     await expect(list).toContainText('Depends on:');
@@ -912,6 +923,9 @@ test('an owner records readiness checks and a decision, and sees why the work is
     await views.getByRole('link', { name: 'Diagram' }).focus();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`${mapUrl}?view=diagram`);
+    await expect(page).toHaveTitle(
+      'Delivery map (diagram) · Launch · Relaygrid',
+    );
     await expect(
       diagram.getByRole('link', {
         name: 'Testing, Blocked, waits for Development',

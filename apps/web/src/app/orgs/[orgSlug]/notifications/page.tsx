@@ -45,21 +45,24 @@ export default async function NotificationsPage({
       </p>
       <h1>Notifications</h1>
       <InboxList slug={organization.slug} inbox={inbox} />
-      <nav aria-label="Pages">
-        {cursor === undefined ? null : (
-          <NextLink className="rg-link" href={here}>
-            Newest
-          </NextLink>
-        )}
-        {inbox.nextCursor === null ? null : (
-          <NextLink
-            className="rg-link"
-            href={`${here}?after=${encodeURIComponent(inbox.nextCursor)}`}
-          >
-            Older
-          </NextLink>
-        )}
-      </nav>
+      {/* An empty landmark is noise in a screen reader's list of them. */}
+      {cursor === undefined && inbox.nextCursor === null ? null : (
+        <nav aria-label="Pages">
+          {cursor === undefined ? null : (
+            <NextLink className="rg-link" href={here}>
+              Newest
+            </NextLink>
+          )}
+          {inbox.nextCursor === null ? null : (
+            <NextLink
+              className="rg-link"
+              href={`${here}?after=${encodeURIComponent(inbox.nextCursor)}`}
+            >
+              Older
+            </NextLink>
+          )}
+        </nav>
+      )}
       <h2>Choices</h2>
       <NotificationChoicesForm
         slug={organization.slug}

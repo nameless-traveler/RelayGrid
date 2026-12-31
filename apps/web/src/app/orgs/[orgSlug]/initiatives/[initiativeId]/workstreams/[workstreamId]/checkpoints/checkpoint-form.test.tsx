@@ -168,3 +168,20 @@ describe('CheckpointForm', () => {
     expect(screen.getByRole('alert').textContent).toContain('could not save');
   });
 });
+
+describe('the heading of the form', () => {
+  it('names an edit for a screen reader, and is hidden from sight', () => {
+    form(stored);
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Edit checkpoint' })
+        .className,
+    ).toBe('rg-visually-hidden');
+  });
+
+  it('is not there for a new one, whose page is already named', () => {
+    form();
+
+    expect(screen.queryByRole('heading')).toBeNull();
+  });
+});

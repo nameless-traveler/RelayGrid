@@ -128,6 +128,15 @@ describe('RecordActions', () => {
     expect(fetched).toHaveBeenCalledWith('/v1/x/k1', { method: 'DELETE' });
   });
 
+  it('gives focus back to the delete button after “Keep the check”', () => {
+    actions();
+    press('Delete check');
+    screen.getByRole('button', { name: 'Keep the check' }).focus();
+    press('Keep the check');
+
+    expect(document.activeElement?.textContent).toBe('Delete check');
+  });
+
   it('shows the latest after a change made elsewhere', async () => {
     answer(409);
     actions();
@@ -275,5 +284,38 @@ describe('RecordForm', () => {
     fetched.mockRejectedValue(new Error('offline'));
     press('Save changes');
     await alerted(/could not save/);
+  });
+});
+
+describe('the heading of a record form', () => {
+  const shown = (type: 'check' | 'decision', edit: boolean) =>
+    render(
+      <RecordForm
+        type={type}
+        url="/v1/x/r1"
+        backHref="/back"
+        initial={
+          edit ? { title: 'Login', ownerUserId: '', dueDate: '' } : undefined
+        }
+        members={members}
+      />,
+    );
+
+  it.each(['check', 'decision'] as const)(
+    'names the edit of a %s for a screen reader, hidden from sight',
+    (type) => {
+      shown(type, true);
+
+      expect(
+        screen.getByRole('heading', { level: 2, name: `Edit ${type}` })
+          .className,
+      ).toBe('rg-visually-hidden');
+    },
+  );
+
+  it('is not there for a new one, whose page is already named', () => {
+    shown('check', false);
+
+    expect(screen.queryByRole('heading')).toBeNull();
   });
 });

@@ -350,3 +350,20 @@ describe('changing a workstream', () => {
     expect(await screen.findByText('Saved.')).toBeTruthy();
   });
 });
+
+describe('the heading of the form', () => {
+  it('names an edit for a screen reader, and is hidden from sight', () => {
+    edit();
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Edit workstream' })
+        .className,
+    ).toBe('rg-visually-hidden');
+  });
+
+  it('is not there for a new one, whose page is already named', () => {
+    create();
+
+    expect(screen.queryByRole('heading')).toBeNull();
+  });
+});

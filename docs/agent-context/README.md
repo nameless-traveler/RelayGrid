@@ -58,6 +58,8 @@ Behavior:
 - A check is marked passed or failed on its own page only, and deleting it removes its review history page.
 - The web app reads at most 1,000 members. A visitor with one organization is not offered the form for a second; one with several is, on the list at `/orgs`.
 - An error in the root layout shows unstyled, and `/health/ready` does not check object storage.
+- The design system's `VisuallyHidden` hides with an inline style, which the Content-Security-Policy refuses in a server-rendered page, so its text would show. Nothing uses it; use the `rg-visually-hidden` class.
+- A member with no name is listed in the owner and assignee choices as `email (email)`, which a screen reader reads twice.
 
 Tooling:
 
@@ -75,7 +77,7 @@ Nothing has been deployed ([`OPERATIONS.md`](../OPERATIONS.md) says what that le
 - More than one API or worker process, an older release on a newer schema, and the deploy order (worker first).
 - A real virus scanner in CI, and ClamAV on arm64 (the pinned tag has no image).
 - Node 22 on the owner's machine, which has 26.
-- A screen reader, and pages at 200% zoom.
+- A screen reader (the owner's check is pending), and any screen reader but Orca. 200% zoom was checked as a window half as wide in Chromium, not with a browser's zoom control, and no browser but Chromium was driven.
 - `services.sh`, the sandbox path of `real-run`: the owner's machine refuses to run it.
 - A browser look at the sign-in form's text for a refused email, `NODE_ENV=production` for the API, and a virus scanner during the security review.
 

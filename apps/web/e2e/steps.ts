@@ -36,6 +36,32 @@ export async function expectAccessible(page: Page) {
   }
 
   await page.emulateMedia({ colorScheme: 'light' });
+  await expectTargets(page);
+}
+
+/**
+ * Everything to press is at least 24px each way (WCAG 2.5.8). axe lets a small
+ * target pass when nothing is near it; we do not. A tick box is pressed by its
+ * label too.
+ */
+async function expectTargets(page: Page) {
+  const small = await page
+    .locator('a[href], button, input:not([type="hidden"]), select, textarea')
+    .evaluateAll((elements) =>
+      elements.flatMap((element) => {
+        const target = element.matches('[type="checkbox"], [type="radio"]')
+          ? (element.closest('label') ?? element)
+          : element;
+        const { width, height } = target.getBoundingClientRect();
+        const shown = width > 0 && height > 0;
+
+        return shown && (width < 24 || height < 24)
+          ? [`${element.outerHTML.slice(0, 80)} ${width}x${height}`]
+          : [];
+      }),
+    );
+
+  expect(small, 'targets under 24px').toEqual([]);
 }
 
 /** No part of the page needs a sideways scroll (WCAG 1.4.10 reflow). */
@@ -45,6 +71,18 @@ export async function expectNoSidewaysScroll(page: Page) {
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+}
+
+/**
+ * A heading a screen reader can move to and nobody sees: it is in the page, and
+ * its box is one pixel (the policy would refuse an inline style, so this shows
+ * the stylesheet hides it).
+ */
+export async function expectHeadingForScreenReaders(page: Page, name: string) {
+  const heading = page.getByRole('heading', { level: 2, name, exact: true });
+
+  await expect(heading).toHaveCount(1);
+  expect(await heading.boundingBox()).toMatchObject({ width: 1, height: 1 });
 }
 
 /** Ask for a sign-in link with the keyboard alone and wait for the "Check your email" state. */

@@ -137,6 +137,10 @@ export function RecordForm({
 
   return (
     <form onSubmit={onSubmit} noValidate>
+      {/* For a screen reader, which moves by heading; the fields show what this is. */}
+      {initial === undefined ? null : (
+        <h2 className="rg-visually-hidden">Edit {type}</h2>
+      )}
       <TextField
         label="Title"
         name="title"

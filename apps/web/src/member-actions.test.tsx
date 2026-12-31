@@ -32,11 +32,14 @@ afterEach(async () => {
 
 const render = (node: React.ReactNode) => act(async () => root.render(node));
 
+// A button that is pressed has focus, and `click()` alone does not give it.
 const press = (name: string) =>
   act(async () => {
-    [...container.querySelectorAll('button')]
-      .find((one) => one.textContent === name)!
-      .click();
+    const button = [...container.querySelectorAll('button')].find(
+      (one) => one.textContent === name,
+    )!;
+    button.focus();
+    button.click();
   });
 
 const choose = (value: string) =>
@@ -170,6 +173,7 @@ describe('RemoveMember', () => {
 
     await press('Keep them');
     expect(buttons()).toEqual(['Remove from organization']);
+    expect(focused()).toBe('Remove from organization');
   });
 
   it('removes and goes back to the members', async () => {
@@ -188,6 +192,7 @@ describe('RemoveMember', () => {
     await render(member(true));
     await press('Leave organization');
     await press('Stay');
+    expect(focused()).toBe('Leave organization');
     await press('Leave organization');
     await press('Confirm leaving');
 
