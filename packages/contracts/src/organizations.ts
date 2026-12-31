@@ -26,15 +26,40 @@ export const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
  */
 const unprintable = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}\p{Cs}]/u;
 
+/**
+ * Nor what Unicode says to show nothing for (zero-width spaces, soft hyphens,
+ * tag characters, blank letters and the like), as a class. The two joiners and
+ * the variation selectors stay: Persian, some Indian scripts, and emoji need
+ * them.
+ */
+const invisible =
+  /(?!\u200C|\u200D|[\uFE00-\uFE0F]|[\u{E0100}-\u{E01EF}])\p{Default_Ignorable_Code_Point}/u;
+
+/**
+ * Whether anything in the name can be seen: a letter, number, punctuation mark,
+ * or symbol. Joiners, selectors, and the blank Braille pattern alone cannot.
+ */
+const hasVisible = (name: string) =>
+  /[\p{L}\p{N}\p{P}\p{S}]/u.test(
+    name.replace(/\p{Default_Ignorable_Code_Point}|\u2800/gu, ''),
+  );
+
 /** One line: the name goes into emails. */
 export const organizationNameSchema = z
   .string()
   .trim()
   .min(1)
   .max(100)
-  .refine((name) => !unprintable.test(name), {
-    message: 'A name is one line without control characters.',
-  });
+  .refine(
+    (name) =>
+      !unprintable.test(name) &&
+      !invisible.test(name) &&
+      // `min` already refuses an empty name, with a message of its own.
+      (name === '' || hasVisible(name)),
+    {
+      message: 'A name is one line without control or invisible characters.',
+    },
+  );
 
 export const organizationSlugSchema = z
   .string()

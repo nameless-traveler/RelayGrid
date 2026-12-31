@@ -41,13 +41,13 @@ Security and data:
 
 - The `memberships` `UPDATE` policy (migration 0003) checks only the organization. The API never changes another row, but harden it before treating a membership row as proof of identity, as the `activity_events` actor policy does.
 - Responses forwarded from the API get none of the web app's security headers except the API's own `X-Content-Type-Options: nosniff`.
-- An organization's name is shown in invitation emails, so its creator can put text or a link in front of a stranger. The name refuses control characters, separators, and bidi marks, but still accepts zero-width and soft-hyphen characters, tag characters, look-alike letters, and a web address. No database check backs the rule, and the mailer does not check the name again (found by the review of 2026-12-30, [`NEXT_TASK.md`](NEXT_TASK.md)).
+- An organization's name is shown in invitation emails, so its creator can put text or a web address in front of a stranger ([`OPERATIONS.md`](../OPERATIONS.md), "Before the first deployment"). The name refuses control characters, separators, bidi marks, and invisible characters, blank letters included, but two names can still look the same: look-alike letters, joiners and variation selectors inside a name, and a few blank or unseen characters outside Unicode's default-ignorable class (such as the blank Braille pattern) are accepted. No database check backs the rule, the mailer does not check the name again, and a name stored earlier is not checked.
 - The invitation email goes out before the limit of 50 waiting invitations is checked, so under many parallel invites the refused ones have already been mailed (a link that leads nowhere) and used the sender's daily quota.
-- Three invitations to one address, from any organizations, block a fourth for a day, and the refusal (`invitation_address_limit`) tells the sender that others invited it.
+- Three invitations to one address, from any organizations, block a fourth for a day, and the refusal (`invitation_address_limit`) tells the sender that others invited it. Kept by the owner; revisit if it is abused.
 - A removed member's open change stream closes within 3 seconds, not at once; it carries only an opaque version.
 - `POST /api/auth/sign-in/magic-link` with an invalid email answers in Better Auth's own body (`{ message, code }`), not the standard error body. The sign-in form was not checked for showing that text.
 - A check's notes are read by everyone who can see the check, names in them included.
-- A write already on its way when its author's role changes still finishes. A download or upload address already given out works up to 5 minutes, also for a member removed in between (an upload then fails at `complete` and leaves bytes in `incoming/`).
+- A write already on its way when its author's role changes still finishes. A download or upload address already given out works up to 5 minutes, also for a member removed in between (an upload then fails at `complete` and leaves bytes in `incoming/`). The owner keeps the 5 minutes.
 
 Behavior:
 

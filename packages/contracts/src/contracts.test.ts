@@ -149,6 +149,53 @@ describe('createOrganizationBodySchema', () => {
     ).toBe(false);
   });
 
+  // Invisible in the email, so two names can look the same and are not.
+  it.each([
+    ['a soft hyphen', 'Ac\u00ADme'],
+    ['a combining grapheme joiner', 'Ac\u034Fme'],
+    ['a Hangul filler', 'Ac\u3164me'],
+    ['a Mongolian vowel separator', 'Ac\u180Eme'],
+    ['a zero-width space', 'Ac\u200Bme'],
+    ['a word joiner', 'Ac\u2060me'],
+    ['an invisible plus', 'Ac\u2064me'],
+    ['a deprecated format character', 'Ac\u206Ame'],
+    ['a byte order mark', 'Ac\uFEFFme'],
+    ['the first tag character', 'Acme\u{E0000}'],
+    ['a tag letter', 'Acme\u{E0041}'],
+    ['the last tag character', 'Acme\u{E007F}'],
+  ])('refuses %s', (_, name) => {
+    expect(
+      createOrganizationBodySchema.safeParse({ name, slug: 'acme' }).success,
+    ).toBe(false);
+  });
+
+  it.each([
+    [
+      'a Persian name with a non-joiner',
+      '\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u06CC\u0645',
+    ],
+    ['a family emoji', 'Team \u{1F468}\u200D\u{1F469}\u200D\u{1F467}'],
+    ['the first variation selector', 'Acme \u2764\uFE00'],
+    ['the emoji variation selector', 'Acme \u2764\uFE0F'],
+    ['the first ideographic selector', '\u845B\u{E0100}'],
+    ['the last ideographic selector', '\u845B\u{E01EF}'],
+  ])('accepts %s', (_, name) => {
+    expect(
+      createOrganizationBodySchema.safeParse({ name, slug: 'acme' }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ['only joiners', '\u200C\u200D'],
+    ['only variation selectors', '\uFE0F\u{E0100}'],
+    ['only joiners and spaces', '\u200D \u200D'],
+    ['only the blank Braille pattern', '\u2800\u2800'],
+  ])('refuses a name with %s', (_, name) => {
+    expect(
+      createOrganizationBodySchema.safeParse({ name, slug: 'acme' }).success,
+    ).toBe(false);
+  });
+
   const valid = { name: 'Acme', slug: 'acme' };
 
   it('trims the name', () => {

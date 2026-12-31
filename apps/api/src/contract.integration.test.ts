@@ -300,6 +300,22 @@ describe('API responses match @relaygrid/contracts', () => {
     ).toBe(true);
   });
 
+  it('refuses an organization name with an invisible character', async () => {
+    const refused = await world.request('loner', {
+      method: 'POST',
+      url: '/v1/orgs',
+      payload: { name: 'Ac\u200Bme', slug: 'invisible-co' },
+    });
+
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json()).toMatchObject({
+      error: {
+        code: 'validation_failed',
+        fields: [{ path: 'name', code: 'invalid' }],
+      },
+    });
+  });
+
   it('describes a page of members and its cursor', async () => {
     const first = await world.request('ada', {
       url: `/v1/orgs/${world.acme.slug}/members?limit=2`,
