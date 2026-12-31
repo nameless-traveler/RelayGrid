@@ -22,9 +22,11 @@ export const slugPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /**
  * What a name may not hold: control characters, line and paragraph separators,
- * marks that reverse the direction of text, and half a character.
+ * marks that reverse the direction of text, half a character, soft hyphens,
+ * zero-width characters (the joiners too), and tag characters.
  */
-const unprintable = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}\p{Cs}]/u;
+const unprintable =
+  /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}\p{Cs}\u00AD\u180E\u200B-\u200D\u2060-\u2064\uFEFF\u{E0000}-\u{E007F}]/u;
 
 /** One line: the name goes into emails. */
 export const organizationNameSchema = z
@@ -33,7 +35,7 @@ export const organizationNameSchema = z
   .min(1)
   .max(100)
   .refine((name) => !unprintable.test(name), {
-    message: 'A name is one line without control characters.',
+    message: 'A name is one line without control or invisible characters.',
   });
 
 export const organizationSlugSchema = z

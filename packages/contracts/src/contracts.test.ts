@@ -149,6 +149,25 @@ describe('createOrganizationBodySchema', () => {
     ).toBe(false);
   });
 
+  // Invisible in the email, so two names can look the same and are not.
+  it.each([
+    ['a soft hyphen', 'Ac\u00ADme'],
+    ['a Mongolian vowel separator', 'Ac\u180Eme'],
+    ['a zero-width space', 'Ac\u200Bme'],
+    ['a zero-width non-joiner', 'Ac\u200Cme'],
+    ['a zero-width joiner', 'Ac\u200Dme'],
+    ['a word joiner', 'Ac\u2060me'],
+    ['an invisible plus', 'Ac\u2064me'],
+    ['a byte order mark', 'Ac\uFEFFme'],
+    ['the first tag character', 'Acme\u{E0000}'],
+    ['a tag letter', 'Acme\u{E0041}'],
+    ['the last tag character', 'Acme\u{E007F}'],
+  ])('refuses %s', (_, name) => {
+    expect(
+      createOrganizationBodySchema.safeParse({ name, slug: 'acme' }).success,
+    ).toBe(false);
+  });
+
   const valid = { name: 'Acme', slug: 'acme' };
 
   it('trims the name', () => {

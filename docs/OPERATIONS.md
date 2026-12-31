@@ -8,6 +8,7 @@ These are gaps in the product. Close them before real users arrive.
 
 - **Error reports and traces have never reached a real Sentry project or collector.**
 - **Mail has never gone through a real provider.** Login and TLS were tried against a local server.
+- **Decide whether an organization name may hold a web address.** Today it may, and the name is shown in invitation emails, which anyone who creates an organization can send to strangers ([`DECISIONS.md`](DECISIONS.md), "RG-011").
 
 ## What runs
 

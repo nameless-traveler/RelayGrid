@@ -12,8 +12,8 @@ Security review of 2026-12-30 (invitations, members, organization list; one sub-
 
 One branch and one pull request each, in this order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md).
 
-1. `rg-010/release-review-security` (**in review**): a security review, invitations and members included. Start from [`README.md`](README.md) ("Open follow-ups" and "Never verified") and [`OPERATIONS.md`](../OPERATIONS.md) ("Before the first deployment").
-2. `rg-010/release-review-accessibility` (**next**): an accessibility pass, with the keyboard, a screen reader, and 200% zoom.
+1. `rg-010/owner-answers` (**in review**): the owner's answers to the security review: invisible characters in organization names are refused, and the 5-minute addresses and the invitation limit stay.
+2. `rg-010/release-review-accessibility` (**next** once the one above is merged): an accessibility pass, with the keyboard, a screen reader, and 200% zoom. Check what can be checked here, and give the owner short steps for the rest, such as the screen reader.
 
 ## Waiting for the owner
 
