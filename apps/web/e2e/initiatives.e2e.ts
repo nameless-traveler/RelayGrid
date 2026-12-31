@@ -881,6 +881,8 @@ test('an owner records readiness checks and a decision, and sees why the work is
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(mapUrl);
     await expect(page).toHaveTitle('Delivery map · Launch · Relaygrid');
+    // The link that was followed is gone; focus is on the new page's heading.
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     // Blocked first, with what it waits for.
     await expect(titles).toHaveText(['Testing', 'Development']);
     await expect(list).toContainText('Depends on:');
@@ -912,6 +914,9 @@ test('an owner records readiness checks and a decision, and sees why the work is
     await views.getByRole('link', { name: 'Diagram' }).focus();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`${mapUrl}?view=diagram`);
+    await expect(page).toHaveTitle(
+      'Delivery map (diagram) · Launch · Relaygrid',
+    );
     await expect(
       diagram.getByRole('link', {
         name: 'Testing, Blocked, waits for Development',

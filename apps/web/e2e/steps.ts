@@ -36,6 +36,32 @@ export async function expectAccessible(page: Page) {
   }
 
   await page.emulateMedia({ colorScheme: 'light' });
+  await expectTargets(page);
+}
+
+/**
+ * Everything to press is at least 24px each way (WCAG 2.5.8). axe lets a small
+ * target pass when nothing is near it; we do not. A tick box is pressed by its
+ * label too.
+ */
+async function expectTargets(page: Page) {
+  const small = await page
+    .locator('a[href], button, input:not([type="hidden"]), select, textarea')
+    .evaluateAll((elements) =>
+      elements.flatMap((element) => {
+        const target = element.matches('[type="checkbox"], [type="radio"]')
+          ? (element.closest('label') ?? element)
+          : element;
+        const { width, height } = target.getBoundingClientRect();
+        const shown = width > 0 && height > 0;
+
+        return shown && (width < 24 || height < 24)
+          ? [`${element.outerHTML.slice(0, 80)} ${width}x${height}`]
+          : [];
+      }),
+    );
+
+  expect(small, 'targets under 24px').toEqual([]);
 }
 
 /** No part of the page needs a sideways scroll (WCAG 1.4.10 reflow). */

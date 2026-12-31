@@ -54,6 +54,8 @@ export function RecordActions({
   const alert = useRef<HTMLParagraphElement>(null);
   const message = useRef<HTMLParagraphElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
+  /** The delete button takes focus back after "Keep the …", which goes away. */
+  const kept = useRef(false);
 
   useEffect(() => {
     if (failure !== undefined) {
@@ -181,12 +183,27 @@ export function RecordActions({
             <Button ref={confirm} type="button" onClick={() => send('delete')}>
               Confirm delete
             </Button>
-            <Button type="button" onClick={() => setConfirming(false)}>
+            <Button
+              type="button"
+              onClick={() => {
+                kept.current = true;
+                setConfirming(false);
+              }}
+            >
               Keep the {noun}
             </Button>
           </>
         ) : (
-          <Button type="button" onClick={() => setConfirming(true)}>
+          <Button
+            ref={(button) => {
+              if (button && kept.current) {
+                kept.current = false;
+                button.focus();
+              }
+            }}
+            type="button"
+            onClick={() => setConfirming(true)}
+          >
             Delete {noun}
           </Button>
         )}

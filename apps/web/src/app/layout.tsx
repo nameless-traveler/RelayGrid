@@ -4,6 +4,8 @@ import './globals.css';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
+import { RouteFocus } from '../route-focus';
+
 export const metadata: Metadata = {
   title: { default: 'Relaygrid', template: '%s · Relaygrid' },
   description:
@@ -18,7 +20,10 @@ export const dynamic = 'force-dynamic';
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        <RouteFocus />
+      </body>
     </html>
   );
 }

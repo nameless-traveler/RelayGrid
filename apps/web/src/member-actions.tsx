@@ -146,6 +146,8 @@ export function RemoveMember({
   const [sending, setSending] = useState(false);
   const alert = useRef<HTMLParagraphElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
+  /** The first button takes focus back after the second thoughts one. */
+  const kept = useRef(false);
 
   useEffect(() => {
     if (failure !== undefined) alert.current?.focus();
@@ -195,12 +197,27 @@ export function RemoveMember({
             <Button ref={confirm} type="button" onClick={remove}>
               {self ? 'Confirm leaving' : 'Confirm removal'}
             </Button>
-            <Button type="button" onClick={() => setConfirming(false)}>
+            <Button
+              type="button"
+              onClick={() => {
+                kept.current = true;
+                setConfirming(false);
+              }}
+            >
               {self ? 'Stay' : 'Keep them'}
             </Button>
           </>
         ) : (
-          <Button type="button" onClick={() => setConfirming(true)}>
+          <Button
+            ref={(button) => {
+              if (button && kept.current) {
+                kept.current = false;
+                button.focus();
+              }
+            }}
+            type="button"
+            onClick={() => setConfirming(true)}
+          >
             {self ? 'Leave organization' : 'Remove from organization'}
           </Button>
         )}

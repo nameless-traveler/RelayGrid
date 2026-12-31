@@ -128,6 +128,14 @@ describe('RecordActions', () => {
     expect(fetched).toHaveBeenCalledWith('/v1/x/k1', { method: 'DELETE' });
   });
 
+  it('gives focus back to the delete button after “Keep the check”', () => {
+    actions();
+    press('Delete check');
+    press('Keep the check');
+
+    expect(document.activeElement?.textContent).toBe('Delete check');
+  });
+
   it('shows the latest after a change made elsewhere', async () => {
     answer(409);
     actions();

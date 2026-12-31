@@ -170,6 +170,7 @@ describe('RemoveMember', () => {
 
     await press('Keep them');
     expect(buttons()).toEqual(['Remove from organization']);
+    expect(focused()).toBe('Remove from organization');
   });
 
   it('removes and goes back to the members', async () => {
@@ -188,6 +189,7 @@ describe('RemoveMember', () => {
     await render(member(true));
     await press('Leave organization');
     await press('Stay');
+    expect(focused()).toBe('Leave organization');
     await press('Leave organization');
     await press('Confirm leaving');
 

@@ -29,11 +29,15 @@ interface Props {
 
 export async function generateMetadata({
   params,
-}: Pick<Props, 'params'>): Promise<Metadata> {
+  searchParams,
+}: Props): Promise<Metadata> {
   const { orgSlug, initiativeId } = await params;
   const { initiative } = await fetchDeliveryMap(orgSlug, initiativeId);
+  // Each view says which it is, so that a change of view can be told apart.
+  const view = viewFromSearch(await searchParams);
+  const name = view === 'list' ? 'Delivery map' : `Delivery map (${view})`;
 
-  return { title: `Delivery map · ${initiative.name}` };
+  return { title: `${name} · ${initiative.name}` };
 }
 
 export default async function MapPage({ params, searchParams }: Props) {

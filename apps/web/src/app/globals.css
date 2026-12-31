@@ -33,6 +33,11 @@ h2 {
   font-size: var(--rg-font-size-lg);
 }
 
+/* The browser draws this one 21px high (WCAG 2.5.8). */
+input[type='file'] {
+  min-height: var(--rg-target-min);
+}
+
 form {
   display: flex;
   flex-direction: column;
