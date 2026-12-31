@@ -116,8 +116,12 @@ export function psql(sql) {
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
     const { username, pathname } = new URL(OWNER_URL);
+    // `apps.sh start --own` names its container; else the Compose one.
+    const own = process.env.RG_PG_CONTAINER;
     return run('docker', [
-      ...['compose', '--file', COMPOSE_FILE, 'exec', '-T', 'postgres'],
+      ...(own
+        ? ['exec', own]
+        : ['compose', '--file', COMPOSE_FILE, 'exec', '-T', 'postgres']),
       ...['psql', '-U', username, '-d', pathname.slice(1), ...query],
     ]);
   }

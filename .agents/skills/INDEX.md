@@ -4,6 +4,7 @@ One line per skill. Open only the one that matches your task; do not read the ot
 
 ## delivery
 
+- [`handoff`](delivery/handoff/SKILL.md): hand over to a new session: what to write down and where, what to trim, and a check that everything named exists. Use when the owner asks for a handoff.
 - [`pr-link`](delivery/pr-link/SKILL.md): patch delivery only: the one-line prefilled pull request link.
 - [`clean-gate`](delivery/clean-gate/SKILL.md): patch delivery only, sandbox only: the gate on a clean checkout.
 
