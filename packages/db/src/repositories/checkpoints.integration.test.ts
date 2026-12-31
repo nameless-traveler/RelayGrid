@@ -509,6 +509,28 @@ describe('checkpoint repository (as the runtime role)', () => {
       expect(await writtenFor(checkpoint.id)).toEqual(before);
     });
 
+    it('refuses a merge that would name more people than allowed, and writes nothing', async () => {
+      const checkpoint = await created({
+        title: 'Full house',
+        assigneeUserIds: [ids.ben],
+      });
+      const before = await writtenFor(checkpoint.id);
+
+      // The caller read an empty list and ticked cy; ben was added since.
+      const result = await repository.update(acting('ada'), checkpoint.id, {
+        assigneeUserIds: [ids.cy],
+        expected: { assigneeUserIds: [] },
+        maxAssignees: 1,
+      });
+
+      expect(result).toEqual({
+        ok: false,
+        reason: 'invalid',
+        problems: ['too_many_assignees'],
+      });
+      expect(await writtenFor(checkpoint.id)).toEqual(before);
+    });
+
     it('keeps an assignee who has since left unless the list drops them', async () => {
       const checkpoint = await created({
         title: 'Left later',

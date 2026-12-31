@@ -65,6 +65,10 @@ A cursor only says where to resume. It is not signed and never carries an organi
 
 Test a new list with a tie in the sort column that straddles a page boundary, and with an email or id order that contradicts the name order, as `organizations.integration.test.ts` does.
 
+## Changes by two people
+
+An update of a delivery record takes an optional `expected`: the value each changed field had when the caller read it. The repository compares it under the row lock ([`concurrent-edit.ts`](../packages/db/src/repositories/concurrent-edit.ts)) and answers `409 changed_elsewhere`, naming the fields, when someone else changed one since. Nothing is written then. A list of assignees is merged instead: only what the caller added or removed is applied. A delete that can lose someone's change takes `?unchangedSince=<updatedAt>`. A new record with an edit form does the same.
+
 ## Changing data and emitting events
 
 Every business mutation records a domain event in the same transaction as the change ([ADR 0001](adr/0001-use-transactional-outbox.md), [ADR 0008](adr/0008-outbox-table-relay-access-and-retention.md)). Use `withOutbox` from `@relaygrid/db` in the repository or use case:

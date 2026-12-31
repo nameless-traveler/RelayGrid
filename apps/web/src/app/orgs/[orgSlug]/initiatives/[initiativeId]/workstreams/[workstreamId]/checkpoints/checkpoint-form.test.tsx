@@ -98,7 +98,10 @@ describe('CheckpointForm', () => {
       '/v1/orgs/acme/checkpoints/c1',
       expect.objectContaining({
         method: 'PATCH',
-        body: JSON.stringify({ assigneeUserIds: [] }),
+        body: JSON.stringify({
+          assigneeUserIds: [],
+          expected: { assigneeUserIds: [gone] },
+        }),
       }),
     );
     expect(screen.getByRole('status').textContent).toBe('Saved.');

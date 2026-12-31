@@ -98,6 +98,7 @@ export default async function DecisionPage({ params }: Props) {
             noun="decision"
             backHref={back}
             commands={decisionCommandsFor(decision.state)}
+            updatedAt={decision.updatedAt}
           />
           <RecordForm
             key={decision.id}

@@ -1108,6 +1108,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/ChangedElsewhere"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
@@ -1368,6 +1371,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/ChangedElsewhere"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
@@ -1627,6 +1633,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ChangedElsewhere"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -2276,6 +2285,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/ChangedElsewhere"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
@@ -2303,6 +2315,16 @@
           },
           {
             "$ref": "#/components/parameters/CheckId"
+          },
+          {
+            "name": "unchangedSince",
+            "in": "query",
+            "required": false,
+            "description": "The `updatedAt` you first saw. The delete is refused (`changed_elsewhere`) when someone else has changed the record since.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
           }
         ],
         "responses": {
@@ -2314,6 +2336,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
           },
@@ -2322,6 +2347,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ChangedElsewhere"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -2747,6 +2775,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/ChangedElsewhere"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
@@ -2774,6 +2805,16 @@
           },
           {
             "$ref": "#/components/parameters/DecisionId"
+          },
+          {
+            "name": "unchangedSince",
+            "in": "query",
+            "required": false,
+            "description": "The `updatedAt` you first saw. The delete is refused (`changed_elsewhere`) when someone else has changed the record since.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
           }
         ],
         "responses": {
@@ -2785,6 +2826,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
           },
@@ -2793,6 +2837,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ChangedElsewhere"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -6416,6 +6463,35 @@
               "format": "uuid"
             },
             "description": "The `userId`s of the active members of the organization who are responsible for the checkpoint, at most 25, each once. The whole list is the new set."
+          },
+          "expected": {
+            "description": "What each value was when you read it. A change to a field that someone else has changed since is refused (`changed_elsewhere`), and nothing is written. Leave it out to write whatever is there.",
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "dueDate": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "assigneeUserIds": {
+                "maxItems": 25,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false
@@ -6451,6 +6527,38 @@
                 "type": "null"
               }
             ]
+          },
+          "expected": {
+            "description": "What each value was when you read it. A change to a field that someone else has changed since is refused (`changed_elsewhere`), and nothing is written. Leave it out to write whatever is there.",
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "ownerUserId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dueDate": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false
@@ -6502,6 +6610,52 @@
                 "type": "null"
               }
             ]
+          },
+          "expected": {
+            "description": "What each value was when you read it. A change to a field that someone else has changed since is refused (`changed_elsewhere`), and nothing is written. Leave it out to write whatever is there.",
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "status": {
+                "$ref": "#/components/schemas/InitiativeStatus"
+              },
+              "startDate": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dueDate": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ownerUserId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false
@@ -6559,6 +6713,27 @@
               }
             ],
             "description": "The `userId` of an active member of the organization, or null."
+          },
+          "expected": {
+            "description": "What each value was when you read it. A change to a field that someone else has changed since is refused (`changed_elsewhere`), and nothing is written. Leave it out to write whatever is there.",
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "ownerUserId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false
@@ -6582,6 +6757,27 @@
                 "type": "null"
               }
             ]
+          },
+          "expected": {
+            "description": "What each value was when you read it. A change to a field that someone else has changed since is refused (`changed_elsewhere`), and nothing is written. Leave it out to write whatever is there.",
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "ownerUserId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false
@@ -6949,6 +7145,28 @@
               "error": {
                 "code": "invalid_status_change",
                 "message": "The checkpoint is cancelled, so that change does not apply.",
+                "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+              }
+            }
+          }
+        }
+      },
+      "ChangedElsewhere": {
+        "description": "Someone else changed this after the caller read it (`changed_elsewhere`). Nothing was written; `fields` names the clashes of an update.",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            },
+            "example": {
+              "error": {
+                "code": "changed_elsewhere",
+                "message": "Someone else changed this since you read it. Nothing was changed.",
                 "correlationId": "0f8fad5b-d9cb-469f-a165-70867728950e"
               }
             }

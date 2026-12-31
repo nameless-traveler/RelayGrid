@@ -14,6 +14,18 @@ import {
   type RecordType,
   type RecordValues,
 } from './record-form';
+import { SaveClash } from './changed-elsewhere';
+import {
+  dateWords,
+  formValues,
+  ownerWords,
+  readConflict,
+  recordIn,
+  theirLines,
+  useConflict,
+  usedTheirs,
+  withExpected,
+} from './concurrent-edit';
 import { useEditedRecord } from './edited-record';
 
 /**
@@ -39,6 +51,7 @@ export function RecordForm({
   const edited = useEditedRecord(initial ?? emptyRecord);
   const { values, setSaved, setValues } = edited;
   const saved = initial === undefined ? undefined : edited.saved;
+  const { conflict, setConflict, keepMine, takeTheirs } = useConflict(edited);
   const [problems, setProblems] = useState<RecordProblems>({});
   const [failure, setFailure] = useState<Failure | undefined>();
   const [notice, setNotice] = useState<string | undefined>();
@@ -78,14 +91,19 @@ export function RecordForm({
     }
   }
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    void save(saved);
+  }
 
+  /** Saves what differs from `baseline`, the values the changes were made from. */
+  async function save(baseline: RecordValues | undefined) {
     if (sending) {
       return;
     }
 
-    const checked = checkRecord(type, saved, values);
+    setConflict(undefined);
+    const checked = checkRecord(type, baseline, values);
     setFailure(undefined);
     setNotice(undefined);
     setProblems({});
@@ -104,17 +122,40 @@ export function RecordForm({
 
     try {
       const response = await fetch(url, {
-        method: saved === undefined ? 'POST' : 'PATCH',
+        method: baseline === undefined ? 'POST' : 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(checked.body),
+        body: JSON.stringify(
+          baseline === undefined
+            ? checked.body
+            : withExpected(checked.body, baseline),
+        ),
       });
+      const key = type === 'check' ? 'readinessCheck' : 'decision';
+      const clash = await readConflict(response, url, key, values);
+
+      if (clash === 'unreadable') {
+        setFailure('unavailable');
+        return;
+      }
+
+      if (clash !== undefined) {
+        setConflict(clash);
+        // The fields the member has not touched show the latest.
+        router.refresh();
+        return;
+      }
+
       const outcome = await recordOutcome(
         response,
         saved === undefined ? 201 : 200,
       );
 
       if (outcome.kind === 'saved' && saved !== undefined) {
-        const next = { ...values, title: values.title.trim() };
+        // What is stored, which may hold someone else's other changes too.
+        const record = await recordIn(response, key);
+        const next = record
+          ? formValues(values, record)
+          : { ...values, title: values.title.trim() };
         setSaved(next);
         setValues(next);
         setNotice('Saved.');
@@ -170,6 +211,21 @@ export function RecordForm({
           error={problems.dueDate}
         />
       ) : null}
+      {conflict === undefined ? null : (
+        <SaveClash
+          about={conflict}
+          lines={theirLines(conflict, {
+            title: { label: 'Title' },
+            ownerUserId: { label: 'Owner', text: ownerWords(members) },
+            dueDate: { label: 'Due date', text: dateWords },
+          })}
+          onKeepMine={() => void save(keepMine())}
+          onUseTheirs={() => {
+            takeTheirs();
+            setNotice(usedTheirs);
+          }}
+        />
+      )}
       {failure !== undefined ? (
         <FormError ref={alert} tabIndex={-1}>
           {failureText(failure)}

@@ -604,8 +604,52 @@ describe('checkpoint routes', () => {
       expect(checkpoints.update).toHaveBeenCalledExactlyOnceWith(
         context,
         berth.id,
-        { title: 'Quay ready', dueDate: null, assigneeUserIds: [colleague] },
+        {
+          title: 'Quay ready',
+          dueDate: null,
+          assigneeUserIds: [colleague],
+          maxAssignees: 25,
+        },
       );
+    });
+
+    it('answers 409 naming what someone else changed, and 400 to a merged list over the limit', async () => {
+      const update = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          reason: 'changed_elsewhere',
+          fields: ['title'],
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          reason: 'invalid',
+          problems: ['too_many_assignees'],
+        });
+      const server = createServer(createFakeCheckpoints({ update }), {
+        role: 'owner',
+      });
+      const patch = () =>
+        server.inject({
+          method: 'PATCH',
+          url: oneUrl,
+          payload: { title: 'Mine', expected: { title: 'Old' } },
+        });
+
+      const clash = await patch();
+      expect(clash.statusCode).toBe(409);
+      expect(clash.json()).toMatchObject({
+        error: {
+          code: 'changed_elsewhere',
+          fields: [{ path: 'title', code: 'changed_elsewhere' }],
+        },
+      });
+
+      const over = await patch();
+      expect(over.statusCode).toBe(400);
+      expect(over.json()).toMatchObject({
+        error: { fields: [{ path: 'assigneeUserIds', code: 'too_big' }] },
+      });
     });
 
     it.each(['contributor', 'viewer'] as const)(

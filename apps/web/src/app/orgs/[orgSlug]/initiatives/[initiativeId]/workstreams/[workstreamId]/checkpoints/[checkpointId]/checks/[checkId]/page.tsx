@@ -134,6 +134,7 @@ export default async function CheckPage({ params, searchParams }: Props) {
           commands={checkCommands(check.outcome).filter(
             (command) => manages || command.records,
           )}
+          updatedAt={check.updatedAt}
           canDelete={manages}
         />
       ) : null}

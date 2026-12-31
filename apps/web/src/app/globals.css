@@ -145,6 +145,15 @@ nav a,
   gap: var(--rg-space-3);
 }
 
+/* Someone else changed the same thing: what is there now, and the choice. */
+.changed-elsewhere {
+  align-self: stretch;
+  margin-bottom: var(--rg-space-4);
+  padding: var(--rg-space-3) var(--rg-space-4);
+  border: 2px solid var(--rg-color-danger);
+  border-radius: var(--rg-radius);
+}
+
 /* One initiative, read only: a term and its value on each line, wrapping on a narrow screen. */
 .initiative-facts {
   margin: 0 0 var(--rg-space-6);

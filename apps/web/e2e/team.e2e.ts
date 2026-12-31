@@ -388,6 +388,37 @@ test('a team: a contributor and a viewer see and do only what their role allows,
       owner.getByRole('list', { name: 'Review history' }),
     ).toContainText(`Reviewed by ${contributorEmail}`);
 
+    // The contributor records another result while the owner has it open.
+    const again = await contributor.request.post(
+      `${api}/readiness-checks/${microphones}/pass`,
+      { data: { testedVersion: 'build-8' } },
+    );
+    expect(again.status()).toBe(200);
+    await press(owner, 'Delete check');
+    await expect(
+      owner.getByRole('button', { name: 'Confirm delete' }),
+    ).toBeFocused();
+    await owner.keyboard.press('Enter');
+    const warning = owner
+      .getByRole('alert')
+      .filter({ hasText: 'Someone else changed this check' });
+    await expect(warning).toBeFocused();
+    await expect(warning).toContainText('it was not deleted');
+    await expectAccessible(owner);
+    await expectReflows(owner);
+    await owner.keyboard.press('Tab');
+    await expect(
+      owner.getByRole('button', { name: 'Delete anyway' }),
+    ).toBeFocused();
+    await owner.keyboard.press('Tab');
+    await expect(
+      owner.getByRole('button', { name: 'Keep the check' }),
+    ).toBeFocused();
+    await owner.keyboard.press('Enter');
+    await expect(
+      owner.getByRole('button', { name: 'Delete check' }),
+    ).toBeFocused();
+
     await owner.goto(riggingUrl);
     await press(owner, 'Complete');
     await expect(owner.getByRole('status').first()).toHaveText(

@@ -11,6 +11,7 @@ import {
   memberships,
   workstreams,
 } from '../schema.js';
+import { changedElsewhere, oneSpelling } from './concurrent-edit.js';
 
 import { findActiveMembershipId, lockMembership } from './active-membership.js';
 
@@ -52,6 +53,8 @@ export type CreateWorkstreamResult =
 export interface WorkstreamChanges {
   readonly name?: string | undefined;
   readonly ownerUserId?: string | null | undefined;
+  /** What each value was when the caller read it (see `concurrent-edit.ts`). */
+  readonly expected?: Omit<WorkstreamChanges, 'expected'> | undefined;
 }
 
 export type UpdateWorkstreamResult =
@@ -60,6 +63,12 @@ export type UpdateWorkstreamResult =
       readonly ok: false;
       readonly reason: 'invalid';
       readonly problems: readonly WorkstreamProblem[];
+    }
+  // Someone else changed these since the caller read them; nothing is written.
+  | {
+      readonly ok: false;
+      readonly reason: 'changed_elsewhere';
+      readonly fields: readonly string[];
     }
   // There is no such workstream in that initiative of the organization.
   | { readonly ok: false; readonly reason: 'not_found' }
@@ -293,6 +302,20 @@ export function createWorkstreamRepository(db: Database): WorkstreamRepository {
 
           if (!current) {
             return { ok: false, reason: 'not_found' };
+          }
+
+          const clashes = changedElsewhere(
+            current,
+            { ...changes, ownerUserId: oneSpelling(changes.ownerUserId) },
+            changes.expected && {
+              ...changes.expected,
+              ownerUserId: oneSpelling(changes.expected.ownerUserId),
+            },
+            ['name', 'ownerUserId'],
+          );
+
+          if (clashes.length > 0) {
+            return { ok: false, reason: 'changed_elsewhere', fields: clashes };
           }
 
           const next = {

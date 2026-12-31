@@ -1,6 +1,7 @@
 import {
   createDecisionBodySchema,
   createReadinessCheckBodySchema,
+  deleteRecordQuerySchema,
   decisionCommands,
   readinessCheckCommands,
   readinessResultBodySchema,
@@ -12,11 +13,12 @@ import { z } from 'zod';
 
 import { readEventKey } from '../activity/cursor.js';
 import {
+  type ApiError,
+  changedElsewhere,
   conflict,
   forbidden,
   notFound,
   validationFailed,
-  type ApiError,
 } from '../http/errors.js';
 import { buildPage, parsePage } from '../http/pagination.js';
 import { readIdParam } from '../http/params.js';
@@ -31,6 +33,7 @@ import {
   type ReadinessCheckService,
   type RecordCommandResult,
   type RecordRepository,
+  type RemoveRecordResult,
   type SaveRecordResult,
 } from './port.js';
 
@@ -86,7 +89,9 @@ function contextOf(request: FastifyRequest) {
 /** The error a refused write turns into; `missing` says what was not found. */
 function refusal(
   result: Extract<
-    SaveRecordResult<unknown> | RecordCommandResult<unknown>,
+    | SaveRecordResult<unknown>
+    | RecordCommandResult<unknown>
+    | RemoveRecordResult,
     { ok: false }
   >,
   noun: string,
@@ -97,6 +102,8 @@ function refusal(
       return notFound('Organization not found.');
     case 'not_found':
       return notFound(`${missing} not found.`);
+    case 'changed_elsewhere':
+      return changedElsewhere(result.fields);
     case 'invalid':
       return validationFailed([
         { path: 'ownerUserId', code: 'not_active_member' },
@@ -209,7 +216,9 @@ function registerRecordRoutes<
   });
 
   scope.delete(oneUrl, write, async (request, reply) => {
-    const result = await service.remove(contextOf(request), readId(request));
+    const id = readId(request);
+    const query = parseRequest(deleteRecordQuerySchema, request.query);
+    const result = await service.remove(contextOf(request), id, query);
 
     if (!result.ok) {
       throw refusal(result, noun, noun);

@@ -19,6 +19,17 @@ import {
   emptyWorkstream,
   type WorkstreamValues,
 } from '../../../../../../workstream-form';
+import { SaveClash } from '../../../../../../changed-elsewhere';
+import {
+  formValues,
+  ownerWords,
+  readConflict,
+  recordIn,
+  theirLines,
+  useConflict,
+  usedTheirs,
+  withExpected,
+} from '../../../../../../concurrent-edit';
 import { useEditedRecord } from '../../../../../../edited-record';
 
 /**
@@ -42,9 +53,9 @@ export function WorkstreamForm({
   members: readonly OwnerChoice[];
 }) {
   const router = useRouter();
-  const { saved, values, setSaved, setValues } = useEditedRecord(
-    workstream?.initial ?? emptyWorkstream,
-  );
+  const edited = useEditedRecord(workstream?.initial ?? emptyWorkstream);
+  const { saved, values, setSaved, setValues } = edited;
+  const { conflict, setConflict, keepMine, takeTheirs } = useConflict(edited);
   const [problems, setProblems] = useState<FieldProblems>({});
   const [failure, setFailure] = useState<Failure | undefined>();
   const [notice, setNotice] = useState<string | undefined>();
@@ -75,17 +86,22 @@ export function WorkstreamForm({
     (firstProblem(found) === 'name' ? nameInput : ownerInput).current?.focus();
   }
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    void save(saved);
+  }
 
+  /** Saves what differs from `baseline`, the values the changes were made from. */
+  async function save(baseline: typeof saved) {
     if (sending) {
       return;
     }
 
+    setConflict(undefined);
     const checked =
       workstream === undefined
         ? checkNewWorkstream(values)
-        : checkWorkstreamChanges(saved, values);
+        : checkWorkstreamChanges(baseline, values);
 
     if (checked.kind === 'nothing') {
       setFailure(undefined);
@@ -107,16 +123,33 @@ export function WorkstreamForm({
 
     try {
       const list = `/v1/orgs/${encodeURIComponent(slug)}/initiatives/${encodeURIComponent(initiativeId)}/workstreams`;
-      const response = await fetch(
+      const url =
         workstream === undefined
           ? list
-          : `${list}/${encodeURIComponent(workstream.id)}`,
-        {
-          method: workstream === undefined ? 'POST' : 'PATCH',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(checked.body),
-        },
-      );
+          : `${list}/${encodeURIComponent(workstream.id)}`;
+      const response = await fetch(url, {
+        method: workstream === undefined ? 'POST' : 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(
+          workstream === undefined
+            ? checked.body
+            : withExpected(checked.body, baseline),
+        ),
+      });
+      const clash = await readConflict(response, url, 'workstream', values);
+
+      if (clash === 'unreadable') {
+        setFailure('unavailable');
+        return;
+      }
+
+      if (clash !== undefined) {
+        setConflict(clash);
+        // The fields the member has not touched show the latest.
+        router.refresh();
+        return;
+      }
+
       const outcome = await outcomeFromResponse(
         response,
         workstream === undefined ? 201 : 200,
@@ -124,8 +157,11 @@ export function WorkstreamForm({
       );
 
       if (outcome.kind === 'saved' && checked.kind === 'change') {
-        setSaved(checked.next);
-        setValues(checked.next);
+        // What is stored, which may hold someone else's other changes too.
+        const record = await recordIn(response, 'workstream');
+        const next = record ? formValues(values, record) : checked.next;
+        setSaved(next);
+        setValues(next);
         setNotice('Saved.');
         // The heading reads what was saved.
         router.refresh();
@@ -169,6 +205,20 @@ export function WorkstreamForm({
         selectRef={ownerInput}
         onChange={(value) => change('ownerUserId', value)}
       />
+      {conflict === undefined ? null : (
+        <SaveClash
+          about={conflict}
+          lines={theirLines(conflict, {
+            name: { label: 'Name' },
+            ownerUserId: { label: 'Owner', text: ownerWords(members) },
+          })}
+          onKeepMine={() => void save(keepMine())}
+          onUseTheirs={() => {
+            takeTheirs();
+            setNotice(usedTheirs);
+          }}
+        />
+      )}
       {failure !== undefined ? (
         <FormError ref={alert} tabIndex={-1}>
           {failureText(failure)}
