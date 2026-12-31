@@ -131,6 +131,7 @@ describe('RecordActions', () => {
   it('gives focus back to the delete button after “Keep the check”', () => {
     actions();
     press('Delete check');
+    screen.getByRole('button', { name: 'Keep the check' }).focus();
     press('Keep the check');
 
     expect(document.activeElement?.textContent).toBe('Delete check');

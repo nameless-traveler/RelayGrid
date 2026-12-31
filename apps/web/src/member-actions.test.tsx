@@ -32,11 +32,14 @@ afterEach(async () => {
 
 const render = (node: React.ReactNode) => act(async () => root.render(node));
 
+// A button that is pressed has focus, and `click()` alone does not give it.
 const press = (name: string) =>
   act(async () => {
-    [...container.querySelectorAll('button')]
-      .find((one) => one.textContent === name)!
-      .click();
+    const button = [...container.querySelectorAll('button')].find(
+      (one) => one.textContent === name,
+    )!;
+    button.focus();
+    button.click();
   });
 
 const choose = (value: string) =>

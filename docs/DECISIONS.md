@@ -18,6 +18,7 @@ Every product rule, limit, and permission that someone chose is one row here, so
 | earlier    | Deletes are real deletes, through explicit commands.                                                                                        | [ADR 0006](adr/0006-hard-delete-delivery-records.md). Right for now; the owner will check it again later. | [ADR 0006](adr/0006-hard-delete-delivery-records.md)      |          |
 | earlier    | Web and API share one origin; the Content-Security-Policy is enforced.                                                                      | [ADR 0009](adr/0009-serve-web-and-api-from-one-origin.md)                                                 | [ADR 0009](adr/0009-serve-web-and-api-from-one-origin.md) | ✓        |
 | earlier    | Neutral design and no brand until the owner chooses one; Mailpit until a deployment needs an SMTP provider.                                 | Both are the owner's to choose                                                                            | `packages/design-system`                                  | ✓        |
+| 2026-12-31 | After a move between pages, focus goes to the new page’s heading, unless the page puts it somewhere itself.                                 | A keyboard user would otherwise start from the top                                                        | `apps/web/src/route-focus.tsx`                            |          |
 
 ## RG-006 and RG-007: dependencies and readiness
 

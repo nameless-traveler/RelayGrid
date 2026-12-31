@@ -1,4 +1,4 @@
-# Next task: the release review (RG-010)
+# Next task: finish the release review (RG-010)
 
 Keep the web app free of business logic: pages call the API and render what it returns. Tenant isolation is enforced by the API and the database, never by the browser. Every chosen rule is in [`DECISIONS.md`](../DECISIONS.md); read "Across the product" and "RG-011" there before adding a route or a screen.
 
@@ -12,8 +12,7 @@ Security review of 2026-12-30 (invitations, members, organization list; one sub-
 
 One branch and one pull request each, in this order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md).
 
-1. `rg-010/owner-answers` (**in review**): the owner's answers to the security review: invisible characters in organization names are refused, and the 5-minute addresses and the invitation limit stay.
-2. `rg-010/release-review-accessibility` (**next** once the one above is merged): an accessibility pass, with the keyboard, a screen reader, and 200% zoom. Check what can be checked here, and give the owner short steps for the rest, such as the screen reader.
+1. `rg-010/release-review-accessibility` (**in review**): an accessibility pass with the keyboard, zoom, and automated checks. What is left is the owner's screen-reader check (the steps are in its pull request). Fix what it finds, then RG-010 is done; no further step is planned until the owner names one.
 
 ## Waiting for the owner
 
