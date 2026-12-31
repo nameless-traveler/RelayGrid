@@ -286,3 +286,36 @@ describe('RecordForm', () => {
     await alerted(/could not save/);
   });
 });
+
+describe('the heading of a record form', () => {
+  const shown = (type: 'check' | 'decision', edit: boolean) =>
+    render(
+      <RecordForm
+        type={type}
+        url="/v1/x/r1"
+        backHref="/back"
+        initial={
+          edit ? { title: 'Login', ownerUserId: '', dueDate: '' } : undefined
+        }
+        members={members}
+      />,
+    );
+
+  it.each(['check', 'decision'] as const)(
+    'names the edit of a %s for a screen reader, hidden from sight',
+    (type) => {
+      shown(type, true);
+
+      expect(
+        screen.getByRole('heading', { level: 2, name: `Edit ${type}` })
+          .className,
+      ).toBe('rg-visually-hidden');
+    },
+  );
+
+  it('is not there for a new one, whose page is already named', () => {
+    shown('check', false);
+
+    expect(screen.queryByRole('heading')).toBeNull();
+  });
+});

@@ -369,3 +369,14 @@ describe('editing an initiative', () => {
     expect(save().textContent).toBe('Save changes');
   });
 });
+
+describe('the heading of the edit form', () => {
+  it('names it for a screen reader, and is hidden from sight', () => {
+    show();
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Edit initiative' })
+        .className,
+    ).toBe('rg-visually-hidden');
+  });
+});

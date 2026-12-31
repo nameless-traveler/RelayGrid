@@ -1,23 +1,25 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 
 /**
- * Moves focus to the new page's heading after a navigation inside the app. The
- * link that was followed is gone, so focus would fall to the document and a
- * keyboard or screen-reader user would start again from the top. A page that
- * places focus itself keeps it, and the first load is left to the browser.
+ * Moves focus to the new page's heading after a navigation inside the app, also
+ * one that changes only the query, such as to another page of a list. When the
+ * link that was followed is gone, focus would fall to the document and a
+ * keyboard or screen-reader user would start again from the top. A link that
+ * stays, and a page that places focus itself, keep it; the first load is left
+ * to the browser.
  */
 export function RouteFocus() {
-  const pathname = usePathname();
-  const shown = useRef(pathname);
+  const address = `${usePathname()}?${useSearchParams().toString()}`;
+  const shown = useRef(address);
 
   // Placed after the page in the layout, so this runs after the page's own
   // effects have had their say.
   useEffect(() => {
-    if (shown.current === pathname) return;
-    shown.current = pathname;
+    if (shown.current === address) return;
+    shown.current = address;
 
     if (document.activeElement !== document.body) return;
 
@@ -28,7 +30,7 @@ export function RouteFocus() {
     heading.tabIndex = -1;
     // Scrolling is the router's: back keeps the place the visitor left.
     heading.focus({ preventScroll: true });
-  }, [pathname]);
+  }, [address]);
 
   return null;
 }

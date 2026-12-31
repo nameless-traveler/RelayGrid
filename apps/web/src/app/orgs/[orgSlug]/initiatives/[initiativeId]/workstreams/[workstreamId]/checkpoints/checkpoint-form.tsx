@@ -170,6 +170,10 @@ export function CheckpointForm({
 
   return (
     <form onSubmit={onSubmit} noValidate>
+      {/* For a screen reader, which moves by heading; the fields show what this is. */}
+      {checkpoint === undefined ? null : (
+        <h2 className="rg-visually-hidden">Edit checkpoint</h2>
+      )}
       <TextField
         label="Title"
         name="title"

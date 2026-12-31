@@ -155,6 +155,8 @@ export function EditInitiativeForm({
 
   return (
     <form onSubmit={onSubmit} noValidate>
+      {/* For a screen reader, which moves by heading; the fields show what this is. */}
+      <h2 className="rg-visually-hidden">Edit initiative</h2>
       <TextField
         label="Name"
         name="name"

@@ -73,6 +73,18 @@ export async function expectNoSidewaysScroll(page: Page) {
   ).toBe(true);
 }
 
+/**
+ * A heading a screen reader can move to and nobody sees: it is in the page, and
+ * its box is one pixel (the policy would refuse an inline style, so this shows
+ * the stylesheet hides it).
+ */
+export async function expectHeadingForScreenReaders(page: Page, name: string) {
+  const heading = page.getByRole('heading', { level: 2, name, exact: true });
+
+  await expect(heading).toHaveCount(1);
+  expect(await heading.boundingBox()).toMatchObject({ width: 1, height: 1 });
+}
+
 /** Ask for a sign-in link with the keyboard alone and wait for the "Check your email" state. */
 export async function requestSignInLink(page: Page, email: string) {
   await page.goto('/sign-in');

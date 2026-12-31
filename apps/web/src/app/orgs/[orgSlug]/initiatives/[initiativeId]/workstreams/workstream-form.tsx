@@ -147,6 +147,10 @@ export function WorkstreamForm({
 
   return (
     <form onSubmit={onSubmit} noValidate>
+      {/* For a screen reader, which moves by heading; the fields show what this is. */}
+      {workstream === undefined ? null : (
+        <h2 className="rg-visually-hidden">Edit workstream</h2>
+      )}
       <TextField
         label="Name"
         name="name"

@@ -2,9 +2,12 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const route = vi.hoisted(() => ({ pathname: '/orgs' }));
+const route = vi.hoisted(() => ({ pathname: '/orgs', query: '' }));
 
-vi.mock('next/navigation', () => ({ usePathname: () => route.pathname }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => route.pathname,
+  useSearchParams: () => new URLSearchParams(route.query),
+}));
 
 import { RouteFocus } from './route-focus';
 
@@ -21,6 +24,7 @@ const page = (title: string) => (
 afterEach(() => {
   cleanup();
   route.pathname = '/orgs';
+  route.query = '';
 });
 
 describe('RouteFocus', () => {
@@ -60,10 +64,30 @@ describe('RouteFocus', () => {
     expect(document.activeElement).toBe(getByRole('button'));
   });
 
-  it('does nothing when only the query changed, such as a view or a filter', () => {
-    const { rerender } = render(page('Delivery map'));
+  it('moves focus to the heading when only the query changed and focus was lost, as on the last page of a list', () => {
+    const { rerender } = render(page('Initiatives'));
 
+    route.query = 'after=abc';
+    rerender(page('Initiatives'));
+
+    expect(document.activeElement?.tagName).toBe('H1');
+  });
+
+  it('leaves focus on a link that stays when the query changes, such as a view', () => {
+    const { rerender, getByRole } = render(page('Delivery map'));
+
+    getByRole('button').focus();
+    route.query = 'view=timeline';
     rerender(page('Delivery map'));
+
+    expect(document.activeElement).toBe(getByRole('button'));
+  });
+
+  it('does nothing when the page is only read again', () => {
+    route.query = 'after=abc';
+    const { rerender } = render(page('Initiatives'));
+
+    rerender(page('Initiatives'));
 
     expect(document.activeElement).toBe(document.body);
   });
