@@ -1,18 +1,21 @@
-# Next task: finish the release review (RG-010)
+# Next task: warn about changes made by someone else
 
-Keep the web app free of business logic: pages call the API and render what it returns. Tenant isolation is enforced by the API and the database, never by the browser. Every chosen rule is in [`DECISIONS.md`](../DECISIONS.md); read "Across the product" and "RG-011" there before adding a route or a screen.
+Keep the web app free of business logic: pages call the API and render what it returns. Tenant isolation is enforced by the API and the database, never by the browser. Every chosen rule is in [`DECISIONS.md`](../DECISIONS.md); read "Across the product" and the headings for the records you change before adding a route or a screen.
 
 ## The reviews so far
 
-Its report is `~/relaygrid-review-111.md` (outside the repository). One finding, judged not a defect in `rg-011/former-names-review-fixes`: the former-members list names someone whom only a reset check's review history names, and that history page names them too. A test now pins it.
+Review of #111: report in `~/relaygrid-review-111.md` (outside the repository). One finding, judged not a defect in `rg-011/former-names-review-fixes`: the former-members list names someone whom only a reset check's review history names, and that history page names them too. A test now pins it.
 
 Security review of 2026-12-30 (invitations, members, organization list; one sub-agent, commit `6197f40`): report in `~/relaygrid-review-security.md`. Fixed in `rg-010/release-review-security`: a NUL byte in an organization slug answered `500`, and the API sent no `nosniff`. The other findings are in the README "Open follow-ups".
 
 ## Steps
 
-One branch and one pull request each, in this order, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md).
+The owner set this order on 2026-12-31. One pull request per change, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md).
 
-1. `rg-010/release-review-accessibility` (**in review**): an accessibility pass with the keyboard, zoom, and automated checks. What is left is the owner's screen-reader check (the steps are in its pull request). Fix what it finds, then RG-010 is done; no further step is planned until the owner names one.
+1. **Dependabot #104 and #105** (checked against `main` at `6e93ea0`; **waiting for the owner to merge**): both pass the gate and the browser journeys, alone and together. nodemailer 11 reports 25 kinds of send failure as version 10 did, on Node 22 and 26, so `nothingSent()` in `packages/observability/src/mail-error.ts` still reads them right. The owner merges; do not merge them.
+2. `rg-010/change-warning` (**next**): warn when someone else changed a record since it was opened (agreed 2026-12-27). Today the last save wins, the whole assignee list included once it has been touched. **Send the owner the design questions and wait for the answers before building.**
+
+The accessibility pass is merged (#117). The owner's screen-reader check is still to come (the steps are in that pull request; start them from `main`). Fix what it finds; RG-010 is done after it.
 
 ## Waiting for the owner
 
@@ -25,6 +28,5 @@ One branch and one pull request each, in this order, each ending with the full g
 Not part of a step; build each when the owner asks.
 
 - **A how-it-works diagram** (2026-12-27): an interactive picture, SVG or similar, showing what happens when someone clicks, which parts handle it, and the tech stack at a high level, for someone new to Relaygrid.
-- **A warning when someone else changed the record** since it was opened (agreed 2026-12-27). Today the last save wins, the whole assignee list included once it has been touched.
 - **Another look at hard delete** (the unticked [ADR 0006](../adr/0006-hard-delete-delivery-records.md) row in `DECISIONS.md`).
 - **A `waived` check outcome,** only if it proves important.

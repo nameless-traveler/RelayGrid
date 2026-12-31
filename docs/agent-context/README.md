@@ -53,6 +53,8 @@ Behavior:
 
 - While someone is removed, writes in that organization wait, each holding one of the 10 database connections (about 1 s for 8,000 unfinished checkpoints).
 - If saving an invitation fails after its email has gone, the link says it is no longer valid.
+- Two send failures count toward the invitation limits although nothing went out: a failed TLS handshake, and an address the mail library refuses itself (`nothingSent` in `packages/observability/src/mail-error.ts`).
+- `MAIL_FROM` should be a bare address or `Name <address>`. nodemailer 11 (Dependabot #105) sends nothing when the whole value is in quotes or text follows the address, which version 10 let through.
 - Completing a checkpoint is not refused while one it depends on is unfinished; the summary only warns.
 - Initiatives, workstreams, and checkpoints cannot be deleted. Deleting an initiative must first lock it, or a workstream created at that moment answers `500`.
 - A check is marked passed or failed on its own page only, and deleting it removes its review history page.
