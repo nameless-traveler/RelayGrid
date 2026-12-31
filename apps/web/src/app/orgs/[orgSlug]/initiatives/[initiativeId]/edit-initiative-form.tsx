@@ -24,6 +24,18 @@ import { statusOptions } from '../../../../../initiative-shared';
 import { OwnerSelect, type OwnerChoice } from '../../../../../owner-select';
 
 import { checkChanges, type InitiativeValues } from './edit-initiative';
+import { SaveClash } from '../../../../../changed-elsewhere';
+import {
+  dateWords,
+  formValues,
+  ownerWords,
+  readConflict,
+  recordIn,
+  theirLines,
+  useConflict,
+  usedTheirs,
+  withExpected,
+} from '../../../../../concurrent-edit';
 import { useEditedRecord } from '../../../../../edited-record';
 
 /**
@@ -45,7 +57,9 @@ export function EditInitiativeForm({
   members: readonly OwnerChoice[];
 }) {
   const router = useRouter();
-  const { saved, values, setSaved, setValues } = useEditedRecord(initial);
+  const edited = useEditedRecord(initial);
+  const { saved, values, setSaved, setValues } = edited;
+  const { conflict, setConflict, keepMine, takeTheirs } = useConflict(edited);
   const [problems, setProblems] = useState<FieldProblems>({});
   const [failure, setFailure] = useState<Failure | undefined>();
   const [notice, setNotice] = useState<string | undefined>();
@@ -95,14 +109,19 @@ export function EditInitiativeForm({
     target.current?.focus();
   }
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    void save(saved);
+  }
 
+  /** Saves what differs from `baseline`, the values the changes were made from. */
+  async function save(baseline: InitiativeValues) {
     if (sending) {
       return;
     }
 
-    const checked = checkChanges(saved, values);
+    setConflict(undefined);
+    const checked = checkChanges(baseline, values);
 
     if (checked.kind === 'nothing') {
       setFailure(undefined);
@@ -123,19 +142,34 @@ export function EditInitiativeForm({
     setNotice(undefined);
 
     try {
-      const response = await fetch(
-        `/v1/orgs/${encodeURIComponent(slug)}/initiatives/${encodeURIComponent(initiativeId)}`,
-        {
-          method: 'PATCH',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(checked.body),
-        },
-      );
+      const url = `/v1/orgs/${encodeURIComponent(slug)}/initiatives/${encodeURIComponent(initiativeId)}`;
+      const response = await fetch(url, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(withExpected(checked.body, baseline)),
+      });
+      const clash = await readConflict(response, url, 'initiative', values);
+
+      if (clash === 'unreadable') {
+        setFailure('unavailable');
+        return;
+      }
+
+      if (clash !== undefined) {
+        setConflict(clash);
+        // The fields the member has not touched show the latest.
+        router.refresh();
+        return;
+      }
+
       const outcome = await outcomeFromResponse(response, 200);
 
       if (outcome.kind === 'saved') {
-        setSaved(checked.next);
-        setValues(checked.next);
+        // What is stored, which may hold someone else's other changes too.
+        const record = await recordIn(response, 'initiative');
+        const next = record ? formValues(values, record) : checked.next;
+        setSaved(next);
+        setValues(next);
         setNotice('Saved.');
         // The heading and the list read what was saved.
         router.refresh();
@@ -209,6 +243,28 @@ export function EditInitiativeForm({
         selectRef={ownerInput}
         onChange={(value) => change('ownerUserId', value)}
       />
+      {conflict === undefined ? null : (
+        <SaveClash
+          about={conflict}
+          lines={theirLines(conflict, {
+            name: { label: 'Name' },
+            status: {
+              label: 'Status',
+              text: (status) =>
+                statusOptions.find((option) => option.value === status)
+                  ?.label ?? status,
+            },
+            startDate: { label: 'Start date', text: dateWords },
+            dueDate: { label: 'Due date', text: dateWords },
+            ownerUserId: { label: 'Owner', text: ownerWords(members) },
+          })}
+          onKeepMine={() => void save(keepMine())}
+          onUseTheirs={() => {
+            takeTheirs();
+            setNotice(usedTheirs);
+          }}
+        />
+      )}
       {failure !== undefined ? (
         <FormError ref={alert} tabIndex={-1}>
           {failureText(failure)}

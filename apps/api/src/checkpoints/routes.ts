@@ -1,6 +1,7 @@
 import {
   checkpointCommands,
   createCheckpointBodySchema,
+  maxCheckpointAssignees,
   updateCheckpointBodySchema,
   type CheckpointCommand,
 } from '@relaygrid/contracts';
@@ -8,11 +9,12 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
 import {
+  type ApiError,
+  changedElsewhere,
   conflict,
+  type FieldIssue,
   notFound,
   validationFailed,
-  type ApiError,
-  type FieldIssue,
 } from '../http/errors.js';
 import { buildPage, parsePage } from '../http/pagination.js';
 import { readIdParam } from '../http/params.js';
@@ -39,6 +41,7 @@ const problemFields = {
     path: 'assigneeUserIds',
     code: 'not_active_member',
   },
+  too_many_assignees: { path: 'assigneeUserIds', code: 'too_big' },
 } as const satisfies Record<CheckpointProblem, FieldIssue>;
 
 const uuid = z.uuid();
@@ -80,6 +83,8 @@ function refusal(
       return notFound('Organization not found.');
     case 'not_found':
       return notFound(missing);
+    case 'changed_elsewhere':
+      return changedElsewhere(result.fields);
     case 'invalid':
       return validationFailed(
         result.problems.map((problem) => problemFields[problem]),
@@ -193,7 +198,10 @@ export function registerCheckpointRoutes(
       // The id first: one that is not an id is a 404 before the body is read.
       const id = readCheckpointId(request);
       const changes = parseRequest(updateCheckpointBodySchema, request.body);
-      const result = await checkpoints.update(contextOf(request), id, changes);
+      const result = await checkpoints.update(contextOf(request), id, {
+        ...changes,
+        maxAssignees: maxCheckpointAssignees,
+      });
 
       if (!result.ok) {
         throw refusal(result, 'Checkpoint not found.');

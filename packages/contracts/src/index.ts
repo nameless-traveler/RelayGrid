@@ -3,6 +3,7 @@ export * from './activity.js';
 export * from './initiatives.js';
 export * from './workstreams.js';
 export * from './checkpoints.js';
+export * from './concurrent-edit.js';
 export * from './dependencies.js';
 export * from './readiness.js';
 export * from './delivery-map.js';

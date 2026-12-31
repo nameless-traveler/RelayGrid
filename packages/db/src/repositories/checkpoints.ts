@@ -15,6 +15,7 @@ import {
 } from '../schema.js';
 
 import { findActiveMembershipId, lockMembership } from './active-membership.js';
+import { changedElsewhere, mergedAssignees } from './concurrent-edit.js';
 import {
   finishedCheckpointStatuses,
   releaseFormerAssignees,
@@ -48,7 +49,8 @@ export interface NewCheckpoint {
 }
 
 /** Something wrong with the values, which a form shows next to the input. */
-export type CheckpointProblem = 'assignee_not_active_member';
+export type CheckpointProblem =
+  'assignee_not_active_member' | 'too_many_assignees';
 
 export type CreateCheckpointResult =
   | { readonly ok: true; readonly checkpoint: Checkpoint }
@@ -64,13 +66,19 @@ export type CreateCheckpointResult =
 
 /**
  * What an update may change. A field left out stays; null clears the due
- * date; a list replaces the assignees. The status and the workstream never
- * change here.
+ * date; a list replaces the assignees, unless `expected` says which list it
+ * was made from, when only the difference is applied. The status and the
+ * workstream never change here.
  */
 export interface CheckpointChanges {
   readonly title?: string | undefined;
   readonly dueDate?: string | null | undefined;
   readonly assigneeUserIds?: readonly string[] | undefined;
+  /** What each value was when the caller read it (see `concurrent-edit.ts`). */
+  readonly expected?:
+    Omit<CheckpointChanges, 'expected' | 'maxAssignees'> | undefined;
+  /** The most a merged list may hold; the list sent is already checked. */
+  readonly maxAssignees?: number | undefined;
 }
 
 export type UpdateCheckpointResult =
@@ -79,6 +87,12 @@ export type UpdateCheckpointResult =
       readonly ok: false;
       readonly reason: 'invalid';
       readonly problems: readonly CheckpointProblem[];
+    }
+  // Someone else changed these since the caller read them; nothing is written.
+  | {
+      readonly ok: false;
+      readonly reason: 'changed_elsewhere';
+      readonly fields: readonly string[];
     }
   // There is no such checkpoint in the organization (or it is another's).
   | { readonly ok: false; readonly reason: 'not_found' }
@@ -522,13 +536,31 @@ export function createCheckpointRepository(db: Database): CheckpointRepository {
           const assignments =
             (await assignmentsOf(tx, organizationId, [id])).get(id) ?? [];
           const current = withAssignees(row, assignments);
+          const clashes = changedElsewhere(current, changes, changes.expected, [
+            'title',
+            'dueDate',
+          ]);
+
+          if (clashes.length > 0) {
+            return { ok: false, reason: 'changed_elsewhere', fields: clashes };
+          }
+
+          const wantedList =
+            changes.assigneeUserIds && normalized(changes.assigneeUserIds);
+          const readList = changes.expected?.assigneeUserIds;
           const next = {
             title: changes.title ?? current.title,
             dueDate:
               changes.dueDate !== undefined ? changes.dueDate : current.dueDate,
-            assigneeUserIds: changes.assigneeUserIds
-              ? normalized(changes.assigneeUserIds)
-              : current.assigneeUserIds,
+            assigneeUserIds: !wantedList
+              ? current.assigneeUserIds
+              : readList
+                ? mergedAssignees(
+                    current.assigneeUserIds,
+                    wantedList,
+                    normalized(readList),
+                  )
+                : wantedList,
           };
           const changed: Partial<
             Record<keyof typeof next, { from: unknown; to: unknown }>
@@ -544,6 +576,19 @@ export function createCheckpointRepository(db: Database): CheckpointRepository {
 
           if (Object.keys(changed).length === 0) {
             return { ok: true, checkpoint: current };
+          }
+
+          // Two lists within the limit can merge into one beyond it.
+          if (
+            changed.assigneeUserIds &&
+            changes.maxAssignees !== undefined &&
+            next.assigneeUserIds.length > changes.maxAssignees
+          ) {
+            return {
+              ok: false,
+              reason: 'invalid',
+              problems: ['too_many_assignees'],
+            };
           }
 
           const wanted = new Set(next.assigneeUserIds);

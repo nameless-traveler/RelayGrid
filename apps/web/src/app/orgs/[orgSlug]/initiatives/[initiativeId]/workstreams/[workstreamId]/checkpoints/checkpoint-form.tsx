@@ -18,6 +18,17 @@ import {
 } from '../../../../../../../../initiative-form';
 import { workstreamHref } from '../../../../../../../../initiative-shared';
 import type { OwnerChoice } from '../../../../../../../../owner-select';
+import { SaveClash } from '../../../../../../../../changed-elsewhere';
+import {
+  dateWords,
+  formValues,
+  readConflict,
+  recordIn,
+  theirLines,
+  useConflict,
+  usedTheirs,
+  withExpected,
+} from '../../../../../../../../concurrent-edit';
 import { useEditedRecord } from '../../../../../../../../edited-record';
 
 /**
@@ -42,9 +53,9 @@ export function CheckpointForm({
   members: readonly OwnerChoice[];
 }) {
   const router = useRouter();
-  const { saved, values, setSaved, setValues } = useEditedRecord(
-    checkpoint?.initial ?? emptyCheckpoint,
-  );
+  const edited = useEditedRecord(checkpoint?.initial ?? emptyCheckpoint);
+  const { saved, values, setSaved, setValues } = edited;
+  const { conflict, setConflict, keepMine, takeTheirs } = useConflict(edited);
   const [problems, setProblems] = useState<CheckpointProblems>({});
   const [failure, setFailure] = useState<Failure | undefined>();
   const [notice, setNotice] = useState<string | undefined>();
@@ -99,17 +110,22 @@ export function CheckpointForm({
     }
   }
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    void save(saved);
+  }
 
+  /** Saves what differs from `baseline`, the values the changes were made from. */
+  async function save(baseline: CheckpointValues) {
     if (sending) {
       return;
     }
 
+    setConflict(undefined);
     const checked =
       checkpoint === undefined
         ? checkNewCheckpoint(values)
-        : checkCheckpointChanges(saved, values);
+        : checkCheckpointChanges(baseline, values);
 
     if (checked.kind === 'nothing') {
       setFailure(undefined);
@@ -131,24 +147,44 @@ export function CheckpointForm({
 
     try {
       const organization = `/v1/orgs/${encodeURIComponent(slug)}`;
-      const response = await fetch(
+      const url =
         checkpoint === undefined
           ? `${organization}/initiatives/${encodeURIComponent(initiativeId)}/workstreams/${encodeURIComponent(workstreamId)}/checkpoints`
-          : `${organization}/checkpoints/${encodeURIComponent(checkpoint.id)}`,
-        {
-          method: checkpoint === undefined ? 'POST' : 'PATCH',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(checked.body),
-        },
-      );
+          : `${organization}/checkpoints/${encodeURIComponent(checkpoint.id)}`;
+      const response = await fetch(url, {
+        method: checkpoint === undefined ? 'POST' : 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(
+          checkpoint === undefined
+            ? checked.body
+            : withExpected(checked.body, baseline),
+        ),
+      });
+      const clash = await readConflict(response, url, 'checkpoint', values);
+
+      if (clash === 'unreadable') {
+        setFailure('unavailable');
+        return;
+      }
+
+      if (clash !== undefined) {
+        setConflict(clash);
+        // The fields the member has not touched show the latest.
+        router.refresh();
+        return;
+      }
+
       const outcome = await checkpointOutcome(
         response,
         checkpoint === undefined ? 201 : 200,
       );
 
       if (outcome.kind === 'saved' && checked.kind === 'change') {
-        setSaved(checked.next);
-        setValues(checked.next);
+        // What is stored: ticks of someone else are merged in.
+        const record = await recordIn(response, 'checkpoint');
+        const next = record ? formValues(values, record) : checked.next;
+        setSaved(next);
+        setValues(next);
         setNotice('Saved.');
         // The heading and the facts read what was saved.
         router.refresh();
@@ -218,6 +254,20 @@ export function CheckpointForm({
           </p>
         )}
       </fieldset>
+      {conflict === undefined ? null : (
+        <SaveClash
+          about={conflict}
+          lines={theirLines(conflict, {
+            title: { label: 'Title' },
+            dueDate: { label: 'Due date', text: dateWords },
+          })}
+          onKeepMine={() => void save(keepMine())}
+          onUseTheirs={() => {
+            takeTheirs();
+            setNotice(usedTheirs);
+          }}
+        />
+      )}
       {failure !== undefined ? (
         <FormError ref={alert} tabIndex={-1}>
           {failureText(failure)}

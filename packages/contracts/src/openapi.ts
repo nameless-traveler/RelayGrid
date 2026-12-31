@@ -45,6 +45,7 @@ import {
   memberResponseSchema,
   updateMemberBodySchema,
 } from './members.js';
+import { deleteRecordQuerySchema } from './concurrent-edit.js';
 import { pageQuerySchema } from './pagination.js';
 import {
   checkpointPageSchema,
@@ -230,6 +231,11 @@ const errorResponses = {
     'The command does not apply to the record as it is now, for example completing a cancelled checkpoint (`invalid_status_change`). A command that would leave the status as it is does nothing and succeeds.',
     'invalid_status_change',
     'The checkpoint is cancelled, so that change does not apply.',
+  ),
+  ChangedElsewhere: errorResponse(
+    'Someone else changed this after the caller read it (`changed_elsewhere`). Nothing was written; `fields` names the clashes of an update.',
+    'changed_elsewhere',
+    'Someone else changed this since you read it. Nothing was changed.',
   ),
   AttachmentLimitReached: errorResponse(
     'The checkpoint already holds as many files as it may (`attachment_limit_reached`).',
@@ -424,7 +430,7 @@ function recordOperations({
       pathParameters: oneParameters,
       requestBody: schemas.update,
       success: one('200', `The ${noun} after the change.`),
-      errors: writes,
+      errors: [...writes, 'ChangedElsewhere'],
     },
     {
       method: 'delete',
@@ -435,8 +441,15 @@ function recordOperations({
         'Owners and operators only. For a record made by mistake; the activity history keeps it.',
       tag,
       pathParameters: oneParameters,
+      query: deleteRecordQuerySchema,
       success: { status: '204', description: 'Deleted.' },
-      errors: ['Unauthenticated', 'Forbidden', 'NotFound'],
+      errors: [
+        'ValidationFailed',
+        'Unauthenticated',
+        'Forbidden',
+        'NotFound',
+        'ChangedElsewhere',
+      ],
     },
     ...Object.entries(commandNotes).map(([command, note]): OperationSpec => ({
       ...(schemas.result && command !== 'reset'
@@ -811,6 +824,7 @@ const operations: readonly OperationSpec[] = [
       'NotFound',
       'PayloadTooLarge',
       'UnsupportedMediaType',
+      'ChangedElsewhere',
     ],
   },
   {
@@ -892,6 +906,7 @@ const operations: readonly OperationSpec[] = [
       'NotFound',
       'PayloadTooLarge',
       'UnsupportedMediaType',
+      'ChangedElsewhere',
     ],
   },
   {
@@ -973,6 +988,7 @@ const operations: readonly OperationSpec[] = [
       'NotFound',
       'PayloadTooLarge',
       'UnsupportedMediaType',
+      'ChangedElsewhere',
     ],
   },
   {
@@ -1558,6 +1574,7 @@ function buildOperation(spec: OperationSpec): JsonObject {
           NotFound: 404,
           SlugTaken: 409,
           InvalidStatusChange: 409,
+          ChangedElsewhere: 409,
           AttachmentLimitReached: 409,
           AlreadyMemberOrWaiting: 409,
           LastOwner: 409,

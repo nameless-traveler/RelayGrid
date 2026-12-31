@@ -11,6 +11,7 @@ import {
   memberships,
   type InitiativeStatus,
 } from '../schema.js';
+import { changedElsewhere, oneSpelling } from './concurrent-edit.js';
 
 import { findActiveMembershipId, lockMembership } from './active-membership.js';
 import {
@@ -50,6 +51,8 @@ export interface InitiativeChanges {
   readonly startDate?: string | null | undefined;
   readonly dueDate?: string | null | undefined;
   readonly ownerUserId?: string | null | undefined;
+  /** What each value was when the caller read it (see `concurrent-edit.ts`). */
+  readonly expected?: Omit<InitiativeChanges, 'expected'> | undefined;
 }
 
 /** Something wrong with the values, which a form shows next to the input. */
@@ -72,6 +75,12 @@ export type UpdateInitiativeResult =
       readonly ok: false;
       readonly reason: 'invalid';
       readonly problems: readonly InitiativeProblem[];
+    }
+  // Someone else changed these since the caller read them; nothing is written.
+  | {
+      readonly ok: false;
+      readonly reason: 'changed_elsewhere';
+      readonly fields: readonly string[];
     }
   | { readonly ok: false; readonly reason: 'not_found' }
   | { readonly ok: false; readonly reason: 'not_a_member' };
@@ -293,6 +302,20 @@ export function createInitiativeRepository(db: Database): InitiativeRepository {
 
           if (!current) {
             return { ok: false, reason: 'not_found' };
+          }
+
+          const clashes = changedElsewhere(
+            current,
+            { ...changes, ownerUserId: oneSpelling(changes.ownerUserId) },
+            changes.expected && {
+              ...changes.expected,
+              ownerUserId: oneSpelling(changes.expected.ownerUserId),
+            },
+            ['name', 'status', 'startDate', 'dueDate', 'ownerUserId'],
+          );
+
+          if (clashes.length > 0) {
+            return { ok: false, reason: 'changed_elsewhere', fields: clashes };
           }
 
           const next = {

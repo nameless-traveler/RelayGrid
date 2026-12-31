@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { expectedDescription, hasChanges } from './concurrent-edit.js';
+
 import { pageSchema } from './pagination.js';
 
 /** The values of the database check on `initiatives.status`; a test compares them. */
@@ -103,8 +105,18 @@ export const updateInitiativeBodySchema = z
       .describe(
         'The `userId` of an active member of the organization, or null for no owner.',
       ),
+    expected: z
+      .strictObject({
+        name: z.string().optional(),
+        status: initiativeStatusSchema.optional(),
+        startDate: z.iso.date().nullable().optional(),
+        dueDate: z.iso.date().nullable().optional(),
+        ownerUserId: z.uuid().nullable().optional(),
+      })
+      .optional()
+      .describe(expectedDescription),
   })
-  .refine((body) => Object.keys(body).length > 0, {
+  .refine(hasChanges, {
     message: 'Send at least one field to change.',
     // A body with only an unknown key has its own issue; do not add a second.
     when: (payload) => payload.issues.length === 0,

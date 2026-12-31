@@ -58,6 +58,9 @@ Behavior:
 - Completing a checkpoint is not refused while one it depends on is unfinished; the summary only warns.
 - Initiatives, workstreams, and checkpoints cannot be deleted. Deleting an initiative must first lock it, or a workstream created at that moment answers `500`.
 - A check is marked passed or failed on its own page only, and deleting it removes its review history page.
+- Who last changed a record is in the activity history (`GET /v1/orgs/:orgSlug/activity`, owners and operators), and no page shows it.
+- A member's role is still changed over a change made meanwhile: the warning covers delivery records only.
+- A delete compares when transactions started, so a change that began before the one the page first showed, and was committed after the page was read, is not warned about.
 - The web app reads at most 1,000 members. A visitor with one organization is not offered the form for a second; one with several is, on the list at `/orgs`.
 - An error in the root layout shows unstyled, and `/health/ready` does not check object storage.
 - The design system's `VisuallyHidden` hides with an inline style, which the Content-Security-Policy refuses in a server-rendered page, so its text would show. Nothing uses it; use the `rg-visually-hidden` class.

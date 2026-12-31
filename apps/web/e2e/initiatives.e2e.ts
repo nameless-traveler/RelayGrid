@@ -582,6 +582,60 @@ test('an owner adds a checkpoint, changes it and its status with the keyboard al
     );
   });
 
+  await test.step('a title changed meanwhile is not overwritten without asking', async () => {
+    const id = checkpointUrl.split('/').pop();
+    const title = page.getByLabel('Title');
+    const heading = page.getByRole('heading', { level: 1 });
+    const warning = page
+      .getByRole('alert')
+      .filter({ hasText: 'Someone else changed this' });
+    // Saved through the API, as someone else would while the page is open.
+    const theySave = async (theirs: string) => {
+      const response = await page.request.patch(
+        `/v1/orgs/${slug}/checkpoints/${id}`,
+        { data: { title: theirs } },
+      );
+      expect(response.status()).toBe(200);
+      // The open page picks it up, and the typed title stays.
+      await expect(heading).toHaveText(theirs, { timeout: 15_000 });
+    };
+
+    await title.fill('Scanner mine');
+    await theySave('Scanner theirs');
+    await expect(title).toHaveValue('Scanner mine');
+    await title.press('Enter');
+    await expect(warning).toBeFocused();
+    await expect(warning).toContainText('nothing was saved');
+    await expect(warning).toContainText('Title is now “Scanner theirs”.');
+    await expect(warning).toContainText('check with another owner or operator');
+    await expectAccessible(page);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expectNoSidewaysScroll(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Save mine' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(
+      page.getByRole('button', { name: 'Use theirs' }),
+    ).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(title).toHaveValue('Scanner theirs');
+    await expect(
+      page.getByText('Their values are in the form.', { exact: false }),
+    ).toBeFocused();
+    await expect(warning).toHaveCount(0);
+
+    await title.fill('Scanner tested');
+    await theySave('Scanner theirs again');
+    await title.press('Enter');
+    await expect(warning).toBeFocused();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Saved.')).toBeFocused();
+    await expect(heading).toHaveText('Scanner tested');
+  });
+
   await test.step('the keyboard starts, completes and reopens it', async () => {
     for (const [button, message, now] of [
       ['Start', 'The checkpoint is started.', 'In progress'],

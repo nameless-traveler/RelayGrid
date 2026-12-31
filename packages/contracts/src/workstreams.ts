@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { expectedDescription, hasChanges } from './concurrent-edit.js';
+
 import {
   initiativeNameSchema,
   maxInitiativeNameLength,
@@ -46,8 +48,15 @@ export const updateWorkstreamBodySchema = z
       .describe(
         'The `userId` of an active member of the organization, or null for no owner.',
       ),
+    expected: z
+      .strictObject({
+        name: z.string().optional(),
+        ownerUserId: z.uuid().nullable().optional(),
+      })
+      .optional()
+      .describe(expectedDescription),
   })
-  .refine((body) => Object.keys(body).length > 0, {
+  .refine(hasChanges, {
     message: 'Send at least one field to change.',
     // A body with only an unknown key has its own issue; do not add a second.
     when: (payload) => payload.issues.length === 0,

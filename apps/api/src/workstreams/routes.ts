@@ -6,10 +6,11 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
 import {
+  type ApiError,
+  changedElsewhere,
+  type FieldIssue,
   notFound,
   validationFailed,
-  type ApiError,
-  type FieldIssue,
 } from '../http/errors.js';
 import { buildPage, parsePage } from '../http/pagination.js';
 import { readIdParam } from '../http/params.js';
@@ -68,6 +69,8 @@ function refusal(
       return notFound('Organization not found.');
     case 'not_found':
       return notFound(missing);
+    case 'changed_elsewhere':
+      return changedElsewhere(result.fields);
     case 'invalid':
       return validationFailed(
         result.problems.map((problem) => problemFields[problem]),

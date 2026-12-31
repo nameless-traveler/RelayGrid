@@ -164,6 +164,43 @@ describe('readiness check and decision routes', () => {
       expect(service.list).not.toHaveBeenCalled();
     });
 
+    it('passes on when the record was first seen, and answers 409 if it changed since', async () => {
+      const { server, service } = createServer();
+      service.remove.mockResolvedValue({
+        ok: false,
+        reason: 'changed_elsewhere',
+        fields: [],
+      } as never);
+
+      const response = await server.inject({
+        method: 'DELETE',
+        url: `${one}?unchangedSince=2027-01-01T10:00:00.000Z`,
+      });
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({
+        error: { code: 'changed_elsewhere' },
+      });
+      expect(service.remove).toHaveBeenCalledWith(expect.anything(), id, {
+        unchangedSince: '2027-01-01T10:00:00.000Z',
+      });
+    });
+
+    it('refuses a delete whose query it cannot read, rather than delete unchecked', async () => {
+      const { server, service } = createServer();
+
+      for (const query of ['unchangedSince=yesterday', 'unchangedsince=x']) {
+        const response = await server.inject({
+          method: 'DELETE',
+          url: `${one}?${query}`,
+        });
+
+        expect(response.statusCode, query).toBe(400);
+      }
+
+      expect(service.remove).not.toHaveBeenCalled();
+    });
+
     it('answers 404 for the organization when the caller was removed mid-request', async () => {
       const { server } = createServer();
 

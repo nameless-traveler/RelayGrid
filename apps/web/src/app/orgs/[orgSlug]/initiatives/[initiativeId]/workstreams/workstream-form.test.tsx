@@ -215,7 +215,8 @@ describe('changing a workstream', () => {
     expect(sent(fetchMock)).toEqual({
       url: '/v1/orgs/acme/initiatives/i%201/workstreams/w%2F1',
       method: 'PATCH',
-      body: { ownerUserId: me },
+      // What it was changed from goes too, so that a clash can be told.
+      body: { ownerUserId: me, expected: { ownerUserId: eve } },
     });
     expect(await screen.findByText('Saved.')).toBeTruthy();
     expect(document.activeElement).toBe(message());
@@ -249,7 +250,10 @@ describe('changing a workstream', () => {
     await user.selectOptions(ownerField(), '');
     await user.click(button());
     await screen.findByText('Saved.');
-    expect(sent(fetchMock).body).toEqual({ ownerUserId: null });
+    expect(sent(fetchMock).body).toEqual({
+      ownerUserId: null,
+      expected: { ownerUserId: eve },
+    });
 
     await user.type(nameField(), '!');
     expect(message().textContent).toBe('');
@@ -270,7 +274,10 @@ describe('changing a workstream', () => {
     await user.type(nameField(), '!');
     await user.click(button());
 
-    expect(sent(fetchMock).body).toEqual({ name: 'Customs!' });
+    expect(sent(fetchMock).body).toEqual({
+      name: 'Customs!',
+      expected: { name: 'Customs' },
+    });
   });
 
   it.each([

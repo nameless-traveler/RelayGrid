@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
+import { and, eq, ne, sql } from 'drizzle-orm';
+
 import type { Database } from '../client.js';
 import { withContext, type Transaction } from '../context.js';
 import { withOutbox, type EventContext } from '../outbox.js';
 import { activityEvents } from '../schema.js';
 
 import { findActiveMembershipId, lockMembership } from './active-membership.js';
+import { changedElsewhere, oneSpelling } from './concurrent-edit.js';
 
 /** Who is acting and for which organization (the row-level security context). */
 export type RecordContext = EventContext;
@@ -36,7 +39,14 @@ export interface Evidence {
 /** A field left out stays; null clears the owner or the due date. */
 export type RecordChanges = Partial<{
   [Field in keyof RecordInput]: RecordInput[Field] | undefined;
-}>;
+}> & {
+  /** What each value was when the caller read it (see `concurrent-edit.ts`). */
+  readonly expected?:
+    | Partial<{
+        [Field in keyof RecordInput]: RecordInput[Field] | undefined;
+      }>
+    | undefined;
+};
 
 /** Something wrong with the values, which a form shows next to the input. */
 export type RecordProblem = 'owner_not_active_member';
@@ -54,6 +64,12 @@ export type SaveRecordResult<R> =
       readonly reason: 'invalid';
       readonly problems: readonly RecordProblem[];
     }
+  // Someone else changed these since the caller read them; nothing is written.
+  | {
+      readonly ok: false;
+      readonly reason: 'changed_elsewhere';
+      readonly fields: readonly string[];
+    }
   | Refused;
 
 export type RecordCommandResult<R> =
@@ -68,7 +84,15 @@ export type RecordCommandResult<R> =
   | { readonly ok: false; readonly reason: 'not_owner' }
   | Refused;
 
-export type RemoveRecordResult = { readonly ok: true } | Refused;
+export type RemoveRecordResult =
+  | { readonly ok: true }
+  // Someone else changed it after the caller looked; it is not deleted.
+  | {
+      readonly ok: false;
+      readonly reason: 'changed_elsewhere';
+      readonly fields: readonly string[];
+    }
+  | Refused;
 
 /**
  * What a command does: it applies from the statuses in `from` and sets `to`,
@@ -135,8 +159,16 @@ export interface RecordRepository<
     /** `onlyOwner` refuses a caller who is not the record's owner. */
     options?: { readonly onlyOwner?: boolean },
   ): Promise<RecordCommandResult<R>>;
-  /** Hard-deletes a record; the activity row outlives it (ADR 0006). */
-  remove(context: RecordContext, id: string): Promise<RemoveRecordResult>;
+  /**
+   * Hard-deletes a record; the activity row outlives it (ADR 0006). With
+   * `unchangedSince`, the `updatedAt` the caller first saw, it is refused when
+   * someone else has changed the record after that.
+   */
+  remove(
+    context: RecordContext,
+    id: string,
+    options?: { readonly unchangedSince?: string | undefined },
+  ): Promise<RemoveRecordResult>;
   /** The records of one parent, or null when there is no such parent. */
   list(
     context: RecordContext,
@@ -273,6 +305,35 @@ export function createOwnedRecordRepository<
     );
   }
 
+  /**
+   * Whether anyone but the caller changed the record after `since`. Times are
+   * compared to the millisecond, which is all a client is told.
+   */
+  async function changedByAnother(
+    tx: Transaction,
+    organizationId: string,
+    userId: string,
+    id: string,
+    since: string,
+  ): Promise<boolean> {
+    const actor = await findActiveMembershipId(tx, organizationId, userId);
+    const rows = await tx
+      .select({ id: activityEvents.id })
+      .from(activityEvents)
+      .where(
+        and(
+          eq(activityEvents.organizationId, organizationId),
+          eq(activityEvents.subjectType, subject),
+          eq(activityEvents.subjectId, id),
+          ne(activityEvents.actorMembershipId, actor!),
+          sql`date_trunc('milliseconds', ${activityEvents.createdAt}) > ${since}::timestamptz`,
+        ),
+      )
+      .limit(1);
+
+    return rows.length > 0;
+  }
+
   /** The record after a write, read back so the stored values are answered. */
   async function reread(
     tx: Transaction,
@@ -356,6 +417,20 @@ export function createOwnedRecordRepository<
           return { ok: false, reason: 'not_found' };
         }
 
+        const clashes = changedElsewhere<keyof RecordInput>(
+          current as unknown as Record<keyof RecordInput, unknown>,
+          { ...changes, ownerUserId: oneSpelling(changes.ownerUserId) },
+          changes.expected && {
+            ...changes.expected,
+            ownerUserId: oneSpelling(changes.expected.ownerUserId),
+          },
+          fields,
+        );
+
+        if (clashes.length > 0) {
+          return { ok: false, reason: 'changed_elsewhere', fields: clashes };
+        }
+
         const changed: Record<string, { from: unknown; to: unknown }> = {};
         const values: {
           title?: string;
@@ -364,11 +439,10 @@ export function createOwnedRecordRepository<
         } = {};
 
         for (const field of fields) {
-          let to = changes[field];
-
-          if (field === 'ownerUserId' && typeof to === 'string') {
-            to = to.toLowerCase();
-          }
+          const to =
+            field === 'ownerUserId'
+              ? oneSpelling(changes[field])
+              : changes[field];
 
           if (to === undefined || to === current[field]) {
             continue;
@@ -500,14 +574,27 @@ export function createOwnedRecordRepository<
       });
     },
 
-    remove(context, id) {
-      const { organizationId } = context;
+    remove(context, id, options) {
+      const { organizationId, userId } = context;
 
       return mutate<RemoveRecordResult>(context, async (tx, record) => {
         const current = await definition.select(tx, organizationId, id, true);
 
         if (!current) {
           return { ok: false, reason: 'not_found' };
+        }
+
+        if (
+          options?.unchangedSince !== undefined &&
+          (await changedByAnother(
+            tx,
+            organizationId,
+            userId,
+            id,
+            options.unchangedSince,
+          ))
+        ) {
+          return { ok: false, reason: 'changed_elsewhere', fields: [] };
         }
 
         await definition.delete(tx, organizationId, id);

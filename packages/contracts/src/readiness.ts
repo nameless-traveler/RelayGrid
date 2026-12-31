@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { checkpointTitleSchema } from './checkpoints.js';
+import { expectedDescription, hasChanges } from './concurrent-edit.js';
 import { calendarDateSchema } from './initiatives.js';
 import { pageSchema } from './pagination.js';
 
@@ -106,7 +107,6 @@ const shownOwnerSchema = z
     "The owner's `userId`. Owners and operators see every owner; anyone else sees it only when it is themselves, and null otherwise.",
   );
 
-const sent = (body: object) => Object.keys(body).length > 0;
 const atLeastOneField = {
   message: 'Send at least one field to change.',
   // A body with only an unknown key has its own issue; do not add a second.
@@ -127,8 +127,15 @@ export const updateReadinessCheckBodySchema = z
   .strictObject({
     title: checkpointTitleSchema.optional(),
     ownerUserId: ownerUserIdSchema.optional(),
+    expected: z
+      .strictObject({
+        title: z.string().optional(),
+        ownerUserId: z.uuid().nullable().optional(),
+      })
+      .optional()
+      .describe(expectedDescription),
   })
-  .refine(sent, atLeastOneField)
+  .refine(hasChanges, atLeastOneField)
   .meta({ id: 'UpdateReadinessCheckRequest' });
 
 export const readinessCheckSchema = z
@@ -174,8 +181,16 @@ export const updateDecisionBodySchema = z
     title: checkpointTitleSchema.optional(),
     ownerUserId: ownerUserIdSchema.optional(),
     dueDate: calendarDateSchema.nullable().optional(),
+    expected: z
+      .strictObject({
+        title: z.string().optional(),
+        ownerUserId: z.uuid().nullable().optional(),
+        dueDate: z.iso.date().nullable().optional(),
+      })
+      .optional()
+      .describe(expectedDescription),
   })
-  .refine(sent, atLeastOneField)
+  .refine(hasChanges, atLeastOneField)
   .meta({ id: 'UpdateDecisionRequest' });
 
 export const decisionSchema = z

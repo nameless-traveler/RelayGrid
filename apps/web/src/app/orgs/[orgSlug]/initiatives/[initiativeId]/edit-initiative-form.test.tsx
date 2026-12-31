@@ -147,7 +147,11 @@ describe('editing an initiative', () => {
     expect(sent(fetchMock)).toEqual({
       url: '/v1/orgs/acme/initiatives/i%201',
       method: 'PATCH',
-      body: { name: 'Dock rebuild', ownerUserId: me },
+      body: {
+        name: 'Dock rebuild',
+        ownerUserId: me,
+        expected: { name: 'Dock upgrade', ownerUserId: eve },
+      },
     });
     expect(await screen.findByText('Saved.')).toBeTruthy();
     expect(document.activeElement).toBe(message());
@@ -193,6 +197,7 @@ describe('editing an initiative', () => {
     expect(sent(fetchMock).body).toEqual({
       startDate: null,
       ownerUserId: null,
+      expected: { startDate: '2026-01-05', ownerUserId: eve },
     });
   });
 

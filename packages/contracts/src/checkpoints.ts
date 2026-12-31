@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { expectedDescription, hasChanges } from './concurrent-edit.js';
+
 import {
   calendarDateSchema,
   initiativeNameSchema,
@@ -79,8 +81,19 @@ export const updateCheckpointBodySchema = z
     title: checkpointTitleSchema.optional(),
     dueDate: calendarDateSchema.nullable().optional(),
     assigneeUserIds: assigneeUserIdsSchema.optional(),
+    expected: z
+      .strictObject({
+        title: z.string().optional(),
+        dueDate: z.iso.date().nullable().optional(),
+        assigneeUserIds: z
+          .array(z.uuid())
+          .max(maxCheckpointAssignees)
+          .optional(),
+      })
+      .optional()
+      .describe(expectedDescription),
   })
-  .refine((body) => Object.keys(body).length > 0, {
+  .refine(hasChanges, {
     message: 'Send at least one field to change.',
     // A body with only an unknown key has its own issue; do not add a second.
     when: (payload) => payload.issues.length === 0,

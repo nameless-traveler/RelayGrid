@@ -29,6 +29,8 @@ afterEach(() => {
   router.refresh.mockReset();
 });
 
+const seenAt = '2027-01-01T10:00:00.000Z';
+
 const actions = () =>
   render(
     <RecordActions
@@ -36,6 +38,7 @@ const actions = () =>
       noun="check"
       backHref="/back"
       commands={checkCommands('pending')}
+      updatedAt={seenAt}
     />,
   );
 
@@ -57,6 +60,7 @@ describe('RecordActions', () => {
         noun="decision"
         backHref="/back"
         commands={decisionCommandsFor('open')}
+        updatedAt={seenAt}
       />,
     );
     press('Mark decided');
@@ -105,6 +109,7 @@ describe('RecordActions', () => {
         noun="check"
         backHref="/back"
         commands={checkCommands('pending')}
+        updatedAt={seenAt}
         canDelete={false}
       />,
     );
@@ -113,7 +118,7 @@ describe('RecordActions', () => {
     expect(screen.getByRole('button', { name: 'Mark passed' })).toBeTruthy();
   });
 
-  it('deletes only after a second press, with no body, and goes back', async () => {
+  it('deletes only after a second press, with no body, saying what it has seen, and goes back', async () => {
     answer(204);
     actions();
     press('Delete check');
@@ -125,7 +130,10 @@ describe('RecordActions', () => {
     await vi.waitFor(() =>
       expect(router.replace).toHaveBeenCalledWith('/back'),
     );
-    expect(fetched).toHaveBeenCalledWith('/v1/x/k1', { method: 'DELETE' });
+    expect(fetched).toHaveBeenCalledWith(
+      `/v1/x/k1?unchangedSince=${encodeURIComponent(seenAt)}`,
+      { method: 'DELETE' },
+    );
   });
 
   it('gives focus back to the delete button after “Keep the check”', () => {

@@ -4,6 +4,8 @@ import { Button, FormError, TextField } from '@relaygrid/design-system';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
+import { ChangedElsewhere } from './changed-elsewhere';
+import { clashingFields, recordIn } from './concurrent-edit';
 import {
   failureText,
   outcomeFromResponse,
@@ -31,6 +33,7 @@ export function RecordActions({
   noun,
   backHref,
   commands,
+  updatedAt,
   canDelete = true,
 }: {
   /** The API's address of the record. */
@@ -39,6 +42,8 @@ export function RecordActions({
   /** Where to go once it is deleted. */
   backHref: string;
   commands: readonly Command[];
+  /** When the record last changed, as the page was first shown. */
+  updatedAt: string;
   /** Off for a contributor, who may only record a result. */
   canDelete?: boolean;
 }) {
@@ -56,6 +61,16 @@ export function RecordActions({
   const confirm = useRef<HTMLButtonElement>(null);
   /** The delete button takes focus back after "Keep the …", which goes away. */
   const kept = useRef(false);
+  /** A change made by someone else after this refuses the delete. */
+  const [seen, setSeen] = useState(updatedAt);
+  /** Set when a delete was refused for that, each time anew. */
+  const [changed, setChanged] = useState<{ since: string }>();
+
+  function keep() {
+    kept.current = true;
+    setChanged(undefined);
+    setConfirming(false);
+  }
 
   useEffect(() => {
     if (failure !== undefined) {
@@ -79,6 +94,12 @@ export function RecordActions({
     setNotice(undefined);
     setFailure(undefined);
     setProblems({});
+    setChanged(undefined);
+
+    if (command !== 'delete') {
+      setConfirming(false);
+    }
+
     let body: string | undefined;
 
     if (command !== 'delete' && command.records) {
@@ -101,7 +122,9 @@ export function RecordActions({
     try {
       const response =
         command === 'delete'
-          ? await fetch(url, { method: 'DELETE' })
+          ? await fetch(`${url}?unchangedSince=${encodeURIComponent(seen)}`, {
+              method: 'DELETE',
+            })
           : await fetch(`${url}/${command.name}`, {
               method: 'POST',
               ...(body === undefined
@@ -111,6 +134,31 @@ export function RecordActions({
 
       if (command === 'delete' && response.status === 204) {
         router.replace(backHref);
+        return;
+      }
+
+      if (
+        command === 'delete' &&
+        (await clashingFields(response)) !== undefined
+      ) {
+        const latest = await fetch(url);
+        const record = latest.ok
+          ? await recordIn(
+              latest,
+              noun === 'check' ? 'readinessCheck' : 'decision',
+            )
+          : undefined;
+        const since = record?.['updatedAt'];
+
+        if (typeof since === 'string') {
+          // They are told now, so only a further change refuses again.
+          setSeen(since);
+          setChanged({ since });
+        } else {
+          setFailure('unavailable');
+        }
+
+        router.refresh();
         return;
       }
 
@@ -178,18 +226,12 @@ export function RecordActions({
             {command.label}
           </Button>
         ))}
-        {!canDelete ? null : confirming ? (
+        {!canDelete || changed !== undefined ? null : confirming ? (
           <>
             <Button ref={confirm} type="button" onClick={() => send('delete')}>
               Confirm delete
             </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                kept.current = true;
-                setConfirming(false);
-              }}
-            >
+            <Button type="button" onClick={keep}>
               Keep the {noun}
             </Button>
           </>
@@ -208,6 +250,19 @@ export function RecordActions({
           </Button>
         )}
       </div>
+      {changed === undefined ? null : (
+        <ChangedElsewhere
+          about={changed}
+          summary={`Someone else changed this ${noun} since you opened it, so it was not deleted. The page now shows the latest.`}
+        >
+          <Button type="button" onClick={() => send('delete')}>
+            Delete anyway
+          </Button>
+          <Button type="button" onClick={keep}>
+            Keep the {noun}
+          </Button>
+        </ChangedElsewhere>
+      )}
       {failure !== undefined ? (
         <FormError ref={alert} tabIndex={-1}>
           {failureText(failure)}

@@ -150,6 +150,19 @@ Step 1 built the API, step 2 the screens.
 | 2026-12-30 | A former member with no name is shown by their email address.                                                                                                                                            | Signing in by email link sets no name, as on the member list              | `packages/db/src/repositories/members.ts`          | ✓        |
 | 2026-12-30 | The API names only the former members whom a record still names.                                                                                                                                         | No list of everyone who ever left                                         | `packages/db/src/repositories/members.ts`          | ✓        |
 
+## Two people editing the same record
+
+| Date       | Decision                                                                                                                                            | Why                                                     | Where                                       | Verified |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------- | -------- |
+| 2027-01-01 | A save is refused only when someone else changed a field you are also changing. Different fields are both kept.                                     | Nothing is lost otherwise                               | `packages/db/src/repositories`              | ✓        |
+| 2027-01-01 | You are told when you press Save, shown their value, and choose “Save mine” or “Use theirs”. “Use theirs” saves nothing by itself.                  | It does not interrupt typing                            | `apps/web/src/changed-elsewhere.tsx`        | ✓        |
+| 2027-01-01 | The warning names nobody. It says: “If you did not expect that, check with another owner or operator before you choose.”                            | The reader can edit too, so “those with access” is them | `apps/web/src/changed-elsewhere.tsx`        |          |
+| 2027-01-01 | Assignees combine: only those you ticked or unticked are saved, and others’ ticks stay.                                                             | A box is on or off, so two people’s ticks never clash   | `packages/db/src/repositories`              | ✓        |
+| 2027-01-01 | This covers the edit forms of initiatives, workstreams, checkpoints, checks, and decisions, and deleting a check or a decision.                     | The owner’s choice; the other records cannot be deleted | `apps/web`                                  | ✓        |
+| 2027-01-01 | A delete warns when someone else changed the record since you opened its page, even if the page has since refreshed. Your own changes do not count. | A page refreshes itself, so a change can go unnoticed   | `packages/db/src/repositories`              |          |
+| 2027-01-01 | An API caller that sends no `expected` or `unchangedSince` writes and deletes as before.                                                            | Saying what was read is what asks for the check         | `packages/contracts/src/concurrent-edit.ts` |          |
+| 2027-01-01 | Who made each change, the final one included, is recorded in the activity history.                                                                  | The owner’s rule                                        | `activity_events`                           | ✓        |
+
 ## How agents deliver
 
 | Date       | Decision                                                                                                                                                  | Why                                                     | Where                                                          | Verified |

@@ -7,6 +7,7 @@ export type {
   OwnedRecord,
   RecordCommandResult,
   RecordRepository,
+  RemoveRecordResult,
   SaveRecordResult,
 } from '@relaygrid/db';
 export { noDueDateKey } from '@relaygrid/db';

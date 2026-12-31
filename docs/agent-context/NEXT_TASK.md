@@ -1,4 +1,4 @@
-# Next task: warn about changes made by someone else
+# Next task: wait for the owner
 
 Keep the web app free of business logic: pages call the API and render what it returns. Tenant isolation is enforced by the API and the database, never by the browser. Every chosen rule is in [`DECISIONS.md`](../DECISIONS.md); read "Across the product" and the headings for the records you change before adding a route or a screen.
 
@@ -10,12 +10,11 @@ Security review of 2026-12-30 (invitations, members, organization list; one sub-
 
 ## Steps
 
-The owner set this order on 2026-12-31. One pull request per change, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md).
+One pull request per change, each ending with the full gate from [`WORKFLOW.md`](WORKFLOW.md).
 
-1. **Dependabot #104 and #105** (checked against `main` at `6e93ea0`; **waiting for the owner to merge**): both pass the gate and the browser journeys, alone and together. nodemailer 11 reports 25 kinds of send failure as version 10 did, on Node 22 and 26, so `nothingSent()` in `packages/observability/src/mail-error.ts` still reads them right. The owner merges; do not merge them.
-2. `rg-010/change-warning` (**next**): warn when someone else changed a record since it was opened (agreed 2026-12-27). Today the last save wins, the whole assignee list included once it has been touched. **Send the owner the design questions and wait for the answers before building.**
+1. `rg-010/change-warning` (**in review**): a save or a delete that would undo someone else's change is refused and explained. The owner's answers are in [`DECISIONS.md`](../DECISIONS.md), "Two people editing the same record"; the rows without a tick wait for the owner.
 
-The accessibility pass is merged (#117). The owner's screen-reader check is still to come (the steps are in that pull request; start them from `main`). Fix what it finds; RG-010 is done after it.
+No further step is planned until the owner names one. The owner's screen-reader check is still to come (the steps are in #117; start them from `main`). Fix what it finds; RG-010 is done after it.
 
 ## Waiting for the owner
 
