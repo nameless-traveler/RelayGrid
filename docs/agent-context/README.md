@@ -16,16 +16,15 @@ RG-001 to RG-009 and RG-011 are done; RG-010 is in progress. [`NEXT_TASK.md`](NE
 
 ### Conventions the code relies on
 
-The rules that bind every task are in [`AGENTS.md`](../../AGENTS.md) ("Invariants (never break)"), and how to write a route in [`API_CONVENTIONS.md`](../API_CONVENTIONS.md). Below is only what can be broken without noticing.
+Besides the invariants in [`AGENTS.md`](../../AGENTS.md) and [`API_CONVENTIONS.md`](../API_CONVENTIONS.md), these can be broken without noticing.
 
-- Take `lockMembership` first in a transaction (`packages/db/src/repositories/active-membership.ts`): exclusive to change who is a member or their role, shared to name a member as owner or assignee or to open finished work again. A new kind of record that names a member also goes into `unfinished-work.ts`, and into `stillNamed` in `members.ts`, or a former member's name is missing from it.
-- A page reads names (`fetchMembers`, `fetchFormerNames`) only for owners and operators. A filter must not reveal what `organizations/privacy.ts` masks.
-- A change writes nothing when nothing changes, and activity and event payloads hold no personal data.
+- Take `lockMembership` first in a transaction: exclusive to change members or roles, shared to name one or to reopen finished work. A new kind of record that names a member also goes into `unfinished-work.ts` and `stillNamed` (`members.ts`).
+- A filter must not reveal what `organizations/privacy.ts` masks.
+- A request that changes nothing writes nothing, and activity and event payloads hold no personal data.
 - A new kind of event notifies nobody until a rule in `packages/domain/src/notifications.ts` names it.
 - Never sign a `PUT` for a confirmed file, and list and serve only files with `uploaded_at` set.
-- A `POST` or `DELETE` with no body sends no `content-type`: Fastify answers `400` to an empty body that claims to be JSON.
-- The Content-Security-Policy refuses `style` attributes. `VisuallyHidden` sets one; give it a class before its first use.
-- Unit coverage skips `layout.tsx` and `page.tsx`, so keep logic out of them.
+- A `POST` or `DELETE` with no body sends no `content-type`: Fastify answers `400` to an empty JSON body.
+- The Content-Security-Policy refuses `style` attributes, so hide text with the class `rg-visually-hidden`: the design system's `VisuallyHidden` sets a style, and its text would show.
 
 ### Open follow-ups
 
@@ -33,38 +32,28 @@ Known limits. Fix one when a step touches it, or when the owner asks.
 
 Logs:
 
-- The log cleaner (`packages/observability`) takes query strings out of top-level text fields only: a nested object or array is written as it is.
-- Logging an error whose `message` is not text (a symbol, or an object with no prototype) makes the log call throw.
-- A path still reaches a log through Fastify's "Reply was already sent" warnings and Next.js's "Failed to proxy" line. Errors other than database, mail, and syntax errors are logged with their own message. `next dev` prints page addresses; those with a token only reach its `.next/dev/trace` file.
+- The log cleaner (`packages/observability`) takes query strings out of top-level text fields only: nested objects and arrays are written as they are.
+- Logging an error whose `message` is not text (a symbol, an object with no prototype) makes the log call throw.
+- A path can still reach a log through Fastify's "Reply was already sent" warning, Next.js's "Failed to proxy" line, or an error's own message. `next dev` keeps token addresses in `.next/dev/trace`.
 
 Security and data:
 
-- The `memberships` `UPDATE` policy (migration 0003) checks only the organization. The API never changes another row, but harden it before treating a membership row as proof of identity, as the `activity_events` actor policy does.
-- Responses forwarded from the API get none of the web app's security headers except the API's own `X-Content-Type-Options: nosniff`.
-- An organization's name is shown in invitation emails, so its creator can put text or a web address in front of a stranger ([`OPERATIONS.md`](../OPERATIONS.md), "Before the first deployment"). The name refuses control characters, separators, bidi marks, and invisible characters, blank letters included, but two names can still look the same: look-alike letters, joiners and variation selectors inside a name, and a few blank or unseen characters outside Unicode's default-ignorable class (such as the blank Braille pattern) are accepted. No database check backs the rule, the mailer does not check the name again, and a name stored earlier is not checked.
-- The invitation email goes out before the limit of 50 waiting invitations is checked, so under many parallel invites the refused ones have already been mailed (a link that leads nowhere) and used the sender's daily quota.
-- Three invitations to one address, from any organizations, block a fourth for a day, and the refusal (`invitation_address_limit`) tells the sender that others invited it. Kept by the owner; revisit if it is abused.
-- A removed member's open change stream closes within 3 seconds, not at once; it carries only an opaque version.
-- `POST /api/auth/sign-in/magic-link` with an invalid email answers in Better Auth's own body (`{ message, code }`), not the standard error body. The sign-in form was not checked for showing that text.
-- A check's notes are read by everyone who can see the check, names in them included.
-- A write already on its way when its author's role changes still finishes. A download or upload address already given out works up to 5 minutes, also for a member removed in between (an upload then fails at `complete` and leaves bytes in `incoming/`). The owner keeps the 5 minutes.
+- The `memberships` `UPDATE` policy (migration 0003) checks only the organization. Harden it before treating a membership row as proof of identity.
+- Answers forwarded from the API carry none of the web app's security headers, only the API's `nosniff`.
+- An organization name can still deceive in an email: look-alike letters, joiners inside a name, a few blank characters (U+2800). Only the request schema checks it.
+- Invitations: an email refused by the cap of 50 waiting, or whose save fails, has already gone, with a dead link. A failed TLS handshake, or an address the mail library refuses, still counts toward the limits. The address limit's refusal tells a sender that others invited it.
+- `MAIL_FROM` must be a bare address or `Name <address>`: nodemailer sends nothing if it is quoted as a whole or has text after it.
+- A check's notes are read by everyone who sees the check, names in them included.
+- A write already on its way when its author's role changes still finishes. A removed member's change stream takes up to 3 seconds to close, and an upload to an address they already had leaves bytes in `incoming/`.
+- The sign-in API answers an invalid email in Better Auth's own error body.
 
 Behavior:
 
 - While someone is removed, writes in that organization wait, each holding one of the 10 database connections (about 1 s for 8,000 unfinished checkpoints).
-- If saving an invitation fails after its email has gone, the link says it is no longer valid.
-- Two send failures count toward the invitation limits although nothing went out: a failed TLS handshake, and an address the mail library refuses itself (`nothingSent` in `packages/observability/src/mail-error.ts`).
-- `MAIL_FROM` should be a bare address or `Name <address>`. nodemailer 11 (Dependabot #105) sends nothing when the whole value is in quotes or text follows the address, which version 10 let through.
-- Completing a checkpoint is not refused while one it depends on is unfinished; the summary only warns.
-- Initiatives, workstreams, and checkpoints cannot be deleted. Deleting an initiative must first lock it, or a workstream created at that moment answers `500`.
-- A check is marked passed or failed on its own page only, and deleting it removes its review history page.
-- Who last changed a record is in the activity history (`GET /v1/orgs/:orgSlug/activity`, owners and operators), and no page shows it.
-- A member's role is still changed over a change made meanwhile: the warning covers delivery records only.
-- A delete compares when transactions started, so a change that began before the one the page first showed, and was committed after the page was read, is not warned about.
-- The web app reads at most 1,000 members. A visitor with one organization is not offered the form for a second; one with several is, on the list at `/orgs`.
+- Nothing deletes an initiative yet. Whatever does must lock it first, or a workstream created at that moment answers `500`.
+- The warning about someone else's change does not cover a member's role. A delete misses a change whose transaction started before, and committed after, the version first shown. No page shows who last changed a record (`GET /v1/orgs/:orgSlug/activity` has it).
+- The web app reads at most 1,000 members, offers a visitor with one organization no form for a second, and lists a member with no name as `email (email)`.
 - An error in the root layout shows unstyled, and `/health/ready` does not check object storage.
-- The design system's `VisuallyHidden` hides with an inline style, which the Content-Security-Policy refuses in a server-rendered page, so its text would show. Nothing uses it; use the `rg-visually-hidden` class.
-- A member with no name is listed in the owner and assignee choices as `email (email)`, which a screen reader reads twice.
 
 Tooling:
 
@@ -80,11 +69,11 @@ Nothing has been deployed ([`OPERATIONS.md`](../OPERATIONS.md) says what that le
 - A managed database: its owner role's rights and point-in-time recovery.
 - Object versioning, and the storage rule that expires unconfirmed uploads after a day.
 - More than one API or worker process, an older release on a newer schema, and the deploy order (worker first).
-- A real virus scanner in CI, and ClamAV on arm64 (the pinned tag has no image).
+- `NODE_ENV=production` for the API, a real virus scanner in CI, and ClamAV on arm64 (the pinned tag has no image).
 - Node 22 on the owner's machine, which has 26.
-- A screen reader (the owner's check is pending), and any screen reader but Orca. 200% zoom was checked as a window half as wide in Chromium, not with a browser's zoom control, and no browser but Chromium was driven.
-- `services.sh`, the sandbox path of `real-run`: the owner's machine refuses to run it.
-- A browser look at the sign-in form's text for a refused email, `NODE_ENV=production` for the API, and a virus scanner during the security review.
+- A screen reader (the owner's check is pending), a browser's own zoom (200% was a narrower window), and any browser but Chromium.
+- In a browser: the paging links of lists other than initiatives, and the sign-in form's text for a refused email.
+- `services.sh` as a whole, the sandbox path of `real-run`: it must not run on the owner's machine.
 
 ## Dependency updates
 

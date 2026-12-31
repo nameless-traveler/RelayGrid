@@ -1,48 +1,50 @@
 ---
 name: real-run
-description: Run the built app against real PostgreSQL, Redis and mail (Docker on the owner's machine, services.sh in a sandbox) and drive it with the helper scripts. Use to run the integration tests and for any change to pages, auth, sessions, headers or the API. Not for pure unit-test changes.
+description: Run the built app against real PostgreSQL, Redis, mail and storage (throwaway containers on the owner's machine, services.sh in a sandbox) and drive it with the helper scripts. Use to run the integration and browser tests, and for any change to pages, auth, sessions, headers or the API. Not for pure unit-test changes.
 ---
 
 # Real run
 
-Unit tests do not show what a built app does. A real run found, among other things, a 404 page that broke the CSP and a long name that scrolled a 320 px screen. Start the app (one of the two sections below), then use the helpers. All commands run from the repository root; `S=.agents/skills/verification/real-run/scripts`.
+Unit tests do not show what a built app does. All commands run from the repository root; `S=.agents/skills/verification/real-run/scripts`.
 
 ## On the owner's machine (Docker)
 
 Never run `services.sh` here, and never empty the development database.
 
-1. Start the services and migrate as in [`WORKFLOW.md`](../../../../docs/agent-context/WORKFLOW.md), "Running it on the owner's machine". If migrations are pending, back the database up first, outside the repository: `docker compose --file infra/docker-compose.yml exec -T postgres pg_dump -U relaygrid -d relaygrid > <file>`.
-2. `pnpm build`, then `$S/apps.sh start`: the API, the worker, and the web app, ready when it returns; logs are in `/tmp/relaygrid-run`. The script fills what an old `.env` lacks from `.env.example`; do not open `.env`.
-3. **Uploads** need the worker, which `apps.sh` starts, and `pnpm storage:setup` once. To have them scanned: `$S/apps.sh start --scanner` (a stand-in), and put `CLAMAV_ADDRESS=localhost:3310` before `pnpm test:e2e`. For a real ClamAV (root `README.md`), set that variable for `apps.sh start` as well, without `--scanner`.
-4. When done, `$S/apps.sh stop` ([`AGENTS.md`](../../../../AGENTS.md), rule 9). For containers, name the services you started, so that those already running stay up: `docker compose --file infra/docker-compose.yml --profile scanning stop <service>...` (`stop` keeps their data; `down --volumes` deletes it). The accounts and records your checks made stay in the database.
+**To check your own work**, use containers of your own, which leave the development database and mailbox alone:
+
+```bash
+API_INTERNAL_URL=http://127.0.0.1:4000 pnpm build
+$S/apps.sh start --own --scanner   # rg-run-* containers, migrations, bucket, the apps
+eval "$($S/apps.sh env)"           # in each shell that runs tests or helpers
+pnpm test:e2e
+pnpm test:integration
+$S/apps.sh stop                    # apps and containers, with their data
+```
+
+`--scanner` is a stand-in that makes uploads wait for the worker's scan, as CI does.
+
+**For the owner to try something**, use the development services: start and migrate as in [`WORKFLOW.md`](../../../../docs/agent-context/WORKFLOW.md), "Running it on the owner's machine" (back up first if a migration is pending: `docker compose --file infra/docker-compose.yml exec -T postgres pg_dump -U relaygrid -d relaygrid > <file>`), then `pnpm build` and `$S/apps.sh start`. It fills what an old `.env` lacks from `.env.example`; do not open `.env`. Afterwards `$S/apps.sh stop`, and `docker compose --file infra/docker-compose.yml stop <service>...` for the services you started (`down --volumes` deletes data).
 
 ## In a sandbox without Docker
 
-Why the database needs password authentication, and the gate itself, are in [`WORKFLOW.md`](../../../../docs/agent-context/WORKFLOW.md).
+Why the database needs password authentication is in [`WORKFLOW.md`](../../../../docs/agent-context/WORKFLOW.md).
 
-1. `$S/services.sh start-db`. For the integration tests:
-
-   ```bash
-   eval "$($S/services.sh env)" && pnpm db:migrate && pnpm test:integration
-   ```
-
-2. Build: `API_INTERNAL_URL=http://127.0.0.1:4000 pnpm build`. Then `$S/services.sh start-app` migrates, starts a mail sink, the API (`:4000`) and the web app (`:3000`). It refuses a build older than the source. The sink takes mail on `:1025` and answers Mailpit's `GET /api/v1/messages` and `GET /api/v1/message/{ID}` on `:8025`, so the helpers and `pnpm test:e2e` use it as they use Mailpit. The upload step of `pnpm test:e2e` needs object storage, which `services.sh` does not start.
-3. `$S/services.sh stop`, also after a failure. It ends only what it started, by pid, and deletes its data directories. Do not `pkill`; other sessions may run their own servers.
+1. `$S/services.sh start-db`. For the integration tests: `eval "$($S/services.sh env)" && pnpm db:migrate && pnpm test:integration`.
+2. `API_INTERNAL_URL=http://127.0.0.1:4000 pnpm build`, then `$S/services.sh start-app`: migrations, a mail sink that answers like Mailpit, the API, the worker, and the web app. It refuses a build older than the source. It starts no object storage, so the upload step of `pnpm test:e2e` cannot pass.
+3. `$S/services.sh stop`, also after a failure. Do not `pkill`.
 
 ## The helpers (both places)
 
-They read sign-in mail through the Mailpit HTTP API (`MAILPIT_URL`, default `:8025`) and load Playwright from `apps/web`. If Chromium is missing: `pnpm --filter @relaygrid/web exec playwright install chromium` (a sandbox that cannot download needs an image with the matching browser).
+They read sign-in mail through Mailpit's HTTP API (`MAILPIT_URL`) and load Playwright from `apps/web` (missing Chromium: `pnpm --filter @relaygrid/web exec playwright install chromium`).
 
-- **First.** `node $S/api-helpers.mjs` is a self-test against the running app, so a broken helper shows before your checks do. Then `node $S/example-flow.mjs` for the browser.
-- **The browser.** Start from `$S/example-flow.mjs`; `$S/browser-helpers.mjs` has `signIn` (real form and emailed link), `trackViolations` (CSP refusals and page errors) and `ok`.
-- **The API without a browser.** `$S/api-helpers.mjs` has `signInApi` (real magic link, returns a cookie), `call`, `check`, `psql` as the owner role (inside the Compose container when `psql` is not installed), `strip` to compare error bodies, `unique` for emails and slugs, and `finish` for the exit code.
-- **Your checks.** Write them outside the repository, from the step's acceptance criteria, and import the helpers by absolute path (they find the repository from their own location). Read the database for what a request must have written, and what a refused one must not.
+- `node $S/api-helpers.mjs` tests the helpers against the running app; run it first. Then `node $S/example-flow.mjs` for the browser.
+- `browser-helpers.mjs`: `signIn`, `trackViolations` (CSP refusals and page errors), `ok`. `api-helpers.mjs`: `signInApi`, `call`, `check`, `psql` (as the owner role), `strip`, `unique`, `finish`.
+- Write your own checks outside the repository, from the step's acceptance criteria, and import the helpers by absolute path. Read the database for what a request wrote, and what a refused one did not.
 
 ## What makes a real run worth it
 
-- Read the page, not only the status code. Check the text and focus order a visitor gets, light and dark, at 320 px.
-- Prove your script can fail: change one expected value and see `FAIL`. A flow that cannot fail proves nothing.
-- Injection probes must change the served HTML (`page.route`). `page.evaluate` runs through the debugger and bypasses the CSP.
-- Emails and slugs persist between runs: use `unique`. In a sandbox only, you can also stop and start again for an empty database.
+- Read the page, not only the status code: text, focus order, light and dark, 320 px.
+- Prove your script can fail: change an expected value and see `FAIL`.
+- Injection probes must change the served HTML (`page.route`); `page.evaluate` bypasses the CSP.
 - `next dev` writes an untracked `apps/web/AGENTS.md`. Delete it before you commit.
-- Say what you ran, and what you did not (a sandbox has neither Mailpit nor PostgreSQL 18). Never write that it works without having run it.
