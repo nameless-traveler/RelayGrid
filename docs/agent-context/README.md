@@ -58,6 +58,7 @@ Behavior:
 - A check is marked passed or failed on its own page only, and deleting it removes its review history page.
 - The web app reads at most 1,000 members. A visitor with one organization is not offered the form for a second; one with several is, on the list at `/orgs`.
 - An error in the root layout shows unstyled, and `/health/ready` does not check object storage.
+- The design system's `VisuallyHidden` hides with an inline style, which the Content-Security-Policy refuses in a server-rendered page, so its text would show. Nothing uses it; use the `rg-visually-hidden` class.
 - A member with no name is listed in the owner and assignee choices as `email (email)`, which a screen reader reads twice.
 
 Tooling:
