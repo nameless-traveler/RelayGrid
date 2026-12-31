@@ -14,8 +14,8 @@
     "typecheck": "tsc --noEmit --project tsconfig.json"
   },
   "dependencies": {
-    "@radix-ui/react-label": "^2.1.21",
-    "@radix-ui/react-visually-hidden": "^1.2.17"
+    "@radix-ui/react-label": "^2.1.23",
+    "@radix-ui/react-visually-hidden": "^1.2.19"
   },
   "peerDependencies": {
     "react": "^19.3.1"

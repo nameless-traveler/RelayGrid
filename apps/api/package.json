@@ -6,13 +6,13 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",
     "@aws-sdk/s3-request-presigner": "^3.1197.0",
-    "@better-auth/drizzle-adapter": "^1.7.31",
+    "@better-auth/drizzle-adapter": "^1.7.32",
     "@relaygrid/config": "workspace:*",
     "@relaygrid/contracts": "workspace:^",
     "@relaygrid/db": "workspace:*",
     "@relaygrid/domain": "workspace:*",
     "@relaygrid/observability": "workspace:*",
-    "better-auth": "^1.7.31",
+    "better-auth": "^1.7.32",
     "fastify": "^5.12.10",
     "nodemailer": "^10.6.8",
     "zod": "^4.6.7"
