@@ -1,5 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm';
-import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
+import type { PgTable } from 'drizzle-orm/pg-core';
 
 import type { Transaction } from '../context.js';
 
@@ -20,13 +20,3 @@ export async function lockRow(
     .where(where)
     .for('update');
 }
-
-/**
- * The new `updated_at` of a check or a decision, which a delete compares with
- * the history (`unchangedSince`). `now()` is when the transaction began, so one
- * that began first and got the row second would move the time back. This is
- * read once the row is locked, and is at least a millisecond after the change
- * before. The database stamps the history row with it.
- */
-export const changeTime = (updatedAt: AnyPgColumn) =>
-  sql`greatest(clock_timestamp(), ${updatedAt} + interval '1 millisecond')`;

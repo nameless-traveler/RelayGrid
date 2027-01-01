@@ -467,10 +467,17 @@ describe('two people editing one record', () => {
     it('is warned about a change made while the clock stood behind the last one', async () => {
       const record = await opened();
       const table = owned[kind];
+      // Only the owner role can take the trigger off to write a time itself.
+      await world.database.owner.pool.query(
+        `alter table ${table} disable trigger ${table}_change_time`,
+      );
       await world.database.owner.pool.query(
         `update ${table} set updated_at = now() + interval '1 hour'
          where id = $1`,
         [record.id],
+      );
+      await world.database.owner.pool.query(
+        `alter table ${table} enable trigger ${table}_change_time`,
       );
       const seen = await record.updatedAt();
 
@@ -479,6 +486,110 @@ describe('two people editing one record', () => {
       expect(await record.delete(seen)).toBe(409);
     });
   });
+
+  describe.each([
+    ['readiness check', 'readiness_check', 'checkpoint_id'],
+    ['decision', 'decision', 'initiative_id'],
+  ] as const)(
+    'the times of a %s, written as the runtime role',
+    (kind, subject, parent) => {
+      const table = owned[kind];
+      const far = '2999-01-01T00:00:00Z';
+
+      /** One transaction of `relaygrid_app` in ada’s context, as the API’s is. */
+      async function asRuntime(sql: string[], values: unknown[][]) {
+        const client = await world.database.runtime.pool.connect();
+
+        try {
+          await client.query('begin');
+          await client.query(
+            `select set_config('app.user_id', $1, true),
+               set_config('app.organization_id', $2, true)`,
+            [id('ada'), world.acme.id],
+          );
+          let last: Date | undefined;
+
+          for (const [index, statement] of sql.entries()) {
+            const { rows } = await client.query<{ at: Date }>(
+              statement,
+              values[index],
+            );
+            last = rows[0]?.at ?? last;
+          }
+
+          await client.query('commit');
+
+          return last!;
+        } finally {
+          client.release();
+        }
+      }
+
+      const history = `insert into activity_events
+          (organization_id, actor_membership_id, subject_type, subject_id, type)
+        select organization_id, id, '${subject}', $1, '${subject}.updated'
+        from memberships where organization_id = $2 and user_id = $3
+        returning created_at as at`;
+      const named = (recordId: string) => [recordId, world.acme.id, id('ada')];
+      const expectNow = (time: Date) =>
+        expect(Math.abs(time.getTime() - Date.now())).toBeLessThan(60_000);
+
+      it('are the database’s, whatever is written', async () => {
+        const record = await records[kind]();
+
+        expectNow(
+          await asRuntime(
+            [
+              `update ${table} set updated_at = $2 where id = $1
+              returning updated_at as at`,
+            ],
+            [[record.id, far]],
+          ),
+        );
+        expectNow(
+          await asRuntime(
+            [
+              `insert into ${table}
+                (organization_id, ${parent}, title, updated_at)
+              select organization_id, ${parent}, 'Another', $2
+              from ${table} where id = $1
+              returning updated_at as at`,
+            ],
+            [[record.id, far]],
+          ),
+        );
+      });
+
+      it('do not date a history row back to an untouched record', async () => {
+        const record = await records[kind]();
+        const updatedAt = (await stored(record.key, record.url))['updatedAt'];
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        const at = await asRuntime([history], [named(record.id)]);
+
+        expect(at.getTime()).toBeGreaterThan(
+          Date.parse(updatedAt as string) + 10,
+        );
+      });
+
+      it('are not taken from a temporary table of the same name', async () => {
+        const record = await records[kind]();
+
+        expectNow(
+          await asRuntime(
+            [
+              `create temporary table ${table}
+                 (organization_id uuid, id uuid, updated_at timestamptz)
+                 on commit drop`,
+              `insert into pg_temp.${table} values ($1, $2, $3)`,
+              history,
+            ],
+            [[], [world.acme.id, record.id, far], named(record.id)],
+          ),
+        );
+      });
+    },
+  );
 
   describe('assignees', () => {
     const save = (url: string, wanted: string[], read: string[]) =>

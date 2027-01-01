@@ -20,7 +20,7 @@ Besides the invariants in [`AGENTS.md`](../../AGENTS.md) and [`API_CONVENTIONS.m
 
 - Take `lockMembership` first in a transaction: exclusive to change members or roles, shared to name one or to reopen finished work. A new kind of record that names a member also goes into `unfinished-work.ts` and `stillNamed` (`members.ts`).
 - A row lock is its own statement (`lockRow`): a locked read that joins an owner reads none when it had to wait for a change of owner.
-- `now()` is when a transaction began, not when it wrote. A delete compares the times of a check or a decision, so their `updated_at` takes `changeTime`, and a trigger stamps their history with it (migration 0027).
+- `now()` is when a transaction began, not when it wrote. A delete compares the times of a check or a decision, so the database sets their `updated_at` and history times once the row is locked (migration 0027). Another record that a delete compares needs the same triggers.
 - A filter must not reveal what `organizations/privacy.ts` masks.
 - A request that changes nothing writes nothing, and activity and event payloads hold no personal data.
 - A new kind of event notifies nobody until a rule in `packages/domain/src/notifications.ts` names it.
@@ -53,6 +53,7 @@ Behavior:
 
 - While someone is removed, writes in that organization wait, each holding one of the 10 database connections (about 1 s for 8,000 unfinished checkpoints).
 - Nothing deletes an initiative yet. Whatever does must lock it first, or a workstream created at that moment answers `500`.
+- An initiative or a workstream sent its own owner's id in capital letters writes a history row, as if the owner had changed.
 - The warning about someone else's change does not cover a member's role. No page shows who last changed a record (`GET /v1/orgs/:orgSlug/activity` has it).
 - The web app reads at most 1,000 members, offers a visitor with one organization no form for a second, and lists a member with no name as `email (email)`.
 - An error in the root layout shows unstyled, and `/health/ready` does not check object storage.

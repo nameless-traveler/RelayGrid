@@ -230,7 +230,7 @@ export interface RecordDefinition<
       readonly title: string;
     },
   ): Promise<void>;
-  /** Writes the values and moves `updated_at`. */
+  /** Writes the values. The database moves `updated_at` (migration 0027). */
   write(
     tx: Transaction,
     organizationId: string,

@@ -20,7 +20,7 @@ import {
   type RecordPage,
   type RecordRepository,
 } from './owned-records.js';
-import { changeTime, lockRow } from './row-lock.js';
+import { lockRow } from './row-lock.js';
 
 export interface ReadinessCheck extends OwnedRecord, Evidence {
   readonly checkpointId: string;
@@ -199,7 +199,6 @@ export function createReadinessCheckRepository(
           ...(status ? { outcome: status } : {}),
           ...(testedVersion !== undefined ? { testedVersion } : {}),
           ...(testedNote !== undefined ? { testedNote } : {}),
-          updatedAt: changeTime(readinessChecks.updatedAt),
         })
         .where(one(organizationId, id));
     },

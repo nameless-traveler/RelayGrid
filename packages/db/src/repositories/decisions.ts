@@ -15,7 +15,7 @@ import {
   type OwnedRecord,
   type RecordRepository,
 } from './owned-records.js';
-import { changeTime, lockRow } from './row-lock.js';
+import { lockRow } from './row-lock.js';
 
 export interface Decision extends OwnedRecord {
   readonly initiativeId: string;
@@ -158,7 +158,6 @@ export function createDecisionRepository(db: Database): DecisionRepository {
         .set({
           ...values,
           ...(status ? { state: status } : {}),
-          updatedAt: changeTime(decisionRecords.updatedAt),
         })
         .where(one(organizationId, id));
     },
