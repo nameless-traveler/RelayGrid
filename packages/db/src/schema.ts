@@ -673,6 +673,9 @@ export const notificationReasons = [
   'assigned',
   'owner',
   'blocker_finished',
+  'unassigned',
+  'no_longer_owner',
+  'blocker_cancelled',
 ] as const;
 export type NotificationReason = (typeof notificationReasons)[number];
 

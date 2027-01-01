@@ -87,6 +87,35 @@ describe('InboxList', () => {
     expect(second!.querySelector('a, button')).toBeNull();
   });
 
+  it.each([
+    ['unassigned', 'checkpoint', 'You were taken off a checkpoint'],
+    ['no_longer_owner', 'decision', 'You no longer own a decision'],
+    [
+      'no_longer_owner',
+      'readiness_check',
+      'You no longer own a readiness check',
+    ],
+    [
+      'blocker_cancelled',
+      'checkpoint',
+      'Something your checkpoint was waiting on was cancelled',
+    ],
+  ] as const)(
+    'says what was taken: %s (%s), and still links the record',
+    async (reason, kind, words) => {
+      const item = note('n1', { reason, subject: { ...note('n1').subject } });
+      item.subject.kind = kind;
+      await render(
+        <InboxList slug="acme" inbox={{ ...inbox, items: [item] }} />,
+      );
+
+      expect(container.querySelector('li')!.textContent).toContain(
+        `New · ${words}`,
+      );
+      expect(container.querySelector('li a')).not.toBeNull();
+    },
+  );
+
   it('marks one or all as read, then reads the page again', async () => {
     send.mockResolvedValue({ status: 204 });
     await render(<InboxList slug="acme" inbox={inbox} />);
@@ -121,6 +150,30 @@ describe('InboxList', () => {
 });
 
 describe('NotificationChoicesForm', () => {
+  it('says what is never emailed, to the email box too', async () => {
+    await render(
+      <NotificationChoicesForm
+        slug="acme"
+        preferences={{
+          assigned: true,
+          owner: true,
+          blockerFinished: true,
+          email: false,
+        }}
+      />,
+    );
+
+    const email = container.querySelectorAll('input')[3]!;
+    const note = container.querySelector(
+      `#${email.getAttribute('aria-describedby')}`,
+    )!;
+
+    expect(note.textContent).toContain('is never emailed');
+    expect(container.textContent).toContain(
+      'When something my checkpoint waits on is finished or cancelled',
+    );
+  });
+
   it('saves what is ticked', async () => {
     send.mockResolvedValue({ status: 200 });
     await render(

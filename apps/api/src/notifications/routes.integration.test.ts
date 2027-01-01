@@ -150,6 +150,37 @@ describe('notification routes', () => {
     expect(await inbox('ada')).toMatchObject({ items: [], unread: 0 });
   });
 
+  it('still shows the notice, and opens the record, to someone taken off it', async () => {
+    const url = `${org}/checkpoints/${checkpointId}`;
+    const assign = (userIds: string[]) =>
+      world.request('ada', {
+        method: 'PATCH',
+        url,
+        payload: { assigneeUserIds: userIds },
+      });
+    expect((await assign([])).statusCode).toBe(200);
+    const { rows } = await world.database.owner.pool.query<{ id: string }>(
+      `select id from activity_events where subject_id = $1
+       order by created_at desc limit 1`,
+      [checkpointId],
+    );
+
+    await tell({ kind: 'unassigned', checkpointId, activityId: rows[0]!.id });
+
+    expect((await inbox()).items).toMatchObject([
+      {
+        reason: 'unassigned',
+        subject: {
+          title: 'Test login',
+          place: { initiativeId, workstreamId, checkpointId },
+        },
+      },
+    ]);
+    expect((await world.request('con', { url })).statusCode).toBe(200);
+    // Put back, for the tests that follow.
+    expect((await assign([world.user('con').id])).statusCode).toBe(200);
+  });
+
   it('pages without repeats, counting every unread one', async () => {
     await aboutCheckpoint();
     await aboutDecision();

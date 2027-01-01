@@ -7,6 +7,9 @@ export const notificationReasonValues = [
   'assigned',
   'owner',
   'blocker_finished',
+  'unassigned',
+  'no_longer_owner',
+  'blocker_cancelled',
 ] as const;
 
 export const notificationSchema = z
@@ -15,7 +18,7 @@ export const notificationSchema = z
     reason: z
       .enum(notificationReasonValues)
       .describe(
-        '`assigned`: a checkpoint assigned to you changed. `owner`: a check or decision you own changed. `blocker_finished`: something your checkpoint was waiting on is finished.',
+        '`assigned`: a checkpoint assigned to you changed. `owner`: a check or decision you own changed. `blocker_finished`: something your checkpoint was waiting on is finished. Work taken from you, never emailed: `unassigned`, you were taken off a checkpoint; `no_longer_owner`, a check or decision is no longer yours; `blocker_cancelled`, something your checkpoint was waiting on was cancelled.',
       ),
     eventType: z
       .string()
@@ -34,7 +37,9 @@ export const notificationSchema = z
           .nullable()
           .describe('Where to find it; null once it is deleted.'),
       })
-      .describe('Your own record that the notification is about.'),
+      .describe(
+        'The record the notification is about: your own, or one that was.',
+      ),
     createdAt: z.iso.datetime(),
     readAt: z.iso.datetime().nullable(),
   })
@@ -61,12 +66,26 @@ export const readAllNotificationsBodySchema = z
   .meta({ id: 'ReadAllNotificationsRequest' });
 
 const choices = {
-  assigned: z.boolean().describe('Changes to checkpoints assigned to you.'),
-  owner: z.boolean().describe('Changes to checks and decisions you own.'),
+  assigned: z
+    .boolean()
+    .describe(
+      'Changes to checkpoints assigned to you, and being taken off one.',
+    ),
+  owner: z
+    .boolean()
+    .describe(
+      'Changes to checks and decisions you own, and no longer owning one.',
+    ),
   blockerFinished: z
     .boolean()
-    .describe('When something your checkpoint waits on is finished.'),
-  email: z.boolean().describe('Email you those too. Off until you turn it on.'),
+    .describe(
+      'When something your checkpoint waits on is finished or cancelled.',
+    ),
+  email: z
+    .boolean()
+    .describe(
+      'Email you those too, except work taken from you. Off until you turn it on.',
+    ),
 };
 
 export const notificationPreferencesResponseSchema = z

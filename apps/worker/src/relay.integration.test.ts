@@ -3,6 +3,7 @@ import {
   createDecisionRepository,
   createDependencyRepository,
   createInitiativeRepository,
+  createMemberRepository,
   createNotificationRepository,
   createOrganizationRepository,
   createOutboxRelay,
@@ -216,6 +217,7 @@ describe('the relay, from a saved change to a notification', () => {
       [
         `cal owner readiness_check.updated ${check.record.id}`,
         `cal owner readiness_check.updated ${check.record.id}`,
+        `dee no_longer_owner readiness_check.updated ${check.record.id}`,
       ].sort(),
     );
 
@@ -244,6 +246,268 @@ describe('the relay, from a saved change to a notification', () => {
     await drain();
 
     expect(await told()).toEqual([`dee assigned checkpoint.created ${id}`]);
+  });
+
+  describe('work taken from a member', () => {
+    const checkpoints = () => createCheckpointRepository(database.runtime.db);
+    const checks = () => createReadinessCheckRepository(database.runtime.db);
+    const decisions = () => createDecisionRepository(database.runtime.db);
+
+    const assign = (id: string, names: Name[], by: Name = 'ada') =>
+      checkpoints().update(acting(by), id, {
+        assigneeUserIds: names.map((name) => users_[name]),
+      });
+    const waitsOn = (blocker: string, waiting: string) =>
+      createDependencyRepository(database.runtime.db).add(acting('ada'), {
+        fromCheckpointId: blocker,
+        toCheckpointId: waiting,
+      });
+
+    async function check(checkpointId: string, owner: Name) {
+      const made = await checks().create(acting('ada'), checkpointId, {
+        title: 'Test it',
+        ownerUserId: users_[owner],
+      });
+      if (!made.ok) throw new Error(made.reason);
+      return made.record.id;
+    }
+
+    async function decision(owner: Name) {
+      const made = await decisions().create(acting('ada'), initiativeId, {
+        title: 'Go or not',
+        ownerUserId: users_[owner],
+      });
+      if (!made.ok) throw new Error(made.reason);
+      return made.record.id;
+    }
+
+    /** Everyone is a member again, and has chosen nothing. */
+    async function restore() {
+      await rows('delete from notification_preferences');
+      await rows('update memberships set removed_at = null, role = $1', [
+        'contributor',
+      ]);
+      await rows("update memberships set role = 'owner' where id = $1", [
+        membershipIds.ada,
+      ]);
+    }
+
+    beforeEach(restore);
+    afterAll(restore);
+
+    it('tells whoever is taken off a checkpoint, and not who stays or who did it', async () => {
+      const id = await checkpoint('ada', ['ada', 'cal', 'dee']);
+      await told();
+
+      await assign(id, ['dee']);
+
+      expect(await told()).toEqual(
+        [
+          `cal unassigned checkpoint.updated ${id}`,
+          `dee assigned checkpoint.updated ${id}`,
+        ].sort(),
+      );
+    });
+
+    it('tells the previous owner of a check or a decision, handed on or cleared', async () => {
+      const point = await checkpoint('ada', []);
+      const checkId = await check(point, 'cal');
+      const decisionId = await decision('cal');
+      await told();
+
+      await checks().update(acting('ada'), checkId, {
+        ownerUserId: users_.dee,
+      });
+      await decisions().update(acting('ada'), decisionId, {
+        ownerUserId: null,
+      });
+
+      expect(await told()).toEqual(
+        [
+          `cal no_longer_owner decision.updated ${decisionId}`,
+          `cal no_longer_owner readiness_check.updated ${checkId}`,
+          `dee owner readiness_check.updated ${checkId}`,
+        ].sort(),
+      );
+
+      // Nothing to lose: it had no owner, and giving it one takes it from no one.
+      await decisions().update(acting('ada'), decisionId, {
+        ownerUserId: users_.dee,
+      });
+
+      expect(await told()).toEqual([
+        `dee owner decision.updated ${decisionId}`,
+      ]);
+    });
+
+    it('does not tell someone who has the work again by then', async () => {
+      const id = await checkpoint('ada', ['cal']);
+      const checkId = await check(id, 'cal');
+      await told();
+
+      await assign(id, []);
+      await assign(id, ['cal']);
+      await checks().update(acting('ada'), checkId, { ownerUserId: null });
+      await checks().update(acting('ada'), checkId, {
+        ownerUserId: users_.cal,
+      });
+
+      expect((await told()).map((line) => line.split(' ')[1])).not.toContain(
+        'unassigned',
+      );
+      expect(await told()).toEqual([]);
+    });
+
+    it('still tells them when the check is deleted before the worker gets to it', async () => {
+      const checkId = await check(await checkpoint('ada', []), 'cal');
+      await told();
+
+      await checks().update(acting('ada'), checkId, {
+        ownerUserId: users_.dee,
+      });
+      await checks().remove(acting('ada'), checkId);
+
+      expect(await told()).toContain(
+        `cal no_longer_owner readiness_check.updated ${checkId}`,
+      );
+    });
+
+    it('tells them whatever the record’s status', async () => {
+      const id = await checkpoint('ada', ['cal']);
+      const checkId = await check(id, 'cal');
+      const decisionId = await decision('cal');
+      await checks().command(acting('ada'), checkId, 'pass', {
+        testedVersion: 'v1',
+      });
+      await decisions().command(acting('ada'), decisionId, 'decide');
+      await checkpoints().command(acting('ada'), id, 'start');
+      await checkpoints().command(acting('ada'), id, 'complete');
+      await told();
+
+      await assign(id, []);
+      await checks().update(acting('ada'), checkId, { ownerUserId: null });
+      await decisions().update(acting('ada'), decisionId, {
+        ownerUserId: null,
+      });
+
+      expect(await told()).toEqual(
+        [
+          `cal no_longer_owner decision.updated ${decisionId}`,
+          `cal no_longer_owner readiness_check.updated ${checkId}`,
+          `cal unassigned checkpoint.updated ${id}`,
+        ].sort(),
+      );
+    });
+
+    it('tells those waiting when their blocker is cancelled, once each', async () => {
+      const blocker = await checkpoint('ada', ['cal', 'dee']);
+      const waiting = await checkpoint('ada', ['cal', 'gone']);
+      const done = await checkpoint('ada', ['gone']);
+      await waitsOn(blocker, waiting);
+      await waitsOn(blocker, done);
+      await checkpoints().command(acting('ada'), done, 'start');
+      await checkpoints().command(acting('ada'), done, 'complete');
+      await told();
+
+      await checkpoints().command(acting('ada'), blocker, 'cancel');
+
+      // cal is on both and keeps the notice about their own checkpoint; nobody
+      // waits any more on a checkpoint that is finished.
+      expect(await told()).toEqual(
+        [
+          `cal assigned checkpoint.cancelled ${blocker}`,
+          `dee assigned checkpoint.cancelled ${blocker}`,
+          `gone blocker_cancelled checkpoint.cancelled ${waiting}`,
+        ].sort(),
+      );
+    });
+
+    it('follows the three settings', async () => {
+      const blocker = await checkpoint('ada', []);
+      const waiting = await checkpoint('ada', ['cal']);
+      await waitsOn(blocker, waiting);
+      const checkId = await check(waiting, 'cal');
+      await told();
+      await rows(
+        `insert into notification_preferences
+           (organization_id, membership_id, assigned, owner, blocker_finished)
+         values ($1, $2, false, false, false)`,
+        [organizationId, membershipIds.cal],
+      );
+
+      await checkpoints().command(acting('ada'), blocker, 'cancel');
+      await checks().update(acting('ada'), checkId, { ownerUserId: null });
+      await assign(waiting, []);
+
+      expect(await told()).toEqual([]);
+    });
+
+    it('falls back to the blocker notice for someone who turned the other off', async () => {
+      const blocker = await checkpoint('ada', ['cal']);
+      const waiting = await checkpoint('ada', ['cal']);
+      await waitsOn(blocker, waiting);
+      await told();
+      await rows(
+        `insert into notification_preferences (organization_id, membership_id, assigned)
+         values ($1, $2, false)`,
+        [organizationId, membershipIds.cal],
+      );
+
+      await checkpoints().command(acting('ada'), blocker, 'cancel');
+
+      expect(await told()).toEqual([
+        `cal blocker_cancelled checkpoint.cancelled ${waiting}`,
+      ]);
+    });
+
+    it('never emails them, also with email on', async () => {
+      const blocker = await checkpoint('ada', []);
+      const waiting = await checkpoint('ada', ['dee']);
+      await waitsOn(blocker, waiting);
+      const checkId = await check(waiting, 'dee');
+      await told();
+      await rows(
+        `insert into notification_preferences (organization_id, membership_id, email)
+         values ($1, $2, true)`,
+        [organizationId, membershipIds.dee],
+      );
+      const send = vi.fn().mockResolvedValue(undefined);
+      const logger = { error: vi.fn(), info: vi.fn(), warn: vi.fn() };
+      const pass = () => drainOutbox({ relay, notifications, send, logger });
+
+      await checkpoints().command(acting('ada'), blocker, 'cancel');
+      // Delivered while they are still on the waiting checkpoint.
+      await pass();
+      await checks().update(acting('ada'), checkId, { ownerUserId: null });
+      await assign(waiting, []);
+      await pass();
+      // Anything queued by the pass before would be sent by this one.
+      await pass();
+
+      expect(
+        (
+          await rows<{ reason: string }>(
+            'delete from notification_deliveries returning reason',
+          )
+        )
+          .map(({ reason }) => reason)
+          .sort(),
+      ).toEqual(['blocker_cancelled', 'no_longer_owner', 'unassigned']);
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('tells nobody when a member is removed or their role changes', async () => {
+      const id = await checkpoint('ada', ['cal', 'dee']);
+      await check(id, 'cal');
+      await decision('cal');
+      await told();
+      const members = createMemberRepository(database.runtime.db);
+
+      await members.changeRole(acting('ada'), users_.cal, 'viewer');
+      await members.remove(acting('ada'), users_.cal);
+
+      expect(await told()).toEqual([]);
+    });
   });
 
   describe('email', () => {

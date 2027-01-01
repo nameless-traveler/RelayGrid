@@ -24,6 +24,7 @@ Besides the invariants in [`AGENTS.md`](../../AGENTS.md) and [`API_CONVENTIONS.m
 - A filter must not reveal what `organizations/privacy.ts` masks.
 - A request that changes nothing writes nothing, and activity and event payloads hold no personal data.
 - A new kind of event notifies nobody until a rule in `packages/domain/src/notifications.ts` names it.
+- Who lost work is read from the history row an update event names (`activityId`), since events name no user. A write that takes work from someone needs such an event to be noticed; removing a member records none, so it notifies nobody, as agreed.
 - Never sign a `PUT` for a confirmed file, and list and serve only files with `uploaded_at` set.
 - A `POST` or `DELETE` with no body sends no `content-type`: Fastify answers `400` to an empty JSON body.
 - The Content-Security-Policy refuses `style` attributes, so hide text with the class `rg-visually-hidden`: the design system's `VisuallyHidden` sets a style, and its text would show.

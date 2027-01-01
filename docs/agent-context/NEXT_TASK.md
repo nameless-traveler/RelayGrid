@@ -1,20 +1,10 @@
-# Next task: tell a member when work is taken from them
+# Next task: ask the owner
 
 Keep the web app free of business logic: pages call the API and render what it returns. Tenant isolation is enforced by the API and the database, never by the browser. Every chosen rule is in [`DECISIONS.md`](../DECISIONS.md); read "Across the product" and the headings for the records you change before adding a route or a screen.
 
-## The step: tell a member when work is taken from them
+## Now
 
-Asked for by the owner on 2027-01-01. In the app only, with no email, when:
-
-- they are taken off a checkpoint,
-- their readiness check or decision is handed to someone else, or
-- a blocker of their checkpoint is cancelled instead of finished.
-
-Run the [`independent-review`](../../.agents/skills/verification/independent-review/SKILL.md) skill on the change before calling it ready.
-
-**Do not build yet.** The design questions are with the owner: whether clearing an owner counts, whether initiative and workstream owners are included, which notification setting turns these off, and whether finished work counts. Record each answer in [`DECISIONS.md`](../DECISIONS.md).
-
-RG-010 is still open: it is done once the owner has run the screen-reader check (the steps are in #117, with an optional one in #119; start them from `main`) and what it finds is fixed. Do not record it as done until they say they ran it.
+Ask the owner what is next: no further step is planned. RG-010 is still open: it is done once the owner has run the screen-reader check (the steps are in #117, with an optional one in #119; start them from `main`) and what it finds is fixed. Do not record it as done until they say they ran it.
 
 ## Waiting for the owner
 

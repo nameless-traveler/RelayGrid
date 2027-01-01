@@ -5825,9 +5825,12 @@
             "enum": [
               "assigned",
               "owner",
-              "blocker_finished"
+              "blocker_finished",
+              "unassigned",
+              "no_longer_owner",
+              "blocker_cancelled"
             ],
-            "description": "`assigned`: a checkpoint assigned to you changed. `owner`: a check or decision you own changed. `blocker_finished`: something your checkpoint was waiting on is finished."
+            "description": "`assigned`: a checkpoint assigned to you changed. `owner`: a check or decision you own changed. `blocker_finished`: something your checkpoint was waiting on is finished. Work taken from you, never emailed: `unassigned`, you were taken off a checkpoint; `no_longer_owner`, a check or decision is no longer yours; `blocker_cancelled`, something your checkpoint was waiting on was cancelled."
           },
           "eventType": {
             "type": "string",
@@ -5905,7 +5908,7 @@
               "title",
               "place"
             ],
-            "description": "Your own record that the notification is about."
+            "description": "The record the notification is about: your own, or one that was."
           },
           "createdAt": {
             "type": "string",
@@ -5982,19 +5985,19 @@
             "properties": {
               "assigned": {
                 "type": "boolean",
-                "description": "Changes to checkpoints assigned to you."
+                "description": "Changes to checkpoints assigned to you, and being taken off one."
               },
               "owner": {
                 "type": "boolean",
-                "description": "Changes to checks and decisions you own."
+                "description": "Changes to checks and decisions you own, and no longer owning one."
               },
               "blockerFinished": {
                 "type": "boolean",
-                "description": "When something your checkpoint waits on is finished."
+                "description": "When something your checkpoint waits on is finished or cancelled."
               },
               "email": {
                 "type": "boolean",
-                "description": "Email you those too. Off until you turn it on."
+                "description": "Email you those too, except work taken from you. Off until you turn it on."
               }
             },
             "required": [
@@ -6679,19 +6682,19 @@
         "properties": {
           "assigned": {
             "type": "boolean",
-            "description": "Changes to checkpoints assigned to you."
+            "description": "Changes to checkpoints assigned to you, and being taken off one."
           },
           "owner": {
             "type": "boolean",
-            "description": "Changes to checks and decisions you own."
+            "description": "Changes to checks and decisions you own, and no longer owning one."
           },
           "blockerFinished": {
             "type": "boolean",
-            "description": "When something your checkpoint waits on is finished."
+            "description": "When something your checkpoint waits on is finished or cancelled."
           },
           "email": {
             "type": "boolean",
-            "description": "Email you those too. Off until you turn it on."
+            "description": "Email you those too, except work taken from you. Off until you turn it on."
           }
         },
         "additionalProperties": false

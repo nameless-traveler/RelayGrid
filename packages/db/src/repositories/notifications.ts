@@ -26,13 +26,30 @@ import { findDeletedTitles } from './inbox.js';
 /** Who an event concerns; the rules in `packages/domain` name them. */
 export type NotificationAudience =
   | { readonly kind: 'assignees'; readonly checkpointId: string }
-  | { readonly kind: 'waiting_on'; readonly checkpointId: string }
+  | {
+      readonly kind: 'waiting_on';
+      readonly checkpointId: string;
+      /** It was cancelled, not finished. */
+      readonly cancelled?: boolean;
+    }
   | {
       readonly kind: 'owner';
       readonly record: 'readiness_check' | 'decision';
       readonly id: string;
       /** The record is gone; its last owner is read from its history. */
       readonly deleted?: boolean;
+    }
+  // Who the change in this history row took off, if they are still off.
+  | {
+      readonly kind: 'unassigned';
+      readonly checkpointId: string;
+      readonly activityId: string;
+    }
+  | {
+      readonly kind: 'former_owner';
+      readonly record: 'readiness_check' | 'decision';
+      readonly id: string;
+      readonly activityId: string;
     };
 
 export interface NotifiedEvent {
@@ -42,10 +59,22 @@ export interface NotifiedEvent {
   readonly type: string;
 }
 
+/** Told in the app only, never by email: work that was taken from a member. */
+const inAppOnly = [
+  'unassigned',
+  'no_longer_owner',
+  'blocker_cancelled',
+] as const satisfies readonly NotificationReason[];
+
+type EmailedReason = Exclude<NotificationReason, (typeof inAppOnly)[number]>;
+
+const isEmailed = (reason: NotificationReason): reason is EmailedReason =>
+  !(inAppOnly as readonly NotificationReason[]).includes(reason);
+
 /** What an email tells a member: nothing that is not their own. */
 export interface EmailReminder {
   readonly to: string;
-  readonly reason: NotificationReason;
+  readonly reason: EmailedReason;
   /** The record's title; null when it cannot be found. */
   readonly title: string | null;
   readonly organizationSlug: string;
@@ -200,6 +229,104 @@ async function ownerOf(
     );
 }
 
+/** The active memberships of these users. */
+async function activeMembersOf(
+  tx: Transaction,
+  organizationId: string,
+  userIds: readonly string[],
+) {
+  if (userIds.length === 0) return [];
+
+  return tx
+    .select({ membershipId: memberships.id, userId: memberships.userId })
+    .from(memberships)
+    .where(
+      and(
+        eq(memberships.organizationId, organizationId),
+        inArray(memberships.userId, [...userIds]),
+        isNull(memberships.removedAt),
+      ),
+    );
+}
+
+/** What one update of a record changed, from its history row. */
+async function changesIn(
+  tx: Transaction,
+  organizationId: string,
+  activityId: string,
+  subjectId: string,
+) {
+  const [row] = await tx
+    .select({ payload: activityEvents.payload })
+    .from(activityEvents)
+    .where(
+      and(
+        eq(activityEvents.organizationId, organizationId),
+        eq(activityEvents.id, activityId),
+        eq(activityEvents.subjectId, subjectId),
+      ),
+    );
+
+  return (row?.payload['changes'] ?? {}) as {
+    readonly assigneeUserIds?: { from: string[]; to: string[] };
+    readonly ownerUserId?: { from: string | null; to: string | null };
+  };
+}
+
+/** Those a change took off a checkpoint who are not on it again. */
+async function unassignedFrom(
+  tx: Transaction,
+  organizationId: string,
+  audience: Extract<NotificationAudience, { kind: 'unassigned' }>,
+) {
+  const { assigneeUserIds } = await changesIn(
+    tx,
+    organizationId,
+    audience.activityId,
+    audience.checkpointId,
+  );
+  const removed = (assigneeUserIds?.from ?? []).filter(
+    (userId) => !assigneeUserIds!.to.includes(userId),
+  );
+  const back = new Set(
+    (await assigneesOf(tx, organizationId, [audience.checkpointId])).map(
+      ({ userId }) => userId,
+    ),
+  );
+
+  return activeMembersOf(
+    tx,
+    organizationId,
+    removed.filter((userId) => !back.has(userId)),
+  );
+}
+
+/** Who a change took a record from, unless it is theirs again. */
+async function ownerBefore(
+  tx: Transaction,
+  organizationId: string,
+  {
+    record,
+    id,
+    activityId,
+  }: { record: string; id: string; activityId: string },
+) {
+  const { ownerUserId } = await changesIn(tx, organizationId, activityId, id);
+  const from = ownerUserId?.from;
+
+  if (!from) return [];
+
+  const now = await ownerOf(tx, organizationId, {
+    kind: 'owner',
+    record: record as 'readiness_check' | 'decision',
+    id,
+  });
+
+  return now.some(({ userId }) => userId === from)
+    ? []
+    : activeMembersOf(tx, organizationId, [from]);
+}
+
 /** The members one audience names, as the records stand now. */
 async function recipientsOf(
   tx: Transaction,
@@ -217,6 +344,28 @@ async function recipientsOf(
     }));
   }
 
+  if (audience.kind === 'former_owner') {
+    const owners = await ownerBefore(tx, organizationId, audience);
+
+    return owners.map((owner) => ({
+      ...owner,
+      reason: 'no_longer_owner',
+      subjectType: audience.record,
+      subjectId: audience.id,
+    }));
+  }
+
+  if (audience.kind === 'unassigned') {
+    const removed = await unassignedFrom(tx, organizationId, audience);
+
+    return removed.map((member) => ({
+      ...member,
+      reason: 'unassigned',
+      subjectType: 'checkpoint',
+      subjectId: audience.checkpointId,
+    }));
+  }
+
   if (audience.kind === 'assignees') {
     const found = await assigneesOf(tx, organizationId, [
       audience.checkpointId,
@@ -231,7 +380,7 @@ async function recipientsOf(
     }));
   }
 
-  // The open checkpoints that depend on the finished one.
+  // The open checkpoints that depend on the finished or cancelled one.
   const waiting = await tx
     .select({ id: checkpoints.id })
     .from(dependencyEdges)
@@ -262,7 +411,7 @@ async function recipientsOf(
   return found.map(({ membershipId, userId, checkpointId }) => ({
     membershipId,
     userId,
-    reason: 'blocker_finished',
+    reason: audience.cancelled ? 'blocker_cancelled' : 'blocker_finished',
     subjectType: 'checkpoint',
     subjectId: checkpointId,
   }));
@@ -278,9 +427,11 @@ async function choicesOf(tx: Transaction, organizationId: string) {
     rows.map((row) => [
       row.membershipId,
       new Set<NotificationReason>([
-        ...(row.assigned ? [] : ['assigned' as const]),
-        ...(row.owner ? [] : ['owner' as const]),
-        ...(row.blockerFinished ? [] : ['blocker_finished' as const]),
+        ...(row.assigned ? [] : (['assigned', 'unassigned'] as const)),
+        ...(row.owner ? [] : (['owner', 'no_longer_owner'] as const)),
+        ...(row.blockerFinished
+          ? []
+          : (['blocker_finished', 'blocker_cancelled'] as const)),
       ]),
     ]),
   );
@@ -366,7 +517,11 @@ export function createNotificationRepository(
             // No conflict target: naming one would need the right to read.
             .onConflictDoNothing();
 
-          if (added.rowCount === 1 && email.has(recipient.membershipId)) {
+          if (
+            added.rowCount === 1 &&
+            email.has(recipient.membershipId) &&
+            isEmailed(recipient.reason)
+          ) {
             await tx.insert(outboxEvents).values({
               organizationId,
               actorUserId: null,
@@ -412,11 +567,13 @@ export function createNotificationRepository(
         if (!found) return 'skipped';
 
         const { notification } = found;
+        const { reason } = notification;
         const { off, email } = await choicesOf(tx, organizationId);
 
         if (
+          !isEmailed(reason) ||
           !email.has(notification.membershipId) ||
-          off.get(notification.membershipId)?.has(notification.reason)
+          off.get(notification.membershipId)?.has(reason)
         ) {
           return 'skipped';
         }
@@ -446,7 +603,7 @@ export function createNotificationRepository(
 
         await send({
           to: found.to,
-          reason: notification.reason,
+          reason,
           title: await titleOf(
             tx,
             organizationId,
