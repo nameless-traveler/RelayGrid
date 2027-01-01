@@ -22,6 +22,7 @@ import {
   type CheckpointStatus,
   type InitiativeStatus,
 } from '../schema.js';
+import { changeTime } from './row-lock.js';
 
 /**
  * Work that names a member who left (RG-011). Removing a member takes them off
@@ -306,7 +307,11 @@ export async function unassignUnfinishedWork(
     for (const batch of batches(records)) {
       await tx
         .update(table)
-        .set({ ownerMembershipId: null, updatedAt: sql`now()` })
+        .set({
+          ownerMembershipId: null,
+          // Checks and decisions need this (see `changeTime`).
+          updatedAt: changeTime(table.updatedAt),
+        })
         .where(
           and(
             eq(table.organizationId, organizationId),

@@ -1,4 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  createDecisionRepository,
+  createMemberRepository,
+  createReadinessCheckRepository,
+  type Database,
+} from '@relaygrid/db';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createTenantWorld,
@@ -248,6 +254,232 @@ describe('two people editing one record', () => {
     },
   );
 
+  const owned = {
+    initiative: 'initiatives',
+    workstream: 'workstreams',
+    'readiness check': 'readiness_checks',
+    decision: 'decision_records',
+  } as const;
+
+  /** Sends both while the row is held, so that each waits for it in turn. */
+  async function overlapping<Answer>(
+    table: string,
+    rowId: string,
+    first: () => Promise<Answer>,
+    second: () => Promise<Answer>,
+  ) {
+    const holder = await world.database.owner.pool.connect();
+    const waiting = (count: number) =>
+      vi.waitFor(async () => {
+        const { rows } = await world.database.owner.pool.query(
+          `select 1 from pg_stat_activity
+           where datname = $1 and wait_event_type = 'Lock'`,
+          [world.database.name],
+        );
+        expect(rows).toHaveLength(count);
+      });
+
+    try {
+      await holder.query('begin');
+      await holder.query(`select 1 from ${table} where id = $1 for update`, [
+        rowId,
+      ]);
+      const one = first();
+      await waiting(1);
+      const two = second();
+      await waiting(2);
+      await holder.query('commit');
+
+      return await Promise.all([one, two]);
+    } finally {
+      holder.release();
+    }
+  }
+
+  // The owner's name is joined in, which a save that had to wait for the row
+  // once read as "no owner".
+  describe.each(Object.keys(owned) as (keyof typeof owned)[])(
+    'the owner of a %s, saved twice at once',
+    (kind) => {
+      async function race(start: string | null, ...owners: (string | null)[]) {
+        const record = await records[kind]();
+
+        if (start !== null) {
+          await patch('ada', record.url, { ownerUserId: start });
+        }
+
+        const [first, second] = owners.map(
+          (ownerUserId, turn) => () =>
+            patch(turn === 0 ? 'oli' : 'ada', record.url, {
+              ownerUserId,
+              expected: { ownerUserId: start },
+            }),
+        );
+        const answers = await overlapping(
+          owned[kind],
+          record.id,
+          first!,
+          second!,
+        );
+
+        return {
+          codes: answers.map((each) => each.statusCode),
+          owner: (await stored(record.key, record.url))['ownerUserId'],
+        };
+      }
+
+      it('lets only one of two new owners through', async () => {
+        expect(await race(null, id('con'), id('vic'))).toEqual({
+          codes: [200, 409],
+          owner: id('con'),
+        });
+      });
+
+      it('does not answer that an owner was cleared while one stays', async () => {
+        expect(await race(id('con'), id('vic'), null)).toEqual({
+          codes: [200, 409],
+          owner: id('vic'),
+        });
+      });
+    },
+  );
+
+  /** A database whose transaction begins, then waits until it is let go. */
+  function late() {
+    const { db } = world.database.runtime;
+    let begun!: () => void;
+    let letGo!: () => void;
+    const started = new Promise<void>((resolve) => (begun = resolve));
+    const gate = new Promise<void>((resolve) => (letGo = resolve));
+    const transaction: Database['transaction'] = (work, config) =>
+      db.transaction(async (tx) => {
+        begun();
+        await gate;
+
+        return work(tx);
+      }, config);
+
+    return { db: { transaction } as Database, started, letGo };
+  }
+
+  describe.each([
+    ['readiness check', createReadinessCheckRepository],
+    ['decision', createDecisionRepository],
+  ] as const)('a %s changed by transactions that overlap', (kind, create) => {
+    const context = (name: string) => ({
+      userId: id(name),
+      organizationId: world.acme.id,
+    });
+
+    /** Starts a write by `oli` that lands only after `meanwhile`. */
+    async function landingAfter<Result>(
+      write: (db: Database) => Promise<Result>,
+      meanwhile: () => Promise<void>,
+    ) {
+      const held = late();
+      const result = write(held.db);
+      await held.started;
+      await meanwhile();
+      held.letGo();
+
+      return result;
+    }
+
+    async function opened() {
+      const record = await records[kind]();
+      const updatedAt = async () =>
+        (await stored(record.key, record.url))['updatedAt'] as string;
+
+      return {
+        ...record,
+        updatedAt,
+        rename: async (as: string, title: string) =>
+          expect((await patch(as, record.url, { title })).statusCode).toBe(200),
+        delete: async (seen: string) =>
+          (await remove('ada', `${record.url}?unchangedSince=${seen}`))
+            .statusCode,
+      };
+    }
+
+    it('is warned about a change that began before the page was read', async () => {
+      const record = await opened();
+      let seen = '';
+
+      await landingAfter(
+        (db) => create(db).update(context('oli'), record.id, { title: 'Late' }),
+        async () => {
+          await record.rename('ada', 'Mine');
+          seen = await record.updatedAt();
+        },
+      );
+
+      expect(await record.delete(seen)).toBe(409);
+    });
+
+    it('can still be deleted after a change that began first was written last', async () => {
+      const record = await opened();
+
+      await landingAfter(
+        (db) => create(db).update(context('oli'), record.id, { title: 'Late' }),
+        () => record.rename('dual', 'Early'),
+      );
+
+      expect(await record.delete(await record.updatedAt())).toBe(204);
+    });
+
+    it('lists a delete after the change it waited for', async () => {
+      const record = await opened();
+
+      await landingAfter(
+        (db) => create(db).remove(context('oli'), record.id),
+        () => record.rename('dual', 'Early'),
+      );
+
+      const { rows } = await world.database.owner.pool.query<{ type: string }>(
+        `select type from activity_events where subject_id = $1
+         order by created_at`,
+        [record.id],
+      );
+      expect(rows.map((row) => row.type.split('.')[1])).toEqual([
+        'created',
+        'updated',
+        'deleted',
+      ]);
+    });
+
+    it('is warned when a member’s removal, begun first, took their name off it', async () => {
+      const record = await opened();
+      await patch('ada', record.url, { ownerUserId: id('con') });
+      let seen = '';
+
+      await landingAfter(
+        (db) => createMemberRepository(db).remove(context('oli'), id('con')),
+        async () => {
+          await record.rename('ada', 'Mine');
+          seen = await record.updatedAt();
+        },
+      );
+
+      expect((await stored(record.key, record.url))['ownerUserId']).toBeNull();
+      expect(await record.delete(seen)).toBe(409);
+    });
+
+    it('is warned about a change made while the clock stood behind the last one', async () => {
+      const record = await opened();
+      const table = owned[kind];
+      await world.database.owner.pool.query(
+        `update ${table} set updated_at = now() + interval '1 hour'
+         where id = $1`,
+        [record.id],
+      );
+      const seen = await record.updatedAt();
+
+      await record.rename('oli', 'Theirs');
+
+      expect(await record.delete(seen)).toBe(409);
+    });
+  });
+
   describe('assignees', () => {
     const save = (url: string, wanted: string[], read: string[]) =>
       patch('ada', url, {
@@ -341,6 +573,17 @@ describe('two people editing one record', () => {
         expect(
           (await record.delete('ada', await record.updatedAt())).statusCode,
         ).toBe(204);
+      });
+
+      it('answers 400 to a time the database cannot read', async () => {
+        const record = await opened();
+
+        for (const time of [
+          '0000-01-01T00:00:00Z',
+          `2027-01-01T00:00:00.${'1'.repeat(200)}Z`,
+        ]) {
+          expect((await record.delete('ada', time)).statusCode).toBe(400);
+        }
       });
 
       it('does not count my own changes', async () => {

@@ -190,6 +190,13 @@
       "when": 1798637467202,
       "tag": "0026_invitation_ends",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798780658570,
+      "tag": "0027_history_time_of_change",
+      "breakpoints": true
     }
   ]
 }

@@ -2323,6 +2323,7 @@
             "description": "The `updatedAt` you first saw. The delete is refused (`changed_elsewhere`) when someone else has changed the record since.",
             "schema": {
               "type": "string",
+              "maxLength": 40,
               "format": "date-time"
             }
           }
@@ -2813,6 +2814,7 @@
             "description": "The `updatedAt` you first saw. The delete is refused (`changed_elsewhere`) when someone else has changed the record since.",
             "schema": {
               "type": "string",
+              "maxLength": 40,
               "format": "date-time"
             }
           }

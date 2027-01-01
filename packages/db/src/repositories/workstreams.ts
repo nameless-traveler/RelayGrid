@@ -14,6 +14,7 @@ import {
 import { changedElsewhere, oneSpelling } from './concurrent-edit.js';
 
 import { findActiveMembershipId, lockMembership } from './active-membership.js';
+import { lockRow } from './row-lock.js';
 
 /** A workstream as seen by a member of its organization. */
 export interface Workstream {
@@ -290,15 +291,13 @@ export function createWorkstreamRepository(db: Database): WorkstreamRepository {
             return { ok: false, reason: 'not_a_member' };
           }
 
-          const [current] = await selectWorkstreams(tx)
-            .where(
-              and(
-                eq(workstreams.organizationId, organizationId),
-                eq(workstreams.initiativeId, initiativeId),
-                eq(workstreams.id, id),
-              ),
-            )
-            .for('update', { of: workstreams });
+          const one = and(
+            eq(workstreams.organizationId, organizationId),
+            eq(workstreams.initiativeId, initiativeId),
+            eq(workstreams.id, id),
+          )!;
+          await lockRow(tx, workstreams, one);
+          const [current] = await selectWorkstreams(tx).where(one);
 
           if (!current) {
             return { ok: false, reason: 'not_found' };

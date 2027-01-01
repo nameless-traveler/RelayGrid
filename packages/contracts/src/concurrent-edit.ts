@@ -10,8 +10,11 @@ export const hasChanges = (body: object): boolean =>
 
 /** The query string of a delete that can be refused. */
 export const deleteRecordQuerySchema = z.strictObject({
+  // The database has no year 0, and refuses a very long fraction.
   unchangedSince: z.iso
     .datetime()
+    .max(40)
+    .refine((time) => !time.startsWith('0000'), { message: 'Not a time.' })
     .optional()
     .describe(
       'The `updatedAt` you first saw. The delete is refused (`changed_elsewhere`) when someone else has changed the record since.',

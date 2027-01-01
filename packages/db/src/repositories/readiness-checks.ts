@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, or } from 'drizzle-orm';
 
 import type { Database } from '../client.js';
 import { withContext, type Transaction } from '../context.js';
@@ -20,6 +20,7 @@ import {
   type RecordPage,
   type RecordRepository,
 } from './owned-records.js';
+import { changeTime, lockRow } from './row-lock.js';
 
 export interface ReadinessCheck extends OwnedRecord, Evidence {
   readonly checkpointId: string;
@@ -150,10 +151,10 @@ export function createReadinessCheckRepository(
       return rows.length > 0;
     },
     async select(tx, organizationId, id, lock) {
-      const query = selectChecks(tx).where(one(organizationId, id));
-      const [row] = lock
-        ? await query.for('update', { of: readinessChecks })
-        : await query;
+      if (lock) {
+        await lockRow(tx, readinessChecks, one(organizationId, id)!);
+      }
+      const [row] = await selectChecks(tx).where(one(organizationId, id));
 
       return row;
     },
@@ -198,7 +199,7 @@ export function createReadinessCheckRepository(
           ...(status ? { outcome: status } : {}),
           ...(testedVersion !== undefined ? { testedVersion } : {}),
           ...(testedNote !== undefined ? { testedNote } : {}),
-          updatedAt: sql`now()`,
+          updatedAt: changeTime(readinessChecks.updatedAt),
         })
         .where(one(organizationId, id));
     },
