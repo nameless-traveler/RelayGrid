@@ -53,6 +53,7 @@ Security and data:
 Behavior:
 
 - While someone is removed, writes in that organization wait, each holding one of the 10 database connections (about 1 s for 8,000 unfinished checkpoints).
+- If the worker is behind, a blocker reopened before it gets there is still announced as finished or cancelled, and a dependency removed by then announces neither.
 - Nothing deletes an initiative yet. Whatever does must lock it first, or a workstream created at that moment answers `500`.
 - An initiative or a workstream sent its own owner's id in capital letters writes a history row, as if the owner had changed.
 - The warning about someone else's change does not cover a member's role. No page shows who last changed a record (`GET /v1/orgs/:orgSlug/activity` has it).
