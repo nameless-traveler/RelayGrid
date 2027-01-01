@@ -1,19 +1,8 @@
-# Next task: review #119 if it needs it, then ask the owner
+# Next task: ask the owner
 
 Keep the web app free of business logic: pages call the API and render what it returns. Tenant isolation is enforced by the API and the database, never by the browser. Every chosen rule is in [`DECISIONS.md`](../DECISIONS.md); read "Across the product" and the headings for the records you change before adding a route or a screen.
 
-## First: the review #119 did not get
-
-#119 was merged without the outside review, because the owner could not reach the reviewer. They asked for an independent review if it is necessary: decide, and tell them. Its author's view is to run one: it changes what a save and a delete do, deletes cannot be undone, and nobody else has read it.
-
-Follow the [`independent-review`](../../.agents/skills/verification/independent-review/SKILL.md) skill with base `7115bc6` and commit `d1bc2f9`. As its rules, give it the rows of `DECISIONS.md`, "Two people editing the same record", the tenant-safety, member-privacy, and organization-route invariants in [`AGENTS.md`](../../AGENTS.md), and these:
-
-- A refused save or delete writes nothing.
-- Of two saves made at once from the same value, at most one is written.
-
-Save the report to `~/relaygrid-review-119.md` and reproduce each finding before believing it. Fix what is real in its own pull request, `rg-010/change-warning-review-fixes`. If there is nothing, say so and open nothing.
-
-## Then
+## Now
 
 Ask the owner what is next: no further step is planned. RG-010 is done once the owner has run the screen-reader check (the steps are in #117, with an optional one in #119; start them from `main`) and what it finds is fixed. Do not record it as done until they say they ran it.
 
