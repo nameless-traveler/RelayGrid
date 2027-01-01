@@ -23,6 +23,21 @@ function headline({ reason, eventType, subject }: Notification): string {
     return 'Something your checkpoint was waiting on is finished';
   }
 
+  if (reason === 'blocker_cancelled') {
+    return 'Something your checkpoint was waiting on was cancelled';
+  }
+
+  // Who has the work now is not said: that is not theirs to learn.
+  if (reason === 'unassigned') {
+    return 'You were taken off a checkpoint';
+  }
+
+  if (reason === 'no_longer_owner') {
+    return subject.kind === 'decision'
+      ? 'You no longer own a decision'
+      : 'You no longer own a readiness check';
+  }
+
   const nouns = {
     checkpoint: 'Your checkpoint',
     readiness_check: 'Your readiness check',
@@ -226,7 +241,10 @@ const choices: readonly [
 ][] = [
   ['assigned', 'Changes to checkpoints assigned to me'],
   ['owner', 'Changes to readiness checks and decisions I own'],
-  ['blockerFinished', 'When something my checkpoint waits on is finished'],
+  [
+    'blockerFinished',
+    'When something my checkpoint waits on is finished or cancelled',
+  ],
 ];
 
 /** Which notifications the member wants from now on. */
@@ -271,6 +289,7 @@ export function NotificationChoicesForm({
         <label>
           <input
             type="checkbox"
+            aria-describedby="never-emailed"
             checked={values.email}
             onChange={(event) =>
               setValues({ ...values, email: event.target.checked })
@@ -278,6 +297,10 @@ export function NotificationChoicesForm({
           />
           Also email me these
         </label>
+        <p id="never-emailed">
+          Being taken off work, or something you wait on being cancelled, is
+          never emailed.
+        </p>
       </fieldset>
       <p>This applies to notifications sent from now on.</p>
       <Button type="submit">Save choices</Button>

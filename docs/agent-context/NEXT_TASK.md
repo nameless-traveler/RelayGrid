@@ -4,15 +4,14 @@ Keep the web app free of business logic: pages call the API and render what it r
 
 ## Now
 
-Ask the owner what is next: no further step is planned. RG-010 is done once the owner has run the screen-reader check (the steps are in #117, with an optional one in #119; start them from `main`) and what it finds is fixed. Do not record it as done until they say they ran it.
+Ask the owner what is next: no further step is planned. RG-010 is still open: it is done once the owner has run the screen-reader check (the steps are in #117, with an optional one in #119; start them from `main`) and what it finds is fixed. Do not record it as done until they say they ran it.
 
 ## Waiting for the owner
 
 1. **The screen-reader check** above.
 2. **Hosting, SMTP provider, and brand identity:** ask once when a deployment or a brand is planned. Keep Mailpit and the neutral tokens until then. For hosting, Fly.io or Railway with Neon for PostgreSQL was suggested; neither the price nor the rights of Neon's owner role ([`OPERATIONS.md`](../OPERATIONS.md), "Database owner") has been checked.
-3. **Losing work:** someone taken off a checkpoint, or whose check or decision is handed to another member, is not told, and neither is anyone when a blocker is cancelled rather than finished. Asked twice, not answered; ask before changing it.
-4. **A record of emails that could not be sent:** after a day of failures an email is dropped, and only the worker's log says so. The owner wants to decide later whether to keep a record in the database; a permanent one seemed too harsh.
-5. **Before the first deployment:** whether an organization name may hold a web address ([`OPERATIONS.md`](../OPERATIONS.md)).
+3. **A record of emails that could not be sent:** after a day of failures an email is dropped, and only the worker's log says so. The owner wants to decide later whether to keep a record in the database; a permanent one seemed too harsh.
+4. **Before the first deployment:** whether an organization name may hold a web address ([`OPERATIONS.md`](../OPERATIONS.md)).
 
 ## Asked for later
 

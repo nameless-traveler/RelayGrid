@@ -1,0 +1,2 @@
+ALTER TABLE "notification_deliveries" DROP CONSTRAINT "notification_deliveries_reason_valid";--> statement-breakpoint
+ALTER TABLE "notification_deliveries" ADD CONSTRAINT "notification_deliveries_reason_valid" CHECK ("notification_deliveries"."reason" in ('assigned', 'owner', 'blocker_finished', 'unassigned', 'no_longer_owner', 'blocker_cancelled'));

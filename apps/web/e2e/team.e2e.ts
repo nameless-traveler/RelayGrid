@@ -449,6 +449,78 @@ test('a team: a contributor and a viewer see and do only what their role allows,
     ).toContainText('Sound check');
   });
 
+  await test.step('the contributor is told of work taken from them, and can still open it', async () => {
+    const lighting = await made(checkpoints, 'checkpoint', {
+      title: 'Lighting',
+      assigneeUserIds: [contributorId],
+    });
+    const lamps = await made(
+      `checkpoints/${lighting}/readiness-checks`,
+      'readinessCheck',
+      { title: 'Lamps tested', ownerUserId: contributorId },
+    );
+    const cabling = await made(checkpoints, 'checkpoint', {
+      title: 'Cabling',
+    });
+    const waits = await made('dependencies', 'dependency', {
+      fromCheckpointId: cabling,
+      toCheckpointId: sound,
+    });
+    const done = async (response: ReturnType<typeof owner.request.post>) =>
+      expect((await response).ok()).toBe(true);
+
+    await done(owner.request.post(`${api}/checkpoints/${cabling}/cancel`));
+    await done(
+      owner.request.patch(`${api}/readiness-checks/${lamps}`, {
+        data: { ownerUserId: ownerId },
+      }),
+    );
+
+    await contributor.goto(`/orgs/${slug}/notifications`);
+    const list = contributor.getByRole('main').getByRole('listitem');
+    const cancelled = list.filter({
+      hasText: 'Something your checkpoint was waiting on was cancelled',
+    });
+    const lost = list.filter({
+      hasText: 'You no longer own a readiness check',
+    });
+    // The page reads the list again by itself.
+    await expect(cancelled).toContainText('Sound check', { timeout: 20_000 });
+    await expect(lost).toContainText('Lamps tested', { timeout: 20_000 });
+
+    // Taken off only now: a check's page is under its checkpoint.
+    await done(
+      owner.request.patch(`${api}/checkpoints/${lighting}`, {
+        data: { assigneeUserIds: [] },
+      }),
+    );
+    const off = list.filter({ hasText: 'You were taken off a checkpoint' });
+    await expect(off).toContainText('Lighting', { timeout: 20_000 });
+    await expectAccessible(contributor);
+    await expectReflows(contributor);
+    await expectNotSent(contributor, ownerDetails);
+
+    await off.getByRole('link', { name: 'Lighting' }).focus();
+    await contributor.keyboard.press('Enter');
+    await expect(contributor.getByRole('heading', { level: 1 })).toHaveText(
+      'Lighting',
+    );
+    await expect(contributor.getByText('Owned by you')).toHaveCount(0);
+
+    await contributor.goto(`/orgs/${slug}/notifications`);
+    await lost.getByRole('link', { name: 'Lamps tested' }).focus();
+    await contributor.keyboard.press('Enter');
+    await expect(contributor.getByRole('heading', { level: 1 })).toHaveText(
+      'Lamps tested',
+    );
+    await expect(
+      contributor.getByRole('button', { name: 'Mark passed' }),
+    ).toHaveCount(0);
+
+    // Leave the work below as it was.
+    await done(owner.request.delete(`${api}/dependencies/${waits}`));
+  });
+
   await test.step('a viewer reads the same work and can change none of it', async () => {
     await viewer.goto('/orgs');
     await expect(viewer).toHaveURL(`/orgs/${slug}`);

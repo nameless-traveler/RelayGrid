@@ -651,14 +651,17 @@ export function createCheckpointRepository(db: Database): CheckpointRepository {
             );
           }
 
-          await tx.insert(activityEvents).values({
-            organizationId,
-            actorMembershipId,
-            subjectType: 'checkpoint',
-            subjectId: id,
-            type: 'checkpoint.updated',
-            payload: { changes: changed },
-          });
+          const [history] = await tx
+            .insert(activityEvents)
+            .values({
+              organizationId,
+              actorMembershipId,
+              subjectType: 'checkpoint',
+              subjectId: id,
+              type: 'checkpoint.updated',
+              payload: { changes: changed },
+            })
+            .returning({ id: activityEvents.id });
           events.record({
             type: 'checkpoint.updated',
             payload: {
@@ -666,6 +669,8 @@ export function createCheckpointRepository(db: Database): CheckpointRepository {
               workstreamId: current.workstreamId,
               initiativeId: current.initiativeId,
               changedFields: Object.keys(changed),
+              // Who was taken off is read from it: an event names no user.
+              activityId: history!.id,
             },
           });
 

@@ -409,6 +409,7 @@ describe('checkpoint repository (as the runtime role)', () => {
           workstreamId: ids.workstream,
           initiativeId: ids.initiative,
           changedFields: ['title', 'dueDate', 'assigneeUserIds'],
+          activityId: expect.any(String),
         },
       });
     });

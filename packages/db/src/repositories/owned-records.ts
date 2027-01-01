@@ -288,17 +288,26 @@ export function createOwnedRecordRepository<
         }
 
         return work(tx, async (id, parentId, type, activity, outbox) => {
-          await tx.insert(activityEvents).values({
-            organizationId,
-            actorMembershipId,
-            subjectType: subject,
-            subjectId: id,
-            type,
-            payload: activity,
-          });
+          const [history] = await tx
+            .insert(activityEvents)
+            .values({
+              organizationId,
+              actorMembershipId,
+              subjectType: subject,
+              subjectId: id,
+              type,
+              payload: activity,
+            })
+            .returning({ id: activityEvents.id });
           events.record({
             type,
-            payload: { [idKey]: id, [parentKey]: parentId, ...outbox },
+            // Who owned it before is read from the row: an event names no user.
+            payload: {
+              [idKey]: id,
+              [parentKey]: parentId,
+              activityId: history!.id,
+              ...outbox,
+            },
           });
         });
       },
