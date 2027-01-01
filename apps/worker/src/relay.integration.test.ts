@@ -473,6 +473,9 @@ describe('the relay, from a saved change to a notification', () => {
       );
       const send = vi.fn().mockResolvedValue(undefined);
       const logger = { error: vi.fn(), info: vi.fn(), warn: vi.fn() };
+      const [{ now: began } = { now: new Date() }] = await rows<{ now: Date }>(
+        'select clock_timestamp() as now',
+      );
       const pass = () => drainOutbox({ relay, notifications, send, logger });
 
       await checkpoints().command(acting('ada'), blocker, 'cancel');
@@ -494,6 +497,29 @@ describe('the relay, from a saved change to a notification', () => {
           .sort(),
       ).toEqual(['blocker_cancelled', 'no_longer_owner', 'unassigned']);
       expect(send).not.toHaveBeenCalled();
+      // Nothing is even queued, to be sent or skipped later.
+      expect(
+        await rows(
+          `select 1 from outbox_events where type = 'notification.email'
+             and organization_id = $1 and created_at > $2`,
+          [organizationId, began],
+        ),
+      ).toEqual([]);
+    });
+
+    it('tells nobody who has left the organization by then', async () => {
+      const id = await checkpoint('ada', ['cal']);
+      const checkId = await check(id, 'cal');
+      await told();
+
+      await assign(id, []);
+      await checks().update(acting('ada'), checkId, { ownerUserId: null });
+      await createMemberRepository(database.runtime.db).remove(
+        acting('ada'),
+        users_.cal,
+      );
+
+      expect(await told()).toEqual([]);
     });
 
     it('tells nobody when a member is removed or their role changes', async () => {
