@@ -295,16 +295,25 @@ async function unassignedFrom(
   );
 }
 
-/** Who a change took a record from. */
+/** Who a change took a record from, unless they had it again after all. */
 async function ownerBefore(
   tx: Transaction,
   organizationId: string,
-  { id, activityId }: { id: string; activityId: string },
+  {
+    record,
+    id,
+    activityId,
+  }: Extract<NotificationAudience, { kind: 'former_owner' }>,
 ) {
   const { ownerUserId } = await changesIn(tx, organizationId, activityId, id);
   const from = ownerUserId?.from;
+  // A record deleted since has no owner to name first, as the order of the
+  // audiences expects: its history says who had it last.
+  const last = await formerOwnerOf(tx, organizationId, { record, id });
 
-  return from ? activeMembersOf(tx, organizationId, [from]) : [];
+  return from && from !== last
+    ? activeMembersOf(tx, organizationId, [from])
+    : [];
 }
 
 /** The members one audience names, as the records stand now. */

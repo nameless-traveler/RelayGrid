@@ -362,6 +362,26 @@ describe('the relay, from a saved change to a notification', () => {
       );
     });
 
+    it('names no loss for someone who had the check again when it was deleted', async () => {
+      const checkId = await check(await checkpoint('ada', []), 'cal');
+      await told();
+
+      await checks().update(acting('ada'), checkId, {
+        ownerUserId: users_.dee,
+      });
+      await checks().update(acting('ada'), checkId, {
+        ownerUserId: users_.cal,
+      });
+      await checks().remove(acting('ada'), checkId);
+
+      expect(await told()).toEqual(
+        [
+          `cal owner readiness_check.deleted ${checkId}`,
+          `dee no_longer_owner readiness_check.updated ${checkId}`,
+        ].sort(),
+      );
+    });
+
     it('still tells them when the check is deleted before the worker gets to it', async () => {
       const checkId = await check(await checkpoint('ada', []), 'cal');
       await told();
