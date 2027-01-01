@@ -204,6 +204,7 @@ describe('readiness checks and decisions (real database, real routes)', () => {
         [kind.idKey]: created.id,
         [kind.parentKey]: parentId(),
         changedFields: ['title', 'ownerUserId'],
+        activityId: expect.any(String),
       });
       expect(JSON.stringify(events.outbox)).not.toContain(owner);
     });
