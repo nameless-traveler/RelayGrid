@@ -162,8 +162,8 @@ Step 1 built the API, step 2 the screens.
 | 2027-01-01 | A delete warns when someone else changed the record since you opened its page, even if the page has since refreshed. Your own changes do not count. | A page refreshes itself, so a change can go unnoticed   | `packages/db/src/repositories`              | ✓        |
 | 2027-01-01 | An API caller that sends no `expected` or `unchangedSince` writes and deletes as before.                                                            | Saying what was read is what asks for the check         | `packages/contracts/src/concurrent-edit.ts` | ✓        |
 | 2027-01-01 | Who made each change, the final one included, is recorded in the activity history.                                                                  | The owner’s rule                                        | `activity_events`                           | ✓        |
-| 2027-01-01 | The history times a change to a check or a decision when the record changed, not when its request began.                                            | A delete compares the two                               | `packages/db/drizzle`                       |          |
-| 2027-01-01 | `unchangedSince` is at most 40 characters and not in year 0; anything else answers 400.                                                             | The database cannot read those                          | `packages/contracts/src/concurrent-edit.ts` |          |
+| 2027-01-01 | The history times a change to a check or a decision when the record changed, not when its request began.                                            | A delete compares the two                               | `packages/db/drizzle`                       | ✓        |
+| 2027-01-01 | `unchangedSince` is at most 40 characters and not in year 0; anything else answers 400.                                                             | The database cannot read those                          | `packages/contracts/src/concurrent-edit.ts` | ✓        |
 
 ## How agents deliver
 
