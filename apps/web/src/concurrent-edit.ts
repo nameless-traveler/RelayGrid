@@ -97,15 +97,40 @@ export async function readConflict<Values extends object>(
 
 /** The choice between the two values, for a form built on `useEditedRecord`. */
 export function useConflict<Values extends object>({
+  server,
   saved,
   setSaved,
   setValues,
 }: {
+  /** The record as the page last read it. */
+  server: Values;
   saved: Values;
   setSaved: (saved: Values) => void;
   setValues: (next: SetStateAction<Values>) => void;
 }) {
-  const [conflict, setConflict] = useState<Conflict<Values>>();
+  const [conflict, setShown] = useState<Conflict<Values>>();
+  // What the page has read anew since the warning appeared.
+  const [read, setRead] = useState(server);
+  const [newer, setNewer] = useState<Partial<Values>>({});
+  const changed = (Object.keys(server) as (keyof Values)[]).filter(
+    (field) => JSON.stringify(server[field]) !== JSON.stringify(read[field]),
+  );
+
+  if (changed.length > 0) {
+    const latest = Object.fromEntries(
+      changed.map((field) => [field, server[field]]),
+    ) as Partial<Values>;
+
+    setRead(server);
+    setNewer((before) => ({ ...before, ...latest }));
+  }
+
+  function setConflict(next: Conflict<Values> | undefined) {
+    setNewer({});
+    setShown(next);
+  }
+
+  /** Their values for the clashing fields, as the warning shows them. */
   const theirs = () =>
     Object.fromEntries(
       (conflict?.fields ?? []).map((field) => [field, conflict!.theirs[field]]),
@@ -121,9 +146,16 @@ export function useConflict<Values extends object>({
     return baseline;
   }
 
-  /** Their values go into the form; the member's other changes stay. */
+  /**
+   * Their values go into the form, the newest the page has read; the member's
+   * other changes stay.
+   */
   function takeTheirs() {
-    const picked = theirs();
+    const picked = { ...theirs() };
+
+    for (const field of conflict?.fields ?? []) {
+      if (field in newer) picked[field] = newer[field];
+    }
 
     setSaved({ ...saved, ...picked });
     setValues((current) => ({ ...current, ...picked }));

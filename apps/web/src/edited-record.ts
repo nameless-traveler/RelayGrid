@@ -48,6 +48,7 @@ export function useEditedRecord<Values extends object>(server: Values) {
   }
 
   return {
+    server,
     saved: state.saved,
     values: state.values,
     setSaved: (saved: Values) => setState((current) => ({ ...current, saved })),

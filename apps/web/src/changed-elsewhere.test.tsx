@@ -183,6 +183,47 @@ describe('a save that clashes with someone else’s', () => {
     });
   });
 
+  const workstreamForm = (name: string) => (
+    <WorkstreamForm
+      slug="acme"
+      initiativeId="i1"
+      workstream={{ id: 'w1', initial: { name, ownerUserId: '' } }}
+      members={members}
+    />
+  );
+  const theirName = (name: string) =>
+    json(200, { workstream: { name, ownerUserId: null } });
+
+  it('takes on “Use theirs” what the page has read since the warning', async () => {
+    replies(clash('name'), theirName('Second'));
+    const view = render(workstreamForm('Original'));
+    await retype('Name', 'Mine');
+    await press('Save changes');
+
+    view.rerender(workstreamForm('Second'));
+    view.rerender(workstreamForm('Third'));
+    await press('Use theirs');
+
+    expect(field('Name').value).toBe('Third');
+  });
+
+  it('forgets what was read before a newer warning', async () => {
+    replies(
+      clash('name'),
+      theirName('Second'),
+      clash('name'),
+      theirName('Fourth'),
+    );
+    const view = render(workstreamForm('Original'));
+    await retype('Name', 'Mine');
+    await press('Save changes');
+    view.rerender(workstreamForm('Third'));
+    await press('Save mine');
+    await press('Use theirs');
+
+    expect(field('Name').value).toBe('Fourth');
+  });
+
   it('says the save failed when theirs cannot be read', async () => {
     replies(clash('name'), json(500, {}));
     editInitiative();

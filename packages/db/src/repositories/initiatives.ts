@@ -14,6 +14,7 @@ import {
 import { changedElsewhere, oneSpelling } from './concurrent-edit.js';
 
 import { findActiveMembershipId, lockMembership } from './active-membership.js';
+import { lockRow } from './row-lock.js';
 import {
   finishedInitiativeStatuses,
   releaseFormerWorkstreamOwners,
@@ -291,14 +292,12 @@ export function createInitiativeRepository(db: Database): InitiativeRepository {
             return { ok: false, reason: 'not_a_member' };
           }
 
-          const [current] = await selectInitiatives(tx)
-            .where(
-              and(
-                eq(initiatives.organizationId, organizationId),
-                eq(initiatives.id, id),
-              ),
-            )
-            .for('update', { of: initiatives });
+          const one = and(
+            eq(initiatives.organizationId, organizationId),
+            eq(initiatives.id, id),
+          )!;
+          await lockRow(tx, initiatives, one);
+          const [current] = await selectInitiatives(tx).where(one);
 
           if (!current) {
             return { ok: false, reason: 'not_found' };

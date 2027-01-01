@@ -15,6 +15,7 @@ import {
   type OwnedRecord,
   type RecordRepository,
 } from './owned-records.js';
+import { lockRow } from './row-lock.js';
 
 export interface Decision extends OwnedRecord {
   readonly initiativeId: string;
@@ -108,10 +109,10 @@ export function createDecisionRepository(db: Database): DecisionRepository {
       return rows.length > 0;
     },
     async select(tx, organizationId, id, lock) {
-      const query = selectDecisions(tx).where(one(organizationId, id));
-      const [row] = lock
-        ? await query.for('update', { of: decisionRecords })
-        : await query;
+      if (lock) {
+        await lockRow(tx, decisionRecords, one(organizationId, id)!);
+      }
+      const [row] = await selectDecisions(tx).where(one(organizationId, id));
 
       return row;
     },
@@ -157,7 +158,6 @@ export function createDecisionRepository(db: Database): DecisionRepository {
         .set({
           ...values,
           ...(status ? { state: status } : {}),
-          updatedAt: sql`now()`,
         })
         .where(one(organizationId, id));
     },

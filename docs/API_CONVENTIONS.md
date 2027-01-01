@@ -67,7 +67,7 @@ Test a new list with a tie in the sort column that straddles a page boundary, an
 
 ## Changes by two people
 
-An update of a delivery record takes an optional `expected`: the value each changed field had when the caller read it. The repository compares it under the row lock ([`concurrent-edit.ts`](../packages/db/src/repositories/concurrent-edit.ts)) and answers `409 changed_elsewhere`, naming the fields, when someone else changed one since. Nothing is written then. A list of assignees is merged instead: only what the caller added or removed is applied. A delete that can lose someone's change takes `?unchangedSince=<updatedAt>`. A new record with an edit form does the same.
+An update of a delivery record takes an optional `expected`: the value each changed field had when the caller read it. The repository locks the row, reads it in a second statement ([`row-lock.ts`](../packages/db/src/repositories/row-lock.ts)), compares ([`concurrent-edit.ts`](../packages/db/src/repositories/concurrent-edit.ts)) and answers `409 changed_elsewhere`, naming the fields, when someone else changed one since. Nothing is written then. A list of assignees is merged instead: only what the caller added or removed is applied. A delete that can lose someone's change takes `?unchangedSince=<updatedAt>`, which is compared with the times of the record's history: the database has to set both for such a record (migration 0027). A new record with an edit form does the same.
 
 ## Changing data and emitting events
 
