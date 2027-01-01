@@ -340,7 +340,7 @@ describe('the relay, from a saved change to a notification', () => {
       ]);
     });
 
-    it('does not tell someone who has the work again by then', async () => {
+    it('tells someone who has the work again by then of the change, not of a loss', async () => {
       const id = await checkpoint('ada', ['cal']);
       const checkId = await check(id, 'cal');
       await told();
@@ -352,10 +352,14 @@ describe('the relay, from a saved change to a notification', () => {
         ownerUserId: users_.cal,
       });
 
-      expect((await told()).map((line) => line.split(' ')[1])).not.toContain(
-        'unassigned',
+      expect(await told()).toEqual(
+        [
+          `cal assigned checkpoint.updated ${id}`,
+          `cal assigned checkpoint.updated ${id}`,
+          `cal owner readiness_check.updated ${checkId}`,
+          `cal owner readiness_check.updated ${checkId}`,
+        ].sort(),
       );
-      expect(await told()).toEqual([]);
     });
 
     it('still tells them when the check is deleted before the worker gets to it', async () => {
@@ -436,6 +440,8 @@ describe('the relay, from a saved change to a notification', () => {
       );
 
       await checkpoints().command(acting('ada'), blocker, 'cancel');
+      // Delivered while they are still on the waiting checkpoint.
+      expect(await told()).toEqual([]);
       await checks().update(acting('ada'), checkId, { ownerUserId: null });
       await assign(waiting, []);
 

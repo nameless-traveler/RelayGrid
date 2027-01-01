@@ -39,7 +39,7 @@ export type NotificationAudience =
       /** The record is gone; its last owner is read from its history. */
       readonly deleted?: boolean;
     }
-  // Who the change in this history row took off, if they are still off.
+  // Who the change in this history row took off.
   | {
       readonly kind: 'unassigned';
       readonly checkpointId: string;
@@ -273,7 +273,7 @@ async function changesIn(
   };
 }
 
-/** Those a change took off a checkpoint who are not on it again. */
+/** Those a change took off a checkpoint. */
 async function unassignedFrom(
   tx: Transaction,
   organizationId: string,
@@ -285,46 +285,26 @@ async function unassignedFrom(
     audience.activityId,
     audience.checkpointId,
   );
-  const removed = (assigneeUserIds?.from ?? []).filter(
-    (userId) => !assigneeUserIds!.to.includes(userId),
-  );
-  const back = new Set(
-    (await assigneesOf(tx, organizationId, [audience.checkpointId])).map(
-      ({ userId }) => userId,
-    ),
-  );
 
   return activeMembersOf(
     tx,
     organizationId,
-    removed.filter((userId) => !back.has(userId)),
+    (assigneeUserIds?.from ?? []).filter(
+      (userId) => !assigneeUserIds!.to.includes(userId),
+    ),
   );
 }
 
-/** Who a change took a record from, unless it is theirs again. */
+/** Who a change took a record from. */
 async function ownerBefore(
   tx: Transaction,
   organizationId: string,
-  {
-    record,
-    id,
-    activityId,
-  }: { record: string; id: string; activityId: string },
+  { id, activityId }: { id: string; activityId: string },
 ) {
   const { ownerUserId } = await changesIn(tx, organizationId, activityId, id);
   const from = ownerUserId?.from;
 
-  if (!from) return [];
-
-  const now = await ownerOf(tx, organizationId, {
-    kind: 'owner',
-    record: record as 'readiness_check' | 'decision',
-    id,
-  });
-
-  return now.some(({ userId }) => userId === from)
-    ? []
-    : activeMembersOf(tx, organizationId, [from]);
+  return from ? activeMembersOf(tx, organizationId, [from]) : [];
 }
 
 /** The members one audience names, as the records stand now. */

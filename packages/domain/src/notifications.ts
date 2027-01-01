@@ -87,7 +87,9 @@ export function notificationAudiences(
 
       // A member gets one notification an event, from the first audience that
       // names them. That something they waited on finished is the news; that
-      // their own checkpoint was cancelled comes before what waited on it.
+      // their own checkpoint was cancelled comes before what waited on it. And
+      // whoever has the work again by now is named as its assignee first, so
+      // they are not told it was taken; `owned` does the same with its owner.
       if (verb === 'completed') {
         return [
           { kind: 'waiting_on', checkpointId },

@@ -52,7 +52,7 @@ Every product rule, limit, and permission that someone chose is one row here, so
 | 2027-01-01 | On both the cancelled checkpoint and a waiting one: only the “was cancelled” notice, with its email.                                           | One notice for one change                     | `packages/domain/src/notifications.ts`          | ✓        |
 | 2027-01-01 | The notice stays in the inbox and opens the record after they have been taken off it.                                                          | Every member may read records                 | `apps/web/src/inbox.tsx`                        | ✓        |
 | 2027-01-01 | Removing a member or changing a role still notifies nobody.                                                                                    | The owner’s choice                            | `packages/db/src/repositories/notifications.ts` | ✓        |
-| 2027-01-01 | Someone who has the work again when the worker gets to the change is not told it was taken.                                                    | Notices go by how things stand                | `packages/db/src/repositories/notifications.ts` |          |
+| 2027-01-01 | Someone who has the work again when the worker gets to the change is not told it was taken.                                                    | Notices go by how things stand                | `packages/domain/src/notifications.ts`          |          |
 
 ## RG-010: attachments
 
