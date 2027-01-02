@@ -179,6 +179,29 @@ describe('activity repository (as the runtime role)', () => {
     );
   });
 
+  it('names a record as it is called today, and a member, and nothing else', async () => {
+    const id = await initiativeId('ada', 'Before the rename');
+    const member = await membershipId(ids.ben);
+    const note = randomUUID();
+
+    await initiatives.update(acting('ada'), id, { name: 'After the rename' });
+    await query(
+      `insert into activity_events (organization_id, actor_membership_id, subject_type, subject_id, type)
+       values ($1, $2, 'member', $3, 'member.joined'), ($1, $2, 'note', $4, 'note.added')`,
+      [ids.acme, member, member, note],
+    );
+
+    const named = async (subjectId: string) =>
+      (await repository.list(acting('ada'), { limit: 10, subjectId })).map(
+        (row) => row.subjectName,
+      );
+
+    // Both events of the record carry the name it has now.
+    expect(await named(id)).toEqual(['After the rename', 'After the rename']);
+    expect(await named(member)).toEqual(['ben']);
+    expect(await named(note)).toEqual([null]);
+  });
+
   it('filters by subject type, by subject id, or by both', async () => {
     const first = await initiativeId('ada', 'Filter one');
     const second = await initiativeId('ada', 'Filter two');

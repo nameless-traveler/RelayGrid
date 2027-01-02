@@ -1,9 +1,20 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
+import type { AnyPgColumn, AnyPgTable } from 'drizzle-orm/pg-core';
 
 import type { Database } from '../client.js';
 import { withContext } from '../context.js';
 import type { EventContext } from '../outbox.js';
-import { activityEvents, memberships } from '../schema.js';
+import {
+  activityEvents,
+  attachments,
+  checkpoints,
+  decisionRecords,
+  initiatives,
+  memberships,
+  readinessChecks,
+  users,
+  workstreams,
+} from '../schema.js';
 
 /** An activity event as seen by a member of its organization. */
 export interface ActivityEvent {
@@ -11,6 +22,12 @@ export interface ActivityEvent {
   readonly type: string;
   readonly subjectType: string;
   readonly subjectId: string;
+  /**
+   * What the subject is called today: a record's name or title, a file's name,
+   * or a member's name (their email if they have none). `null` when the record
+   * is gone or has no name, such as an invitation.
+   */
+  readonly subjectName: string | null;
   /** The user behind the acting membership, which stays after the member is removed. */
   readonly actorUserId: string;
   readonly payload: Record<string, unknown>;
@@ -49,6 +66,26 @@ export interface ActivityRepository {
   ): Promise<readonly ActivityRow[]>;
 }
 
+/** One column of the event's subject, read from the table that holds it. */
+const ofSubject = (table: AnyPgTable, column: AnyPgColumn) =>
+  sql`(select ${column} from ${table} where "organization_id" = ${activityEvents.organizationId} and "id" = ${activityEvents.subjectId})`;
+
+/** A dependency and an organization have no name here, nor has an invitation. */
+const subjectName = sql<string | null>`case ${activityEvents.subjectType}
+  when 'initiative' then ${ofSubject(initiatives, initiatives.name)}
+  when 'workstream' then ${ofSubject(workstreams, workstreams.name)}
+  when 'checkpoint' then ${ofSubject(checkpoints, checkpoints.title)}
+  when 'readiness_check' then ${ofSubject(readinessChecks, readinessChecks.title)}
+  when 'decision' then ${ofSubject(decisionRecords, decisionRecords.title)}
+  when 'attachment' then ${ofSubject(attachments, attachments.fileName)}
+  when 'member' then (
+    select coalesce(nullif(trim(${users.name}), ''), ${users.email})
+    from ${memberships} inner join ${users} on ${users.id} = ${memberships.userId}
+    where ${memberships.organizationId} = ${activityEvents.organizationId}
+      and ${memberships.id} = ${activityEvents.subjectId}
+  )
+end`;
+
 /** The event's time in whole microseconds, for a cursor. */
 export const eventTimeMicros =
   sql<string>`(extract(epoch from ${activityEvents.createdAt}) * 1000000)::bigint`.mapWith(
@@ -73,6 +110,7 @@ export function createActivityRepository(db: Database): ActivityRepository {
             type: activityEvents.type,
             subjectType: activityEvents.subjectType,
             subjectId: activityEvents.subjectId,
+            subjectName,
             actorUserId: memberships.userId,
             payload: activityEvents.payload,
             createdAt: activityEvents.createdAt,

@@ -271,6 +271,9 @@ test('a team: a contributor and a viewer see and do only what their role allows,
     const response = await contributor.goto(`/orgs/${slug}/members`);
     expect(response?.status()).toBe(404);
     await expect(contributor.getByText(ownerEmail)).toHaveCount(0);
+    // Nor is the activity, which names who did what.
+    const activity = await contributor.goto(`/orgs/${slug}/activity`);
+    expect(activity?.status()).toBe(404);
     await contributor.goto(`/orgs/${slug}`);
     await follow(contributor, 'Your next actions');
   });
@@ -654,6 +657,20 @@ test('a team: a contributor and a viewer see and do only what their role allows,
     ).toEqual([]);
 
     const former = `${contributorEmail} (former member)`;
+
+    // The feed says what happened, and who did it, in words.
+    await owner.goto(`/orgs/${slug}`);
+    await reach(owner, 'link', 'Activity');
+    await expect(owner.getByRole('heading', { level: 1 })).toHaveText(
+      'Activity',
+    );
+    const feed = owner.getByRole('list', { name: 'Activity, newest first' });
+    // Not by position: the work taken off them is recorded at the same instant.
+    await expect(feed).toContainText(`removed ${contributorEmail}.`);
+    await expect(feed).toContainText('joined as a contributor.');
+    await expectAccessible(owner);
+    await expectReflows(owner);
+
     await owner.goto(`${soundUrl}/checks/${microphones}`);
     await expect(owner.getByText(`Owner: ${former}`)).toBeVisible();
     await expect(

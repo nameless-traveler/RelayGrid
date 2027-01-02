@@ -48,14 +48,22 @@ export default async function OrganizationPage({ params }: Props) {
         >
           Initiatives
         </NextLink>
-        {/* The members and invitations are for owners and operators. */}
+        {/* The activity, members, and invitations are for owners and operators. */}
         {canManageInitiatives(organization.role) ? (
-          <NextLink
-            className="rg-link"
-            href={`/orgs/${organization.slug}/members`}
-          >
-            Members
-          </NextLink>
+          <>
+            <NextLink
+              className="rg-link"
+              href={`/orgs/${organization.slug}/activity`}
+            >
+              Activity
+            </NextLink>
+            <NextLink
+              className="rg-link"
+              href={`/orgs/${organization.slug}/members`}
+            >
+              Members
+            </NextLink>
+          </>
         ) : null}
         <NextLink
           className="rg-link"
