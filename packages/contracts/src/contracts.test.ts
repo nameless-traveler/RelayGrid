@@ -390,6 +390,7 @@ describe('activity schemas', () => {
       type: 'initiative.updated',
       subjectType: 'initiative',
       subjectId,
+      subjectName: 'b',
       actorUserId: subjectId,
       payload: { changes: { name: { from: 'a', to: 'b' } } },
       createdAt: '2026-12-01T10:00:00.000Z',
@@ -399,6 +400,10 @@ describe('activity schemas', () => {
     expect(
       activityEventSchema.safeParse({ ...event, payload: 'text' }).success,
     ).toBe(false);
+    // A record that is gone has no name.
+    expect(
+      activityEventSchema.safeParse({ ...event, subjectName: null }).success,
+    ).toBe(true);
   });
 });
 

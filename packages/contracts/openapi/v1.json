@@ -3983,6 +3983,13 @@
             "type": "string",
             "format": "uuid"
           },
+          "subjectName": {
+            "description": "What the subject is called today: a name, title, or file name, or the member. `null` when it is gone or has no name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "actorUserId": {
             "type": "string",
             "format": "uuid",
@@ -4007,6 +4014,7 @@
           "type",
           "subjectType",
           "subjectId",
+          "subjectName",
           "actorUserId",
           "payload",
           "createdAt"

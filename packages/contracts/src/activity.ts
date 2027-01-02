@@ -37,6 +37,12 @@ export const activityEventSchema = z
     type: z.string().describe('What happened, such as `initiative.created`.'),
     subjectType: z.string(),
     subjectId: z.uuid(),
+    subjectName: z
+      .string()
+      .nullable()
+      .describe(
+        'What the subject is called today: a name, title, or file name, or the member. `null` when it is gone or has no name.',
+      ),
     actorUserId: z
       .uuid()
       .describe(

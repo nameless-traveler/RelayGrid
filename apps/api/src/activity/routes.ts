@@ -50,6 +50,7 @@ export function registerActivityRoutes(
           type: row.type,
           subjectType: row.subjectType,
           subjectId: row.subjectId,
+          subjectName: row.subjectName,
           actorUserId: row.actorUserId,
           payload: row.payload,
           createdAt: row.createdAt,
